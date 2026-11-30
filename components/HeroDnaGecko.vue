@@ -276,8 +276,11 @@ function onScrub(progress: number) {
   clearInitialStartClamp()
   initialStartClampUntil = 0
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hero-lab:manual-scrub'))
-  if (scrollNativeHeroTo(progress)) return
-  particlesRef.value?.scrubTo(progress)
+  scrollNativeHeroTo(progress)
+  // Explicit keyboard and pointer jumps must bypass native-scroll damping,
+  // including when software WebGL renders too slowly to settle between keys.
+  particlesRef.value?.scrubTo(progress, true)
+  journeyProgress.value = Math.max(0, Math.min(1, progress))
 }
 
 function setJourneyProgress(value: number) {

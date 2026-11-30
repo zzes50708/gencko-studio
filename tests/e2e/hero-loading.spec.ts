@@ -87,6 +87,8 @@ test('桌面導覽群組不因左右控制區尚未出現而移位', async ({ pa
 })
 
 test('桌面 3D 延遲載入後仍可用鍵盤切換旅程並離頁清理', async ({ page }) => {
+  // CI uses software WebGL; keep time for shader compilation and the full journey.
+  test.setTimeout(120000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (message) => {
