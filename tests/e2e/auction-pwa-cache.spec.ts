@@ -38,7 +38,7 @@ test('正式PWA即使有舊快取，離線也不能回傳舊競價資料', async
       }
       return results
     }, urls)
-    expect(results).toEqual(['network-error', 'network-error', '[{"id":"STALE-CACHE"}]'])
+    expect(results).toEqual(['network-error', 'network-error', 'network-error'])
   } finally {
     await context.close()
   }

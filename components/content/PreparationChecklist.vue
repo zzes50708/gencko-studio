@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { PREPARATION_ITEMS } from '~/utils/customer-guidance'
 
 // 項目取自新手頁既有用品說明；勾選只代表用品備妥，不作飼養資格判定。
-const items = ['房子', '底材', '加熱墊', '躲避屋', '水盆', '餌料', 'D3鈣粉', '綜合維他命']
+const items = PREPARATION_ITEMS
 const checked = ref<string[]>([])
 const progress = computed(() => checked.value.length / items.length)
 </script>
@@ -40,7 +41,9 @@ const progress = computed(() => checked.value.length / items.length)
           <path d="m6 12 4 4 8-8" />
         </svg>
         <span>{{ item }}</span>
-        <span class="preparation-index" aria-hidden="true">0{{ index + 1 }}</span>
+        <span class="preparation-index" aria-hidden="true">
+          {{ String(index + 1).padStart(2, '0') }}
+        </span>
       </label>
     </div>
     <p>本次頁面的用品確認清單；環境設置與到家安排，請一併閱讀上下方說明。</p>

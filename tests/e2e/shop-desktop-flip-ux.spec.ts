@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 async function seed(page: any, count = 12) {
   const inventory = Array.from({ length: count }, (_, index) => ({
@@ -44,7 +44,7 @@ for (const width of [390, 1440]) {
     const box = await photo.boundingBox()
     expect(box!.width).toBeCloseTo(box!.height, 0)
     await expect(card.locator('.catalog-card-meta')).toContainText('FLIP-1')
-    await expect(card.locator('.catalog-card-meta')).toContainText('27.5度')
+    await expect(card.locator('.catalog-card-meta')).toContainText('孵化 27.5°C（性別未確認）')
     await expect(card.locator('.catalog-card-price')).toHaveText('NT$ 8,000')
     await card.getByRole('button', { name: '收藏', exact: true }).click()
     await expect(card.getByRole('button', { name: '取消收藏', exact: true })).toHaveAttribute(

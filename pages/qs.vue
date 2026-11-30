@@ -5,6 +5,7 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useHead } from '#imports'
 import { QUIZ_DATA, QUIZ_DIMENSIONS, QUIZ_TRACKS } from '~/utils/quiz'
+import { readinessConclusion } from '~/utils/assessment-safety'
 import { useMainStore } from '~/stores/useMainStore'
 
 const store = useMainStore()
@@ -346,8 +347,7 @@ const totalScore = computed(() => {
   return totalW ? Math.round((weighted / totalW) * 10) : 0
 })
 const result = computed(() => {
-  const s = totalScore.value
-  return results.find((r) => s >= r.min && s <= r.max) || results[results.length - 1]
+  return readinessConclusion(totalScore.value, criticals.value.length, results)
 })
 const weakestDim = computed(() => {
   const entries = Object.entries(dimensionScores.value)
@@ -2210,5 +2210,13 @@ onBeforeUnmount(() => {
   .qs-option-btn.is-selected .qs-check-circle {
     animation: none;
   }
+}
+</style>
+
+<style scoped>
+.qs-grade-letter[data-grade='待準備'] {
+  font-size: 1.35rem;
+  line-height: 1.4;
+  letter-spacing: 0;
 }
 </style>

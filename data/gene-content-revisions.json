@@ -1,0 +1,176 @@
+[
+  {
+    "name": "幽靈",
+    "field": "Warning",
+    "from": "警語：雌性個體若為顯性表現可能不孕。",
+    "to": "警語：此為隱性基因；資料有表現型雌性繁殖力問題的紀錄，不代表顯性遺傳。計畫繁殖前，請確認該繁殖線實際的產卵與受精紀錄，不以外觀保證繁殖力。"
+  },
+  {
+    "name": "焦糖",
+    "field": "Warning",
+    "from": "警語：雌性個體若為顯性表現可能不孕。",
+    "to": "警語：此為隱性基因；資料有表現型雌性繁殖力問題的紀錄，不代表顯性遺傳。計畫繁殖前，請確認該繁殖線實際的產卵與受精紀錄，不以外觀保證繁殖力。"
+  },
+  {
+    "name": "反直線",
+    "field": "Brief",
+    "from": "使守宮背部中線斑紋方向反轉，形成與一般直線斑紋相反的排列。",
+    "to": "背部中央呈深色縱線的花紋表現，名稱不代表斑紋由尾端往頭部生長。"
+  },
+  {
+    "name": "反直線",
+    "field": "Detail",
+    "from": "反直線最早由繁殖者觀察到背部斑紋方向異常的個體，後續繁殖整理成固定表現的品系。表現特徵為背部中線斑紋由尾端向頭部延伸，而非一般直線從頭部到尾部排列。幼體即可辨識，隨著成長，斑紋仍保持完整，但形狀、深淺和寬度會因血統與個體差異而有所不同。\n\n由於反直線是多遺傳基因，其表現受父母血統和個體背景影響，因此每隻個體斑紋方向和完整度都可能略有差異。",
+    "to": "Reverse Stripe 主要描述背部中央的縱向線條，常由頸部後方延伸至後肢附近；並不是把直線的頭尾方向顛倒。\n\n此類花紋的完整度、寬度與成長後表現有個體差異，選育時應配合親代與後代紀錄，不以單一花紋名稱保證固定比例。"
+  },
+  {
+    "name": "直線(肥尾)",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – Stripe\nhttps://www.morphmarket.com/morphpedia/leopard-geckos/stripe/\n\nLeopard Gecko Wiki – Stripe\nhttps://www.leopardgeckowiki.com/index.php/Stripe",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko Stripe\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/stripe/"
+  },
+  {
+    "name": "零",
+    "field": "Warning",
+    "from": "警語：零的遺傳模式仍有爭議。部分資料將其視為共顯性基因，可出現Super Zero表現；另有資料推測其可能為隱性基因，僅雙份等位基因表現完整外觀。",
+    "to": "警語：Zero 的名稱與遺傳解釋在不同繁殖線間存在爭議。MorphMarket 目前列為隱性；本頁保留命名差異，不將所有 Zero 直接視為 het 無紋，也不以 Super Zero 名稱保證基因型。"
+  },
+  {
+    "name": "零",
+    "field": "Detail",
+    "from": "零(Zero)在肥尾守宮品系中表現為背部斑紋的連接或消退，形成視覺上特殊的帶狀效果。\n\n該基因的遺傳模式仍存在爭議，一部分繁殖者與資料將零視為共顯性基因，單份等位基因即可表現輕度連線或斑紋改變，雙份等位基因則可能出現更明顯的 Super Zero 效果。\n另一些資料與觀察則認為零可能是隱性基因，只有雙份等位基因個體才能呈現完整外觀\n\n由於缺乏權威遺傳研究，目前無法完全確定 Zero 的基因及表現規則，故在繁殖與品系標示時需謹慎。\n",
+    "to": "Zero 描述肥尾守宮的特定斑紋表現。不同繁殖線對 Zero、Super Zero 與 Patternless 的標示方式不一致，不能只憑商品名稱或外觀認定是否攜帶無紋。\n\nMorphMarket Morphpedia 目前將 Zero 列為隱性。若繁殖者使用其他模型或以 het Patternless 標記，應提供親代及配對驗證紀錄，並明確說明計算假設。資料不足時不應承諾固定產出機率。"
+  },
+  {
+    "name": "零",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – African Fat‑Tailed Gecko Morphs\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/\n\nAfrican Fat-Tailed Gecko Morph Guide – GeckoTime\nhttps://geckotime.com/african-fattail-morph-guide/",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko Zero\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/zero/\n\nMorphMarket Morphpedia – African Fat-Tailed Geckos（目前分類）\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/"
+  },
+  {
+    "name": "祖魯",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – Zulu\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/zulu/\n\nLeopard Gecko Wiki – Zulu\nhttps://www.leopardgeckowiki.com/index.php/Zulu",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko zulu\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/zulu/"
+  },
+  {
+    "name": "無紋",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – Patternless\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/patternless/\n\nLeopard Gecko Wiki – Patternless\nhttps://www.leopardgeckowiki.com/index.php/Patternless",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko patternless\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/patternless/"
+  },
+  {
+    "name": "焦糖",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – Caramel\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/caramel/\n\nLeopard Gecko Wiki – Caramel\nhttps://www.leopardgeckowiki.com/index.php/Caramel",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko caramel\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/caramel/"
+  },
+  {
+    "name": "橘白",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – African Fat‑Tailed Gecko morphs\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/\n\nAfrican Fat Tail Gecko morph genetics\nhttps://tropical-hobbies.info/vivariumsreptilesafrican-fat-tailed",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko amelanistic\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/amelanistic/"
+  },
+  {
+    "name": "奧利奧",
+    "field": "Source",
+    "from": "12 African Fat‑Tailed Gecko Morphs & Colors – PangoVet\nhttps://resources.pangovet.com/pet-lifestyle/geckos/african-fat-tailed-gecko-morphs/\n\nOreo African Fat‑Tailed Geckos – Reptile Scout\nhttps://reptilescout.com/oreo-african-fat-tailed-geckos/",
+    "to": "MorphMarket Morphpedia – African Fat-Tailed Gecko oreo\nhttps://www.morphmarket.com/morphpedia/african-fat-tailed-geckos/oreo/"
+  },
+  {
+    "name": "貝爾白化",
+    "field": "Source",
+    "from": "Leopard Gecko Wiki – Bell Albino\nhttps://www.leopardgeckowiki.com/index.php/Bell_Albino\n\nReptile Guide – Albino Leopard Gecko Morph Guide\nhttps://reptile.guide/albino-leopard-gecko/",
+    "to": "Leopard Gecko Wiki – Bell Albino\nhttps://www.leopardgeckowiki.com/index.php/Bell_Albino"
+  },
+  {
+    "name": "日蝕",
+    "field": "Source",
+    "from": "MorphMarket Morphpedia – Eclipse Leopard Gecko\nhttps://www.morphmarket.com/morphpedia/leopard-geckos/eclipse/\n\nEnvironmental Literacy Council – What does Eclipse mean in leopard geckos?\nhttps://enviroliteracy.org/animals/what-does-eclipse-mean-in-leopard-geckos/",
+    "to": "MorphMarket Morphpedia – Eclipse\nhttps://www.morphmarket.com/morphpedia/leopard-geckos/eclipse/"
+  },
+  {
+    "name": "川普白化",
+    "field": "Warning",
+    "from": "警語：不同白化基因（Tremper、Bell、Rainwater）不可互相組合，配對時需注意避免無效遺傳組合。",
+    "to": "警語：三種白化系是不同基因座，並不是不能交配。若雙方沒有共同的白化帶因，跨系配對的第一代通常不表現白化，但可能同時帶有兩系基因。避免混線並保留完整親代紀錄，不能只憑外觀判定白化系別。"
+  },
+  {
+    "name": "貝爾白化",
+    "field": "Warning",
+    "from": "警語：不同白化基因（Tremper、Bell、Rainwater）不可互相組合，配對時需注意避免無效遺傳組合。",
+    "to": "警語：三種白化系是不同基因座，並不是不能交配。若雙方沒有共同的白化帶因，跨系配對的第一代通常不表現白化，但可能同時帶有兩系基因。避免混線並保留完整親代紀錄，不能只憑外觀判定白化系別。"
+  },
+  {
+    "name": "雨水白化",
+    "field": "Warning",
+    "from": "警語：不同白化基因（Tremper、Bell、Rainwater）不可互相組合，配對時需注意避免無效遺傳組合。",
+    "to": "警語：三種白化系是不同基因座，並不是不能交配。若雙方沒有共同的白化帶因，跨系配對的第一代通常不表現白化，但可能同時帶有兩系基因。避免混線並保留完整親代紀錄，不能只憑外觀判定白化系別。"
+  },
+  {
+    "name": "WY",
+    "field": "Warning",
+    "from": "部分 WY 個體可能會表現出輕微運動協調異常或平衡問題，但並非所有血統皆有此現象，可能與血統選育與近交相關。",
+    "to": "部分 WY 表現個體有運動協調或平衡異常的紀錄；不能只憑是否近交判定原因，也不以沒有症狀保證後代零風險。選購與配對前請確認個體狀態及繁殖線紀錄。"
+  },
+  {
+    "name": "WY",
+    "field": "Detail",
+    "from": "WY（White & Yellow）是一種顯性基因，最早於歐洲繁殖體系中被發現並系統化命名。它的主要特徵是明顯減少黑色素生成，使個體的底色呈現乾淨、明亮的白色與黃色調，對比度高且色彩純度突出。\n\n在幼體階段，WY 個體通常表現出極明亮的白黃條紋或斑塊，背部、尾部及四肢色彩清晰。隨著個體成熟，底色會略微加深，但白黃基調仍能保持，並不易被其他色素覆蓋。這使 WY 成為許多繁殖者打造高對比、鮮明顏色個體的基礎基因之一。\n\nWY 的遺傳表現為顯性：帶有單份 WY 等位基因即可表現其特徵。WY 與其他顏色基因（如 Albino、Tangerine、Snow、Mack Snow）搭配時，可產生更多色彩層次及亮度變化，例如提升橘色或白色亮度，使最終外觀更突出。\n\n值得注意的是，WY 與 Hypo 或 Super Hypo 在外觀上容易混淆，但基因機制不同，無法單靠外觀直接判斷。部分血統的 WY 個體曾被觀察到輕微運動協調或神經反應異常，但這種現象並非普遍存在，通常與繁殖線選育及血統近交有關。\n\n此外，WY 的穩定性高，對繁殖後代的顯色表現具有可靠參考價值，是許多繁殖者在打造白黃或高對比色個體時的重要基礎基因。",
+    "to": "WY（White & Yellow）是一種顯性基因，最早於歐洲繁殖體系中被發現並系統化命名。它的主要特徵是明顯減少黑色素生成，使個體的底色呈現乾淨、明亮的白色與黃色調，對比度高且色彩純度突出。\n\n在幼體階段，WY 個體通常表現出極明亮的白黃條紋或斑塊，背部、尾部及四肢色彩清晰。隨著個體成熟，底色會略微加深，但白黃基調仍能保持，並不易被其他色素覆蓋。這使 WY 成為許多繁殖者打造高對比、鮮明顏色個體的基礎基因之一。\n\nWY 的遺傳表現為顯性：帶有單份 WY 等位基因即可表現其特徵。WY 與其他顏色基因（如 Albino、Tangerine、Snow、Mack Snow）搭配時，可產生更多色彩層次及亮度變化，例如提升橘色或白色亮度，使最終外觀更突出。\n\n值得注意的是，WY 與 Hypo 或 Super Hypo 在外觀上容易混淆，但基因機制不同，無法單靠外觀直接判斷。部分血統的 WY 個體曾被觀察到輕微運動協調或神經反應異常，但這種現象並非普遍存在，不能僅由外觀或近交背景確認成因。\n\n實際顯色仍受組合背景、成長與個體差異影響，不保證固定外觀。"
+  },
+  {
+    "name": "奧本雪花",
+    "field": "Detail",
+    "from": "奧本雪花（TUG Snow，全名 The Urban Gecko Snow）是由美國繁殖者 The Urban Gecko 所整理並命名的雪花系顏色基因，遺傳方式為顯性。與 Mack Snow 不同，TUG Snow 並不屬於共顯性基因，因此在遺傳與外觀表現上，並不存在所謂的「超級型（Super）」狀態。\n\nTUG Snow 的主要特徵為顯著降低黃色與橘色色素表現，使個體整體色調偏向白色、灰白或冷色系。在幼體階段，奧本雪花通常呈現高對比的黑白斑紋，底色乾淨、斑點清楚，視覺辨識度高。隨著成長，黑色素比例會逐漸提高，底色略為加深，但相較一般高黃或野生型，仍能維持較低的黃色比例與偏冷色調的外觀。\n\n在繁殖搭配上，TUG Snow 常被用來降低整體色溫，與白化系、WY、橘化等基因組合時，可平衡亮度與對比，打造冷色系或高反差風格個體。奧本雪花本身未被證實與神經或器官缺陷有直接關聯，屬於健康風險相對單純的顏色基因，但仍需注意血統純度與長期選育品質。",
+    "to": "奧本雪花（TUG Snow，全名 The Urban Gecko Snow）是由The Urban Gecko 所整理並命名的雪花系顏色基因，遺傳方式為顯性。與 Mack Snow 不同，TUG Snow 並不屬於共顯性基因，因此在遺傳與外觀表現上，並不存在所謂的「超級型（Super）」狀態。\n\nTUG Snow 的主要特徵為顯著降低黃色與橘色色素表現，使個體整體色調偏向白色、灰白或冷色系。在幼體階段，奧本雪花通常呈現高對比的黑白斑紋，底色乾淨、斑點清楚，視覺辨識度高。隨著成長，黑色素比例會逐漸提高，底色略為加深，但相較一般高黃或野生型，仍能維持較低的黃色比例與偏冷色調的外觀。\n\n在繁殖搭配上，TUG Snow 常被用來降低整體色溫，與白化系、WY、橘化等基因組合時，可平衡亮度與對比，打造冷色系或高反差風格個體。公開資料未指出特定關聯，不等於已證明沒有健康風險；仍需觀察個體並核對繁殖紀錄。"
+  },
+  {
+    "name": "寶石雪花",
+    "field": "Detail",
+    "from": "寶石雪花（Gem Snow）是一種由美國繁殖者所建立並命名的雪花系顏色基因，其遺傳方式被權威資料歸類為顯性（Dominant），而非共顯性。\n\n在外觀表現上，Gem Snow 的主要特徵為降低黃色與橘色色素比例，使整體體色偏向灰白、銀白或冷色系。幼體階段常呈現較明顯的黑白對比，斑點清楚；隨著成長，黑色素比例增加，底色略為加深，但仍維持相對低黃、偏冷的視覺效果。\n\n權威資料指出，Gem Snow 與其他雪花系（如 Mack Snow、TUG Snow）在外觀上可能出現相似性，因此僅憑外觀難以準確判斷，實務上需依繁殖紀錄與血統來源確認。Gem Snow 可與白化系、橘化、WY 等基因搭配，常用於調整色溫與對比，但其本身並未被證實與任何已知神經或生理缺陷直接相關。\n\n目前關於 Gem Snow 的公開資料相對有限，除基本遺傳型態與外觀描述外，並未有更深入的基因機制或長期健康風險分析被權威來源正式發表。",
+    "to": "寶石雪花（Gem Snow）是一種由美國繁殖者所建立並命名的雪花系顏色基因，其遺傳方式被權威資料歸類為顯性（Dominant），而非共顯性。\n\n在外觀表現上，Gem Snow 的主要特徵為降低黃色與橘色色素比例，使整體體色偏向灰白、銀白或冷色系。幼體階段常呈現較明顯的黑白對比，斑點清楚；隨著成長，黑色素比例增加，底色略為加深，但仍維持相對低黃、偏冷的視覺效果。\n\n權威資料指出，Gem Snow 與其他雪花系（如 Mack Snow、TUG Snow）在外觀上可能出現相似性，因此僅憑外觀難以準確判斷，實務上需依繁殖紀錄與血統來源確認。Gem Snow 可與白化系、橘化、WY 等基因搭配，常用於調整色溫與對比，但未見特定缺陷的說明不能當成零風險保證。\n\n目前關於 Gem Snow 的公開資料相對有限，除基本遺傳型態與外觀描述外，並未有更深入的基因機制或長期健康風險分析被權威來源正式發表。"
+  },
+  {
+    "name": "慾望黑眼",
+    "field": "Warning",
+    "from": "警語：部分帶有此基因的雌性個體可能不孕，眼睛結構也可能異常，繁殖與選育時需注意。",
+    "to": "NDBE 表現型個體有雌性繁殖力與眼部問題的風險紀錄。表現型與未表現的 Het 帶因不可混用；配對前確認個體與繁殖線資料，不因可計算機率就忽略健康風險。"
+  },
+  {
+    "name": "超級巨人",
+    "field": "Brief",
+    "from": "在所有守宮中體格最大、成體重量與身長明顯超出一般個體。",
+    "to": "以大型體格為選育特色的豹紋守宮品系；名稱不能替代實際體長、體重與量測日期。"
+  },
+  {
+    "name": "超級巨人",
+    "field": "Detail",
+    "from": "超級巨人源自早期 Ron Tremper 的巨人品系繁殖實驗，最初觀察到有些個體體型異常放大，經多代選育後發展出極端大型個體，被稱為超級巨人。早期曾被認為屬於共顯性表現，但後續繁殖觀察與血統分析顯示，巨人與超級巨人的體型放大主要呈現隱性基因效果，且因不同血統與個體差異出現體型大小不同。\n\n表現超級巨人的個體成體體型顯著放大，骨骼粗壯、頭身比例大，整體體格壯碩。由於體型增大，體表顏色細胞排列被撐開，導致顏色相對變淺、斑紋邊界不如一般個體清晰。",
+    "to": "Giant 與 Super Giant 源自大型體格的繁育品系，早期資料與不同繁殖體系使用的遺傳模型並不完全一致。選購時應詢問來源、親代與成長紀錄，避免僅憑名稱推算成年體型。\n\n實際體格受年齡、性別、營養及繁殖線影響；顏色變淡或斑紋模糊不能證明是色素細胞被撐開，也不能單靠這些外觀確認基因型。本站分類供整理使用，配對工具中的機率須依其採用模型解讀。"
+  },
+  {
+    "name": "馬克雪花",
+    "field": "Detail",
+    "from": "馬克雪花起源於北美繁殖者 Mack 的血統選育，是一種共顯性基因。單份等位型個體表現底色較淺、斑紋對比明顯，而雙份等位型則形成超級雪花，整體顏色更加明亮且均勻。這種基因特性使馬克雪花在幼體時即可明顯看出對比效果，隨著成長，斑紋可能略為柔和，但亮色基調仍維持。\n\n馬克雪花常與其他品系搭配，例如橘化、白化、雪花系列等，以提升亮度和對比度，廣泛用於繁殖底色及品系改良。其共顯性特性使繁殖後代表現較為可預測，帶因個體可以部分呈現效果，雙份等位型則達到最大亮色表現。",
+    "to": "馬克雪花起源於北美繁殖者 Mack 的血統選育，是一種共顯性基因。單份等位型個體表現底色較淺、斑紋對比明顯，而雙份等位型則形成超級雪花，整體顏色更加明亮且均勻。這種基因特性使馬克雪花在幼體時即可明顯看出對比效果，隨著成長，斑紋可能略為柔和，但亮色基調仍維持。\n\n馬克雪花常與其他品系搭配，例如橘化、白化、雪花系列等，以提升亮度和對比度，廣泛用於繁殖底色及品系改良。其共顯性特性使繁殖後代表現較為可預測，單份個體可有 Snow 表現，雙份為 Super Snow，不宜把單份表現個體稱為外觀正常的 Het 帶因。"
+  },
+  {
+    "name": "黑夜",
+    "field": "Detail",
+    "from": "黑夜最早由繁殖者觀察到體色偏暗的個體，後續選育形成穩定表現的品系。其特徵是整體體色明顯加深，底色從淺黃色、橘黃或淡色調變為深色，斑紋也呈現較深的色彩。幼體階段即可看出偏暗底色，隨著成長，深色效果會更加明顯，使個體整體呈現深沉的視覺效果。\n\n由於黑夜是多遺傳基因，其表現會受到父母血統和個體差異影響，因此每隻個體體色深淺、斑紋對比與分布略有不同。",
+    "to": "黑夜最早由繁殖者觀察到體色偏暗的個體，後續選育形成穩定表現的品系。其特徵是整體體色明顯加深，底色從淺黃色、橘黃或淡色調變為深色，斑紋也呈現較深的色彩。幼體階段即可看出偏暗底色，成長後深色可能改變，不保證每隻都會更黑，使個體整體呈現深沉的視覺效果。\n\n由於黑夜是多遺傳基因，其表現會受到父母血統和個體差異影響，因此每隻個體體色深淺、斑紋對比與分布略有不同。"
+  },
+  {
+    "name": "薰衣草",
+    "field": "Detail",
+    "from": "薰衣草最早由繁殖者觀察到體色帶有紫灰色調的個體，後續經選育整理形成穩定表現的品系。其特徵是整體體色帶有淡紫色或灰紫色底色，幼體即可呈現柔和色調，隨著成長，紫灰色會逐漸顯現並維持整體色彩統一，使個體呈現柔和而獨特的視覺效果。\n\n由於薰衣草是多遺傳基因，其表現受父母血統和個體差異影響，每隻個體的紫色深淺、分布和亮度可能略有不同。此品系常與其他多遺傳色彩或斑紋基因（如橘化、雪花、白化、高黃）搭配使用，可營造柔和色調與高辨識度的個體。",
+    "to": "Lavender 用來描述紫灰或淡紫色調的外觀，可能出現在不同品系與組合背景中。色調會隨成長及個體狀態改變，不能保證幼體的紫色持續到成體。\n\n在選育與購買上，請以同一光線下的近期照片及繁殖紀錄比較；不要把雪花、白化與多遺傳色彩全部視為同一種遺傳方式，也不以名稱承諾固定的後代比例。"
+  },
+  {
+    "name": "蠟筆",
+    "field": "Detail",
+    "from": "蠟筆（Pastel）在豹紋守宮中用來描述一類整體色彩明亮、對比柔和、色調偏淡黃、奶黃或粉黃色系的外觀表現。依據 Leopard Gecko Wiki 與 MorphMarket 的說明，Pastel 並非由單一等位基因所控制，而是透過長期選育高亮度、低對比個體所累積形成的多遺傳表現型。\n\n在實務上，被標示為 Pastel 的個體通常具有較乾淨的底色、較柔和的斑點對比，以及整體視覺上偏亮、偏淡的色彩感受。由於其表現來自多個基因共同作用，不同繁殖線之間的 Pastel 外觀差異可能相當明顯，即使是同樣標示為 Pastel，實際呈現仍取決於血統背景與選育方向。\n\n權威資料指出，Pastel 一詞多用於描述外觀特徵，而非精確的遺傳分類。在繁殖搭配上，Pastel 常與白化系、橘化、高黃等特徵並用，用以進一步提升亮度或柔化整體色感，但其後代外觀無法像單一基因那樣以比例預測。",
+    "to": "Pastel 常用於描述較明亮、柔和的色調，但不同繁殖線的命名與遺傳解釋可能不同。本站暫以選育外觀整理，不宣稱所有 Pastel 都來自同一個已確定的單基因或多基因機制。\n\n購買或配對前應確認繁殖者採用的定義、親代與後代紀錄。無法驗證時，以外觀描述標示，不套用固定的單基因比例。"
+  }
+]

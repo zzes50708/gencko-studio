@@ -32,7 +32,8 @@ describe('基本目錄瀏覽', () => {
     )
     expect(html).toContain('售價請向官方確認')
     expect(html).not.toContain('/product/B')
-    expect(catalogFallbackHtml([], '豹紋守宮')).toBe('')
+    expect(catalogFallbackHtml([], '豹紋守宮')).toContain('目前沒有符合此分類')
+    expect(catalogFallbackHtml([], '豹紋守宮')).not.toContain('<li>')
   })
   it('基本瀏覽按標示售價排序並限制初始36隻', () => {
     const html = catalogFallbackHtml(

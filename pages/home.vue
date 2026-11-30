@@ -208,7 +208,7 @@ watch(
               to="/merch"
               class="home-hero__action home-hero__action--secondary"
             >
-              客製設備
+              設備配置預覽（規劃中）
             </NuxtLink>
           </div>
           <div class="home-hero__meta" aria-label="服務內容">

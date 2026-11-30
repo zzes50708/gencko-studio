@@ -14,6 +14,10 @@ import { readStoredJson } from '~/utils/browser-storage'
 const store = useMainStore()
 const hospitalFavoriteStorageError = useState('hospital-favorite-storage-error', () => false)
 const route = useRoute()
+// Reserve the final document frame before the browser finishes parsing the page subtree.
+const stableDocumentShell = computed(() =>
+  ['/shop/all', '/hospital'].includes(route.path.replace(/\/$/, ''))
+)
 const inlineWishlistInquiry = computed(
   () => route.path.startsWith('/product/') || route.path.startsWith('/articles/')
 )
@@ -89,7 +93,7 @@ const handleLenisScroll = ({ scroll }) => {
   if (route.path.startsWith('/articles/') && store.readingArticle) {
     const docH = document.documentElement.scrollHeight
     const winH = window.innerHeight
-    store.readingProgress = Math.min(100, Math.max(0, (st / (docH - winH)) * 100))
+    store.readingProgress = Math.min(100, Math.max(0, (st / Math.max(1, docH - winH)) * 100))
   }
 }
 const handleNativeScroll = () => {
@@ -287,7 +291,7 @@ onBeforeUnmount(() => {
   <!-- Skip to content：鍵盤 Tab 第一站即可跳過全站 nav 直達主內容（WCAG 2.4.1） -->
   <a href="#main-content" class="skip-to-content">跳至主要內容</a>
 
-  <div class="cont">
+  <div class="cont" :class="{ 'cont--document': stableDocumentShell }">
     <VitePwaManifest />
 
     <!-- 除錯 overlay：顯示執行階段錯誤的詳細內容，方便定位問題 -->
@@ -483,7 +487,12 @@ onBeforeUnmount(() => {
     </main>
 
     <a
-      v-if="store.wishlist.length > 0 && !route.path.startsWith('/shop')"
+      v-if="
+        store.wishlist.length > 0 &&
+        !['/shop', '/compare', '/health', '/qs', '/calculator', '/hospital', '/identity'].some(
+          (path) => route.path.startsWith(path)
+        )
+      "
       :href="
         getWishlistInquiryLink(store.lineLink, store.wishlist, {
           items: store.inv,

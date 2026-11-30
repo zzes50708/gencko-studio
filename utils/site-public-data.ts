@@ -19,16 +19,18 @@ export function shouldRefreshCatalog(loadedAt: number, now: number, maxAge = 300
 }
 
 /** 分批讀取且固定以不可變 ID 排序，避免預設列數上限讓個體無聲消失。 */
-export async function readPublicAnimals(client: any) {
+export async function readPublicAnimals(client: any, signal?: AbortSignal) {
   const rows: any[] = []
   let cursor: string | null = null
   while (true) {
+    if (signal?.aborted) return { data: null, error: new Error('個體讀取逾時') }
     let query = client
       .from(publicTable('animals'))
       .select(publicAnimalFields)
       .order('id')
       .limit(200)
     if (cursor !== null) query = query.gt('id', cursor)
+    if (signal) query = query.abortSignal(signal)
     const { data, error } = await query
     if (error) return { data: null, error }
     if (!Array.isArray(data)) return { data: null, error: new Error('個體資料回應不完整') }

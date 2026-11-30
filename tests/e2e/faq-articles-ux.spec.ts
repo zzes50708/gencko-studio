@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 test.use({ serviceWorkers: 'block' })
 if (process.env.UX_BASE_URL) test.use({ baseURL: process.env.UX_BASE_URL })
 for (const width of [320, 390, 768, 1440]) {
@@ -117,7 +117,7 @@ test('文章暫時載入失敗可重試，沒有當成下架', async ({ page }) 
           contentType: 'application/json',
           body: JSON.stringify({ message: 'temporary unavailable' })
         })
-      : r.continue()
+      : r.fallback()
   )
   await page.locator('.article-entry[href="/articles/ART-011"]').click()
   await expect(page.getByText('文章暫時無法載入', { exact: true })).toBeVisible({ timeout: 20000 })
@@ -134,6 +134,7 @@ test('封面失敗有替代且文章仍可閱讀', async ({ page }) => {
   await page.locator('.article-entry[href="/articles/ART-011"]').click()
   await expect(page.locator('.article-hero-image .article-image-fallback')).toBeVisible()
   await expect(page.locator('.reader-content')).toBeVisible()
+  await page.locator('.related-art-img-wrap').first().scrollIntoViewIfNeeded()
   await expect(page.locator('.related-art-img-wrap .article-image-fallback').first()).toBeAttached()
 })
 
@@ -154,7 +155,7 @@ test('短文章不顯示多餘章節操作，真正不存在的文章仍可返�
   await page.goto('/articles')
   await page.waitForTimeout(500)
   await page.route('**/rest/v1/*articles?**', (r) => {
-    if (!new URL(r.request().url()).searchParams.has('id')) return r.continue()
+    if (!new URL(r.request().url()).searchParams.has('id')) return r.fallback()
     return r.fulfill({
       status: 200,
       contentType: 'application/json',

@@ -1,3 +1,4 @@
+import { expectTouchHeroFallback } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 
 for (const mobile of [false, true]) {
@@ -20,8 +21,17 @@ for (const mobile of [false, true]) {
     page.on('pageerror', (error) => errors.push(error.message))
     try {
       await page.goto('/')
+      if (mobile) {
+        await expectTouchHeroFallback(page)
+        return
+      }
       await page.addStyleTag({ content: '#nuxt-devtools-container { display:none!important; }' })
       await page.waitForFunction(() => Boolean((window as any).__hero?.state))
+      // Gallery media is intentionally deferred until the journey approaches it.
+      expect(videoRequests).toEqual([])
+      const progress = page.locator('#hero-lab-progress')
+      await progress.press('Home')
+      for (let i = 0; i < 5; i++) await progress.press('PageUp')
       await expect
         .poll(() => page.evaluate(() => (window as any).__hero.state().cardPreviewReady))
         .toBe(true)

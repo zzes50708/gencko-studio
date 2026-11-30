@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 import { FEED_FREQ, SUPPLEMENTS } from '../../utils/care'
 
 if (process.env.UX_BASE_URL) test.use({ baseURL: process.env.UX_BASE_URL })
@@ -52,7 +52,7 @@ for (const width of [320, 390, 768, 1440]) {
     expect(await p.evaluate(() => scrollY)).toBe(start)
     await p.goto('/guide')
     if (width < 768) {
-      await expect(p.locator('.cmp-mobile .cmp-species')).toHaveCount(4)
+      await expect(p.locator('.cmp-mobile .cmp-species')).toHaveCount(7)
       for (const row of await p.locator('.cmp-mobile .cmp-species').all())
         await expect(row.locator('dt')).toHaveText(['豹紋守宮', '肥尾守宮'])
       for (const a of await p.locator('.guide-orientation-map a').all())

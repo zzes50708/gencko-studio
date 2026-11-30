@@ -19,6 +19,13 @@ export interface CalcResult {
   notices: any[]
 }
 
+export function geneticModelConflict(parentA: any[], parentB: any[]): string {
+  const ids = new Set([...parentA, ...parentB].map((gene) => gene.geneId))
+  return ids.has('aft_zero') && ids.has('aft_patternless')
+    ? '這組輸入同時使用 Zero 與無紋選項。本工具的 Zero 簡化模型與無紋位點重疊，不能將兩者當成獨立位點相乘。請先依親代紀錄選用一致的模型，再計算機率。'
+    : ''
+}
+
 export function getProbFraction(prob: number): string {
   if (prob >= 0.99) return ''
   const frac = Math.round(1 / prob)
@@ -72,6 +79,8 @@ export function calculateGenetics(
   if (maleGenes.length === 0 && femaleGenes.length === 0) {
     return null
   }
+  const conflict = geneticModelConflict(maleGenes, femaleGenes)
+  if (conflict) return { totalCombos: 0, outcomes: [], warning: conflict, notices: [] }
 
   const defs = speciesConfig.genes
   const comboRules = speciesConfig.comboRules || []
@@ -98,7 +107,8 @@ export function calculateGenetics(
 
   const mExpanded = expand(maleGenes)
   const fExpanded = expand(femaleGenes)
-  const allGenes = [...maleGenes, ...femaleGenes]
+  // Compound morphs must trigger the same health checks as their component genes.
+  const allGenes = [...mExpanded, ...fExpanded]
 
   let warning = ''
   let notices: any[] = []
@@ -123,17 +133,36 @@ export function calculateGenetics(
   }
 
   if (checks.validateCaramelFemale) {
-    const caramelCheck = checks.validateCaramelFemale(femaleGenes)
+    const caramelCheck = checks.validateCaramelFemale(fExpanded)
     if (caramelCheck?.hasWarning) warning += caramelCheck.warning
   }
 
   if (checks.validateGhostFemale) {
-    const ghostCheck = checks.validateGhostFemale(femaleGenes)
+    const ghostCheck = checks.validateGhostFemale(fExpanded)
     if (ghostCheck?.hasWarning) warning += ghostCheck.warning
   }
 
   if (allGenes.some((gene) => gene.geneId === 'aft_zero')) {
-    warning += '零指的是帶無紋且有零表現的個體；超級零 = 無紋。\n'
+    warning +=
+      'Zero／零的遺傳與命名存在不同模型；本工具沿用無紋位點的簡化模型計算，不代表可由零的外觀確認 Het 無紋，也不保證子代表現。請核對親代繁殖紀錄與圖鑑的爭議說明。\n'
+  }
+
+  notices.push(
+    '機率以輸入的親代基因及本工具模型為前提，代表每次繁殖的理論機率，不保證一窩中的數量、發色、健康或繁殖力。'
+  )
+  if (hasPolygenicGene)
+    notices.push('多遺傳與血系標籤只表示選育背景；血系比例不等於發色強度，也不是固定表現機率。')
+  const whiteoutAlleles = (genes: any[]) => {
+    const gene = genes.find((item) => item.geneId === 'aft_whiteout')
+    return !gene ? 0 : gene.zygosity === ZYG.SUP ? 2 : 1
+  }
+  if (
+    (whiteoutAlleles(mExpanded) && whiteoutAlleles(fExpanded)) ||
+    whiteoutAlleles(mExpanded) === 2 ||
+    whiteoutAlleles(fExpanded) === 2
+  ) {
+    warning +=
+      '此配對的模型包含雙份立可白（Super Whiteout）；圖鑑列有嚴重健康與存活風險，請先閱讀警語，勿將計算結果當成繁殖建議。\n'
   }
 
   const allIds = new Set([

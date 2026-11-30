@@ -11,6 +11,8 @@ import {
   ORG_AT_ID
 } from './utils/site-constants'
 import { serializeJsonLd } from './utils/structured-data'
+import { tresProductionDevtools } from './utils/tres-production-devtools.mjs'
+import { threeRendererLifetime } from './utils/three-renderer-lifetime.mjs'
 const offlineRevision = createHash('sha256')
   .update(readFileSync(fileURLToPath(new URL('./public/offline.html', import.meta.url))))
   .digest('hex')
@@ -20,6 +22,11 @@ const enableGa =
   process.env.NUXT_PUBLIC_ENABLE_GA === 'true'
 
 export default defineNuxtConfig({
+  // Keep the existing application structure during the Nuxt 4 security upgrade.
+  srcDir: '.',
+  dir: { app: 'app' },
+  // Optional isolated output for local verification while an editor/dev session exists.
+  buildDir: process.env.GENCKO_BUILD_DIR || '.nuxt',
   compatibilityDate: '2024-04-16',
   devtools: { enabled: true },
   // 測試截圖、追蹤與獨立建置不是網站原始碼，避免寫入時觸發整頁重載。
@@ -30,11 +37,16 @@ export default defineNuxtConfig({
 
   // 修正 dev 時 Vite 無法解析 `#app-manifest`（Nuxt app manifest 虛擬模組）
   experimental: {
-    appManifest: true
+    appManifest: true,
+    defaults: { useAsyncData: { deep: true } }
   },
 
   // 修正 dev 模式 Vite 無法解析 `#app-manifest`（避免全站掉樣式/只剩文字）
   vite: {
+    plugins: [tresProductionDevtools(), threeRendererLifetime()],
+    build: {
+      rollupOptions: { maxParallelFileOps: process.platform === 'win32' ? 1 : undefined }
+    },
     // 開發模式的同一 CSS 網址會依 Accept 回傳樣式或 JS 模組，快取必須分開。
     server: {
       headers: { Vary: 'Origin, Accept' },
@@ -82,6 +94,7 @@ export default defineNuxtConfig({
   pwa: {
     // 'autoUpdate'：新版本上線時 Service Worker 自動背景更新，不再顯示「立即更新」提示
     registerType: 'autoUpdate',
+    additionalManifestEntries: [{ url: '/offline.html', revision: offlineRevision }],
     manifest: {
       id: '/',
       start_url: '/',
@@ -101,7 +114,7 @@ export default defineNuxtConfig({
           url: '/shop',
           icons: [
             {
-              src: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+              src: '/pwa/icon-192.png',
               sizes: '192x192'
             }
           ]
@@ -112,7 +125,7 @@ export default defineNuxtConfig({
           url: '/auction',
           icons: [
             {
-              src: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+              src: '/pwa/icon-192.png',
               sizes: '192x192'
             }
           ]
@@ -123,7 +136,7 @@ export default defineNuxtConfig({
           url: '/calculator',
           icons: [
             {
-              src: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+              src: '/pwa/icon-192.png',
               sizes: '192x192'
             }
           ]
@@ -131,31 +144,54 @@ export default defineNuxtConfig({
       ],
       icons: [
         {
-          src: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+          src: '/pwa/icon-192.png',
           sizes: '192x192',
           type: 'image/png'
         },
         {
-          src: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+          src: '/pwa/icon-512.png',
           sizes: '512x512',
           type: 'image/png'
         },
         {
-          src: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+          src: '/pwa/maskable-512.png',
           sizes: '512x512',
           type: 'image/png',
-          purpose: 'any maskable'
+          purpose: 'maskable'
         }
       ]
     },
-    workbox: {
+    generateSW: {
       globPatterns: ['**/*.{js,css,png,svg,ico,webp}'],
-      additionalManifestEntries: [{ url: '/offline.html', revision: offlineRevision }],
+      // Do not download every large 3D/map module just to install the PWA.
+      // Visited modules are cached on demand; offline navigation retains the static fallback.
+      manifestTransforms: [
+        (entries) => ({
+          manifest: entries.filter(
+            (entry) => !entry.url.endsWith('.js') || entry.size <= 512 * 1024
+          )
+        })
+      ],
       // 線上導航直接取得正式頁面，只有網路失敗才使用已快取的離線頁。
       navigateFallback: null,
-      importScripts: ['/sw-navigation.js'],
       cleanupOutdatedCaches: true,
       runtimeCaching: [
+        {
+          urlPattern: ({ request, sameOrigin, url }) =>
+            sameOrigin && request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
+          handler: 'NetworkOnly',
+          options: { precacheFallback: { fallbackURL: '/offline.html' } }
+        },
+        {
+          urlPattern: ({ sameOrigin, url }) =>
+            sameOrigin && url.pathname.startsWith('/_nuxt/') && url.pathname.endsWith('.js'),
+          handler: 'CacheFirst',
+          options: {
+            cacheName: 'nuxt-modules-cache',
+            expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            cacheableResponse: { statuses: [200] }
+          }
+        },
         {
           // 競標不可用舊快取冒充最新價格或狀態，必須先於一般資料快取比對。
           urlPattern:
@@ -280,9 +316,20 @@ export default defineNuxtConfig({
   // 只選內容變動極少的頁（utils/ 內 hardcoded data 為主）
   // 若日後改成動態內容需從這移除以避免 stale
   nitro: {
+    compressPublicAssets: true,
+    rollupConfig: { maxParallelFileOps: process.platform === 'win32' ? 1 : undefined },
     // 將 HTML 清理套件及解析器一併打包，避免正式環境以 CommonJS 載入 ESM 而回傳 500。
-    externals: { inline: ['sanitize-html', 'htmlparser2'] },
+    // Keep Nuxt's Unhead/Hookable versions together instead of flattening v2/v3 dependencies.
+    externals: {
+      // Bundle this local ESM helper and its deadline dependency: Nitro dev can otherwise externalize them as an
+      // invalid relative path on Windows (D:\utils instead of the project root).
+      inline: [
+        /[/\\]utils[/\\](?:public-page-read\.mjs|request-deadline\.js)$/,
+        'sanitize-html', 'htmlparser2', 'unhead', '@unhead/vue', 'hookable'
+      ]
+    },
     prerender: {
+      concurrency: process.platform === 'win32' ? 1 : undefined,
       routes: ['/about', '/faq', '/qs', '/compare', '/calculator']
     }
   },
@@ -388,11 +435,11 @@ export default defineNuxtConfig({
         { rel: 'dns-prefetch', href: 'https://cdn.jsdelivr.net' },
         {
           rel: 'icon',
-          href: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png'
+          href: '/pwa/icon-192.png'
         },
         {
           rel: 'apple-touch-icon',
-          href: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png'
+          href: '/pwa/apple-touch-icon.png'
         },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },

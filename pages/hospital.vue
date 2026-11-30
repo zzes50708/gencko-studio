@@ -394,17 +394,15 @@ useHead({
         </div>
         <span>EXOTIC CARE DIRECTORY / 全台資源</span>
         <h1>特寵醫院查詢</h1>
+        <p>
+          院所資料不是即時門診資訊。出發前請先致電確認爬蟲收診、值班醫師與看診時間；緊急狀況請直接聯絡院所。
+        </p>
       </header>
     </div>
 
-    <div
-      v-if="viewportReady"
-      ref="mapSection"
-      tabindex="-1"
-      class="hosp-map-section"
-      id="hospital-mobile-map"
-    >
+    <div ref="mapSection" tabindex="-1" class="hosp-map-section" id="hospital-mobile-map">
       <LazyHospitalUnifiedMap
+        v-if="viewportReady"
         ref="hospitalMap"
         :reset-sequence="mapResetSequence"
         :selection-scope="JSON.stringify([hospCity, hospDistrict, savedOnly, appliedQuery])"
@@ -510,7 +508,10 @@ useHead({
               </div>
               <div class="hosp-count-row" aria-live="polite">
                 <span v-if="hospitalsVerifiedDate" class="hosp-verified">
-                  最近一筆確認 {{ hospitalsVerifiedDate }}
+                  最近一筆確認
+                  {{
+                    hospitalsVerifiedDate
+                  }}；各院所確認日不同，日期較早或未提供的資料需重新致電確認。
                 </span>
               </div>
               <button v-if="hospitalsError" type="button" @click="refreshHospitals()">
@@ -694,11 +695,18 @@ useHead({
           </div>
         </template>
       </LazyHospitalUnifiedMap>
-      <p v-if="hospitalsStatus === 'pending'" role="status">
-        正在更新院所資料，地圖暫時保留目前位置。
-      </p>
-      <p v-else-if="hospitalsError" role="status">
-        院所資料更新失敗，地圖暫時顯示先前資料，請稍後重試。
+      <div v-else class="hosp-map-placeholder" role="status">正在準備醫院地圖與搜尋…</div>
+      <p class="hosp-refresh-status" :role="hospitalsError ? 'alert' : 'status'">
+        <template v-if="hospitalsStatus === 'pending'">
+          正在更新院所資料，地圖暫時保留目前位置。
+        </template>
+        <template v-else-if="hospitalsError">
+          {{
+            HOSPITAL_DATA.length
+              ? '院所資料更新失敗，地圖暫時顯示先前資料，請稍後重試。'
+              : '醫院名錄暫時無法載入，請稍後重試。'
+          }}
+        </template>
       </p>
     </div>
   </div>
@@ -728,6 +736,22 @@ useHead({
 }
 .hosp-map-section {
   scroll-margin-top: 110px;
+}
+.hosp-map-placeholder {
+  min-height: clamp(480px, calc(100dvh - 150px), 700px);
+  padding: 24px;
+  border: 1px solid var(--bd);
+  background: var(--card-bg-solid);
+}
+.hosp-refresh-status {
+  min-height: 3.2em;
+  margin-block: 8px 0;
+  line-height: 1.6;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .hosp-map-placeholder {
+    min-height: calc(clamp(200px, 68svh, 540px) + 260px);
+  }
 }
 .hosp-map-focus {
   padding: 8px 12px;

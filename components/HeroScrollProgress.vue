@@ -21,6 +21,14 @@ const hitRef = ref<HTMLElement | null>(null)
 const isDragging = ref(false)
 // 拖曳時本地即時進度，避免等 3D 回傳造成一幀延遲。
 let dragProgress: number | null = null
+let lastKeyboardProgress = 0
+let lastKeyboardInputAt = Number.NEGATIVE_INFINITY
+function resetKeyboardInput() {
+  lastKeyboardInputAt = Number.NEGATIVE_INFINITY
+}
+function onProgressPageShow(event: PageTransitionEvent) {
+  if (event.persisted) resetKeyboardInput()
+}
 let hoverBoost = 0
 
 let renderer: THREE.WebGLRenderer | null = null
@@ -99,7 +107,31 @@ function onPointerUp(event: PointerEvent) {
 function onAccessibleInput(event: Event) {
   const input = event.currentTarget as HTMLInputElement | null
   if (!input) return
+  resetKeyboardInput()
   emit('scrub', clamp01(Number(input.value)))
+}
+
+function onAccessibleKeydown(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  const steps: Record<string, number> = {
+    ArrowRight: 0.001,
+    ArrowUp: 0.001,
+    ArrowLeft: -0.001,
+    ArrowDown: -0.001,
+    PageUp: 0.1,
+    PageDown: -0.1
+  }
+  if (!(event.key in steps) && event.key !== 'Home' && event.key !== 'End') return
+  const input = event.currentTarget as HTMLInputElement
+  const now = performance.now()
+  // Accumulate rapid keys from the last request, not the damped animation frame.
+  const base = Number.isFinite(lastKeyboardInputAt) ? lastKeyboardProgress : Number(input.value)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : base + steps[event.key]
+  lastKeyboardProgress = clamp01(Math.round(next * 1000) / 1000)
+  lastKeyboardInputAt = now
+  event.preventDefault()
+  input.value = String(lastKeyboardProgress)
+  emit('scrub', lastKeyboardProgress)
 }
 
 const VERT = /* glsl */ `
@@ -217,6 +249,8 @@ function frame(now: number) {
 }
 
 onMounted(() => {
+  window.addEventListener('pageshow', onProgressPageShow)
+  window.addEventListener('wheel', resetKeyboardInput, { passive: true })
   const canvas = canvasRef.value
   if (!canvas) return
   renderer = new THREE.WebGLRenderer({
@@ -252,6 +286,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('pageshow', onProgressPageShow)
+  window.removeEventListener('wheel', resetKeyboardInput)
   cancelAnimationFrame(raf)
   resizeObserver?.disconnect()
   mesh?.geometry.dispose()
@@ -286,6 +322,8 @@ onBeforeUnmount(() => {
         :aria-valuetext="accessibleProgressLabel()"
         :aria-label="accessibleProgressLabel()"
         @input="onAccessibleInput"
+        @keydown="onAccessibleKeydown"
+        @blur="resetKeyboardInput"
       />
       <span aria-live="polite">{{ currentSegmentLabel() }}</span>
     </div>

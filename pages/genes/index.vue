@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { GENES_DB } from '~/utils/genes-db'
+import { geneMatchesQuery } from '~/utils/gene-reference'
 
 const store = useMainStore()
 
@@ -34,7 +35,7 @@ const filteredGeneGroups = computed(() => {
       .filter(([category]) => geneType.value === '全部' || category === geneType.value)
       .map(([category, names]) => [
         category,
-        query ? names.filter((name) => name.toLocaleLowerCase('zh-TW').includes(query)) : names
+        query ? names.filter((name) => geneMatchesQuery(name, query)) : names
       ])
       .filter(([, names]) => names.length)
   )

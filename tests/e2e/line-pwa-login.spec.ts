@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 const android =
   'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
@@ -27,8 +27,8 @@ async function app(page: any, standalone = true) {
 }
 
 for (const installed of [true, false]) {
-  test(`Android LINE 登入保留原頁回程（安裝模式 ${installed}）`, async ({ browser }) => {
-    const context = await browser.newContext({ userAgent: android })
+  test(`Android LINE 登入保留原頁回程（安裝模式 ${installed}）`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, userAgent: android, serviceWorkers: 'block' })
     try {
       const page = await context.newPage()
       let authorize = ''

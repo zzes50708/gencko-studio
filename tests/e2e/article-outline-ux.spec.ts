@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 for (const width of [375, 430, 1440, 1920]) {
   test.describe(`文章章節 ${width}px`, () => {

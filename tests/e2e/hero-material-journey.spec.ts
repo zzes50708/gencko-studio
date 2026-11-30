@@ -1,3 +1,4 @@
+import { expectTouchHeroFallback } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 
@@ -27,6 +28,10 @@ for (const mobile of [true, false]) {
     })
     try {
       await page.goto('/')
+      if (mobile) {
+        await expectTouchHeroFallback(page)
+        return
+      }
       await page.waitForFunction(
         () => Boolean((window as any).__hero?.state),
         {},

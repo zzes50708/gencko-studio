@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoute } from 'vue-router'
-import { getCleanUrl } from '~/utils/image'
 import { DESKTOP_NAV_GROUPS, getNavigationGroup } from '~/utils/site-navigation'
 import { useMainStore } from '~/stores/useMainStore' // ?? 撘 store
 
@@ -65,9 +64,8 @@ const handleFocusOut = (event) => {
 
 watch(() => route.path, closeMenuForNavigation)
 
-// LCP 優化：logo 原圖 4.4MB（1856×1865），實際只顯示 36×36
-// 透過 wsrv.nl 壓縮至 72px webp（≈ 3KB），縮減 99.9%
-const navLogoUrl = computed(() => (store.logoUrl ? getCleanUrl(store.logoUrl, 72) : ''))
+// 既有品牌圖的本機縮圖，避免導覽列依賴外部圖片代理。
+const navLogoUrl = '/pwa/nav-logo.webp'
 </script>
 
 <template>
@@ -571,6 +569,26 @@ const navLogoUrl = computed(() => (store.logoUrl ? getCleanUrl(store.logoUrl, 72
 
 .dt-nav {
   gap: 2px;
+}
+
+/* Reserve the existing desktop group's width while streamed HTML is still parsing. */
+@media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
+  .nav-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 435px minmax(0, 1fr);
+  }
+  .nav-left {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .dt-nav {
+    grid-column: 2;
+    width: 435px;
+  }
+  .nav-right {
+    grid-column: 3;
+    justify-self: end;
+  }
 }
 
 .nav-item-dt {

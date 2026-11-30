@@ -1,14 +1,17 @@
 <script setup>
-import { computed, ref, onMounted, watch } from 'vue'
+import { PURCHASE_POLICY } from '~/utils/customer-guidance'
+import { geneReferenceLink } from '~/utils/gene-reference'
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHead, useAsyncData, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
-import { getCleanUrl, getImageSrcset } from '~/utils/image'
+import { getCleanUrl, getImageSrcset, getDirectImageUrl, tryImageOrigin } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { seoPrice } from '~/utils/seo-head'
 import { formatAnimalSex, formatAnimalPreviewSex, getAnimalSexTone } from '~/utils/incubation-sex'
 import { getAnimalInquiryLink, getAnimalInquiryText } from '~/utils/animal-inquiry'
 import { auctionState } from '~/utils/auction-presentation'
+import { withRetry } from '~/utils/supabase-retry'
 
 definePageMeta({
   key: (route) => route.fullPath
@@ -21,6 +24,7 @@ const formatProductPrice = (amount) =>
     : `NT$ ${Number(amount).toLocaleString('zh-TW')}`
 const catalogReturn = useState('shop-catalog-return', () => '/shop/all')
 const store = useMainStore()
+const track = useAnalytics()
 const supabase = useSupabaseClient()
 
 const productId = String(route.params.id || '').trim()
@@ -30,7 +34,11 @@ const mainPhotoRefs = ref([])
 // 展場設定於 SSR 先載入到 store，避免個體頁價格「先顯示原價再切成提示」的閃爍
 const { data: ssrSiteSettings } = await useAsyncData('product-site-settings', async () => {
   try {
-    const { data, error } = await supabase.from('site_settings').select('*').limit(1).maybeSingle()
+    const { data, error } = await withRetry(
+      (signal) =>
+        supabase.from('site_settings').select('*').limit(1).abortSignal(signal).maybeSingle(),
+      { retries: 0, timeoutMs: 3000, label: 'product-site-settings' }
+    )
     if (error) return null
     return data || null
   } catch (e) {
@@ -47,13 +55,18 @@ const {
 } = await useAsyncData(`product-${productId}`, async () => {
   if (!productId) return null
   try {
-    const { data, error } = await supabase
-      .from('site_public_animals')
-      .select(
-        'id, species, morph, genes, gender_type, gender_value, birthday, listing_price, status, note, image_url, created_at, photo_updated_at'
-      )
-      .eq('id', productId)
-      .maybeSingle()
+    const { data, error } = await withRetry(
+      (signal) =>
+        supabase
+          .from('site_public_animals')
+          .select(
+            'id, species, morph, genes, gender_type, gender_value, birthday, listing_price, status, note, image_url, created_at, photo_updated_at'
+          )
+          .eq('id', productId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      { retries: 0, timeoutMs: 8000, label: 'product' }
+    )
 
     if (error) throw error
     if (!data) {
@@ -74,7 +87,7 @@ const {
       Note: data.note,
       ImageURL: data.image_url,
       CreatedDate: data.created_at,
-      PhotoUpdatedAt: data.photo_updated_at || data.created_at
+      PhotoUpdatedAt: data.photo_updated_at || null
     }
   } catch (e) {
     console.error('[product] 載入失敗:', e)
@@ -109,14 +122,14 @@ const productModules = computed(() => {
       gender: p.GenderType,
       genderValue: p.GenderValue,
       birth: p.Birthday || '未登錄',
-      uploadedAt: fmtDate(p.PhotoUpdatedAt || p.CreatedDate),
+      uploadedAt: fmtDate(p.PhotoUpdatedAt),
       note: p.Note || ''
     },
     visuals: {
       list: p.ImageURL ? [p.ImageURL] : []
     },
     health: {
-      statement: '本工作室嚴格把關，所有上架個體均確認進食與排泄正常，無健康隱憂始開放選購。'
+      statement: PURCHASE_POLICY.health
     },
     expectations: {
       notice: '守宮發色變化大，圖片僅供當下參考，請向官方索取最新照片'
@@ -417,6 +430,11 @@ const toggleWishlist = () => {
   const id = currentProduct.value?.ID
   if (!id) return
 
+  track(isWishlisted.value ? 'favorite_remove' : 'favorite_add', {
+    item_id: id,
+    surface: 'product'
+  })
+
   if (isWishlisted.value) {
     store.wishlist = (store.wishlist || []).filter((itemId) => itemId !== id)
   } else {
@@ -437,6 +455,7 @@ onMounted(() => {
   // SSR 圖片可能早於觸控事件綁定失敗，掛載時補查一次。
   const failedPhoto = mainPhotoRefs.value.find((img) => img.complete && img.naturalWidth === 0)
   if (failedPhoto) onMainPhotoError(failedPhoto)
+  armPhotoDeadline()
   if (currentProduct.value?.ID) {
     const id = currentProduct.value.ID
     store.history = [id, ...(store.history || []).filter((x) => x !== id)].slice(0, 50)
@@ -473,19 +492,36 @@ const shareLink = async () => {
 }
 const photoFailed = ref(false)
 const responsivePhoto = ref(true)
+const directPhoto = ref(false)
+let photoDeadline
+const clearPhotoDeadline = () => clearTimeout(photoDeadline)
+const armPhotoDeadline = () => {
+  clearPhotoDeadline()
+  const image = mainPhotoRefs.value.find((item) => item.isConnected)
+  if (!image || photoFailed.value || (image.complete && image.naturalWidth > 0)) return
+  photoDeadline = setTimeout(() => onMainPhotoError(image), 8000)
+}
+watch([responsivePhoto, directPhoto, photoFailed], armPhotoDeadline, { flush: 'post' })
+onBeforeUnmount(clearPhotoDeadline)
 const onMainPhotoError = (image) => {
+  if (image && !mainPhotoRefs.value.includes(image)) return
   const hasCandidates = !!getImageSrcset(currentProduct.value?.ImageURL)
+  const origin = getDirectImageUrl(getCleanUrl(currentProduct.value?.ImageURL))
   // 掛載補查及原生 error 可能指向同一個舊候選；不能把它誤判為原尺寸也失敗。
   if (hasCandidates && image?.hasAttribute('srcset') !== responsivePhoto.value) return
   if (responsivePhoto.value && hasCandidates) responsivePhoto.value = false
+  else if (!directPhoto.value && origin && origin !== getCleanUrl(currentProduct.value?.ImageURL))
+    directPhoto.value = true
   else photoFailed.value = true
 }
 const retryMainPhoto = () => {
   responsivePhoto.value = true
+  directPhoto.value = false
   photoFailed.value = false
 }
 const failedRelatedPhotos = ref(new Set())
-const markRelatedFailed = (id) => {
+const markRelatedFailed = (id, event) => {
+  if (tryImageOrigin(event.target)) return
   failedRelatedPhotos.value = new Set([...failedRelatedPhotos.value, id])
 }
 const isCompared = computed(() => (store.compareList || []).includes(productId))
@@ -670,13 +706,14 @@ useContentResponse(currentProduct, pending, productError)
                 fit="contain"
               >
                 <img
-                  :key="`${idx}-${responsivePhoto ? 'responsive' : 'original'}`"
+                  :key="`${idx}-${responsivePhoto ? 'responsive' : 'original'}-${directPhoto}`"
                   ref="mainPhotoRefs"
-                  :src="getCleanUrl(img)"
+                  :src="directPhoto ? getDirectImageUrl(getCleanUrl(img)) : getCleanUrl(img)"
                   :srcset="responsivePhoto ? getImageSrcset(img) : undefined"
                   sizes="(max-width: 767px) calc(100vw - 24px), 55vw"
                   :alt="`${productModules.identity.morph}（${productModules.identity.id}）`"
                   @error="onMainPhotoError($event.target)"
+                  @load="clearPhotoDeadline"
                   class="prod-main-img"
                   :loading="idx === 0 ? 'eager' : 'lazy'"
                   :fetchpriority="idx === 0 ? 'high' : 'auto'"
@@ -743,15 +780,25 @@ useContentResponse(currentProduct, pending, productError)
                   <dt>出生日期</dt>
                   <dd class="birth-val">{{ productModules.identity.birth }}</dd>
                 </div>
-                <div v-if="productModules.identity.uploadedAt">
+                <div>
                   <dt>照片更新</dt>
-                  <dd>{{ productModules.identity.uploadedAt }}</dd>
+                  <dd>
+                    {{ productModules.identity.uploadedAt || '未登錄，購買前可索取最新影像' }}
+                  </dd>
                 </div>
               </dl>
               <div v-if="productModules.identity.genes.length" class="gene-tag-row">
-                <span v-for="g in productModules.identity.genes" :key="g" class="gene-pill">
-                  {{ g }}
-                </span>
+                <template v-for="g in productModules.identity.genes" :key="g">
+                  <NuxtLink
+                    no-prefetch
+                    v-if="geneReferenceLink(g, currentProduct.Species)"
+                    :to="geneReferenceLink(g, currentProduct.Species)"
+                    class="gene-pill"
+                  >
+                    {{ g }}
+                  </NuxtLink>
+                  <span v-else class="gene-pill">{{ g }}</span>
+                </template>
               </div>
               <p v-if="productModules.identity.note" class="prod-note">
                 {{ productModules.identity.note }}
@@ -859,34 +906,8 @@ useContentResponse(currentProduct, pending, productError)
                 健康、運送與購買須知
                 <span aria-hidden="true">＋</span>
               </summary>
-              <div class="guarantee-icons-row">
-                <div class="g-icon-pill g-pill-green">100% 健康</div>
-                <div class="g-icon-pill g-pill-blue">基因正確</div>
-                <div class="g-icon-pill g-pill-orange">運輸賠償</div>
-              </div>
-              <div class="prod-terms-box">
-                <div class="terms-title">取貨與購買須知</div>
-                <ul class="terms-list">
-                  <li>
-                    Gencko工作室出貨前皆確認個體100%健康，所有個體皆為負責人親自餵食，確保進食穩定且無隱憂才會上架販售。
-                  </li>
-                  <li>開箱請全程錄影，以利於後續爭議處理。</li>
-                  <li>有任何問題請於48小時內提出，逾期不候。</li>
-                  <li>請提前準備好守宮之飼養環境。</li>
-                  <li>守宮會因飼主飼養方式不當而造成問題，本工作室將不予退換貨。</li>
-                  <li>
-                    個體有缺陷且本工作室無事先告知，本方無條件退款 (需提供錄影確保個體無調包嫌疑)。
-                  </li>
-                  <li>
-                    運送過程死亡，本工作室全額退款；運送過程斷尾，本工作室退還50%款項
-                    (需提供錄影確保個體無調包嫌疑)。
-                  </li>
-                  <li>購買前請做足功課，本社群、官方皆可無償教學，請做好準備再進行購買。</li>
-                  <li style="color: var(--pri); font-weight: bold; margin-top: 10px">
-                    購買視同同意以上須知事項。
-                  </li>
-                </ul>
-              </div>
+              <p>{{ PURCHASE_POLICY.evidence }}</p>
+              <ContentPurchasePolicy />
             </details>
           </div>
         </div>
@@ -917,7 +938,7 @@ useContentResponse(currentProduct, pending, productError)
               <div class="related-img-wrap">
                 <img
                   v-if="item.ImageURL && !failedRelatedPhotos.has(item.ID)"
-                  @error="markRelatedFailed(item.ID)"
+                  @error="markRelatedFailed(item.ID, $event)"
                   :src="getCleanUrl(item.ImageURL, 300)"
                   :alt="item.Morph"
                   loading="lazy"

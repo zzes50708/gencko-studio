@@ -1,7 +1,7 @@
 ﻿<script setup>
 import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
-import { getCleanUrl } from '~/utils/image'
+import { getCleanUrl, getDirectImageUrl } from '~/utils/image'
 
 const props = defineProps({
   item: { type: Object, default: null },
@@ -15,6 +15,8 @@ const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 const imageFailed = ref(false)
 const imageLoading = ref(false)
 const imageAttempt = ref(0)
+const directImage = ref(false)
+const lightboxImage = ref(null)
 // 單指向下滑動關閉預覽。
 const touchStartY = ref(0)
 const touchStartX = ref(0)
@@ -70,13 +72,16 @@ const getImgSrc = (item) => {
   const rawUrl = item.ImageURL || item.image_url || ''
   return getCleanUrl(rawUrl)
 }
-const imageSrc = computed(() => getImgSrc(props.item))
+const imageSrc = computed(() =>
+  directImage.value ? getDirectImageUrl(getImgSrc(props.item)) : getImgSrc(props.item)
+)
 watch(
-  [() => props.item, imageSrc],
+  [() => props.item, () => props.item?.ImageURL, () => props.item?.image_url],
   () => {
     imageFailed.value = false
     imageLoading.value = Boolean(imageSrc.value)
     imageAttempt.value = 0
+    directImage.value = false
   },
   { immediate: true }
 )
@@ -85,9 +90,17 @@ function retryImage() {
   imageLoading.value = true
   imageFailed.value = false
   imageAttempt.value += 1
+  directImage.value = false
 }
 
-function onImageError() {
+function onImageError(event) {
+  if (event?.target && event.target !== lightboxImage.value) return
+  const origin = getDirectImageUrl(getImgSrc(props.item))
+  if (!directImage.value && origin && origin !== imageSrc.value) {
+    directImage.value = true
+    imageAttempt.value += 1
+    return
+  }
   imageLoading.value = false
   imageFailed.value = true
 }
@@ -132,6 +145,7 @@ function onImageError() {
       <p v-if="imageLoading" class="lightbox-image-status" role="status">正在載入照片</p>
       <img
         v-if="imageSrc && !imageFailed"
+        ref="lightboxImage"
         :key="imageAttempt"
         :src="imageSrc"
         :alt="item.Morph || item.Name || 'Gencko Showcase'"

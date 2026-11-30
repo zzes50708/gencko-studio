@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 import { readFileSync } from 'node:fs'
 const record = {
   id: 'UX-ID',
@@ -121,7 +121,7 @@ test('證書不呈現親本或錯誤品牌名稱且以單頁列印', async ({ pa
   await expect(page.locator('.identity-certificate')).not.toContainText('父本')
   await expect(page.locator('.identity-certificate')).not.toContainText('母本')
   await expect(page.locator('.identity-certificate')).not.toContainText('捷客')
-  await expect(page.getByRole('heading', { name: '血統證書', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '個體紀錄證書', exact: true })).toBeVisible()
   await page.locator('.identity-certificate').screenshot({
     path: 'output/certificate-desktop.png',
     style: '.sticky-nav,.bottom-nav,.floating-inquiry,.inquiry-float{visibility:hidden!important}'

@@ -39,7 +39,22 @@ const compareRows = [
     leopard: '類似貓眼的縱向瞳孔，若攜帶基因也會有對應的特殊眼',
     fat: '大多純黑且圓潤，若攜帶基因也會有對應的特殊眼'
   },
-  { dim: '品系特色', leopard: '顏色與花紋品系選擇較多', fat: '品系選擇較少，但外觀辨識度高' }
+  { dim: '品系特色', leopard: '顏色與花紋品系選擇較多', fat: '品系選擇較少，但外觀辨識度高' },
+  {
+    dim: '環境管理',
+    leopard: '維持通風與乾爽區域，另提供濕躲避處',
+    fat: '濕度管理較需留意；提供濕躲避處，也保留通風與乾燥區'
+  },
+  {
+    dim: '進食與適應',
+    leopard: '需供應合適活餌；個體食性與適應速度不同',
+    fat: '部分個體對餌料較挑剔，購買前確認目前吃的餌料'
+  },
+  {
+    dim: '長期準備',
+    leopard: '單獨飼養、溫控與溫度監測，預留活餌與就醫預算',
+    fat: '同樣需要單獨飼養、溫控與監測，並能持續管理濕度'
+  }
 ]
 
 const definitionPoints = [
@@ -217,7 +232,7 @@ useHead({
 
     <HomeReveal as="section" :lift="false" id="guide-species" class="guide-sec">
       <h2 class="sec-title">豹紋守宮 vs 肥尾守宮</h2>
-      <ContentSpeciesCompare :rows="compareRows">
+      <ContentSpeciesCompare :rows="compareRows.slice(0, 4)">
         <template #default="{ feature }">
           <div class="species-portraits">
             <div class="species-portrait">

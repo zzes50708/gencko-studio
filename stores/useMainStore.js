@@ -1,3 +1,5 @@
+import { reviewedArticleSummary } from '~/utils/reviewed-article-summary'
+import { reviewedGeneContent } from '~/utils/reviewed-gene-content'
 import { defineStore } from 'pinia'
 import { recentArticles } from '~/utils/recent-articles'
 import { publicTable, readPublicAnimals, shouldRefreshCatalog } from '~/utils/site-public-data'
@@ -5,7 +7,7 @@ import { pageDataNeeds } from '~/utils/site-data-policy'
 import { isAuctionListed, auctionState, readAuctionCatalog } from '~/utils/auction-presentation'
 import { ref, computed, watch } from 'vue'
 import { sanitizeCompareIds } from '~/utils/shop-catalog'
-import { useSupabaseClient, useState, useArticlePreview } from '#imports'
+import { useSupabaseClient, useState, useArticlePreview, useAnalytics } from '#imports'
 import { articleIsVisible, articleStatuses } from '~/utils/article-visibility'
 import { sampleAuctionClock, auctionClockNow } from '~/utils/auction-detail'
 import { useRouter } from 'vue-router'
@@ -23,6 +25,7 @@ export const useMainStore = defineStore('main', () => {
   const supabase = useSupabaseClient()
   const articlePreview = useArticlePreview()
   const router = useRouter()
+  const track = useAnalytics()
   const initialAuctionEpoch = useState('auction-global-epoch', () => Date.now())
   let auctionClockAnchor = {
     epoch: initialAuctionEpoch.value,
@@ -136,8 +139,10 @@ export const useMainStore = defineStore('main', () => {
     const idx = compareList.value.indexOf(id)
     if (idx !== -1) {
       compareList.value.splice(idx, 1)
+      track('compare_remove', { item_id: id, surface: 'compare' })
     } else if (compareList.value.length < 3) {
       compareList.value.push(id)
+      track('compare_add', { item_id: id, surface: 'compare' })
     }
   }
   const clearCompare = () => {
@@ -168,11 +173,17 @@ export const useMainStore = defineStore('main', () => {
     try {
       // 只選官網所需欄位，省略後台專用的 cost_price
       const [invRes, settingsRes] = await Promise.all([
-        withRetry(() => readPublicAnimals(supabase), { label: 'animals' }),
+        withRetry((signal) => readPublicAnimals(supabase, signal), { label: 'animals' }),
         // site_settings 為選用表；不存在／出錯時靜默維持非展場模式
-        withRetry(() => supabase.from('site_settings').select('*').limit(1).maybeSingle(), {
-          label: 'site_settings'
-        }).catch(() => ({ data: null, error: true }))
+        withRetry(
+          (signal) =>
+            supabase.from('site_settings').select('*').limit(1).abortSignal(signal).maybeSingle(),
+          {
+            label: 'site_settings',
+            retries: 0,
+            timeoutMs: 3000
+          }
+        ).catch(() => ({ data: null, error: true }))
       ])
 
       // 展場設定先套用（表不存在時保持 null＝非展場）
@@ -205,7 +216,7 @@ export const useMainStore = defineStore('main', () => {
           // is_hot 是純 boolean（CLAUDE.md 確認）
           IsHot: i.is_hot === true,
           CreatedDate: i.created_at || new Date().toISOString(),
-          PhotoUpdatedAt: i.photo_updated_at || i.created_at || null
+          PhotoUpdatedAt: i.photo_updated_at || null
         }))
 
       hotList.value = inv.value.filter((i) => i.IsHot === true)
@@ -235,7 +246,12 @@ export const useMainStore = defineStore('main', () => {
     articlesLoadPromise = (async () => {
       try {
         const { data, error } = await withRetry(
-          async () => {
+          async (signal) => {
+            if (import.meta.server && !articlePreview)
+              return {
+                data: await $fetch('/api/public-page-data/articles', { signal, retry: 0 }),
+                error: null
+              }
             const read = (table) =>
               supabase
                 .from(table)
@@ -243,12 +259,13 @@ export const useMainStore = defineStore('main', () => {
                   'id,title,summary,category,image_url,publish_date,author,keywords,status,updated_at'
                 )
                 .in('status', articleStatuses(articlePreview))
+                .abortSignal(signal)
             let result = await read(articlePreview ? 'articles' : publicTable('articles'))
             if (articlePreview && result.error?.code === '42501')
               result = await read(publicTable('articles'))
             return result
           },
-          { label: 'articles' }
+          { label: 'articles', ...(import.meta.server ? { retries: 0, timeoutMs: 3500 } : {}) }
         )
         if (error) throw error
         articlesList.value = recentArticles(
@@ -259,7 +276,7 @@ export const useMainStore = defineStore('main', () => {
               Status: a.status,
               Title: a.title,
               Category: a.category,
-              Summary: a.summary,
+              Summary: reviewedArticleSummary(a.id, a.summary),
               ImageURL: a.image_url,
               Author: a.author || 'Gencko Studio',
               UpdatedAt: a.updated_at || null,
@@ -297,7 +314,10 @@ export const useMainStore = defineStore('main', () => {
   function loadSecondaryTable(table) {
     if (tableTasks.has(table)) return tableTasks.get(table)
     if (tableReady.has(table)) return Promise.resolve()
-    const task = withRetry(() => supabase.from(publicTable(table)).select('*'), { label: table })
+    const task = withRetry(
+      (signal) => supabase.from(publicTable(table)).select('*').abortSignal(signal),
+      { label: table }
+    )
       .then(({ data, error }) => {
         if (error || !Array.isArray(data)) throw error || new Error('資料回應不完整')
         if (table === 'merchandise')
@@ -312,14 +332,16 @@ export const useMainStore = defineStore('main', () => {
             ExternalLink: m.external_link
           }))
         if (table === 'genetic_pages')
-          genePages.value = data.map((g) => ({
-            Name: g.name,
-            ImageURL: g.image_url,
-            Warning: g.warning,
-            Brief: g.brief,
-            Detail: g.detail,
-            Source: g.source
-          }))
+          genePages.value = data.map((g) =>
+            reviewedGeneContent({
+              Name: g.name,
+              ImageURL: g.image_url,
+              Warning: g.warning,
+              Brief: g.brief,
+              Detail: g.detail,
+              Source: g.source
+            })
+          )
         if (table === 'config') marqueeList.value = data.map((c) => ({ text: c.text, url: c.url }))
         tableReady.add(table)
       })
@@ -842,6 +864,7 @@ export const useMainStore = defineStore('main', () => {
     toggleCompare,
     clearCompare,
     loadDataFromAPI,
+    refreshInventory: loadInventory,
     loadPageData,
     ensureInventoryLoaded,
     loadAuctions,

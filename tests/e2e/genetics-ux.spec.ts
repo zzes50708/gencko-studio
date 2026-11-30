@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 test.use({
   baseURL: process.env.UX_BASE_URL || 'http://[::1]:3000',
   reducedMotion: 'reduce',

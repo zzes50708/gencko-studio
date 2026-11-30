@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 const flow = 'd0000000-0000-4000-8000-000000000002'
 const transfer = `${flow}.${'b'.repeat(64)}`
 

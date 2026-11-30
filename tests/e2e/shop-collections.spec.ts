@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures/public-test'
 import { shopCollections } from '../../data/shop-collections'
 
 const animals = [
@@ -55,9 +55,12 @@ async function setup(page: Page, fixtures = animals) {
       }
     })
   const routes = async (target: Page) => {
+    await target.route('**/rest/v1/site_settings**', (route) => route.fulfill({ json: null }))
     await target.route('**/rest/v1/*animals**', (route) => {
       const id = new URL(route.request().url()).searchParams.get('id')?.replace(/^eq\./, '')
-      return route.fulfill({ json: id ? fixtures.filter((a) => a.id === id) : fixtures })
+      const single = route.request().headers().accept?.includes('application/vnd.pgrst.object+json')
+      const matches = id ? fixtures.filter((a) => a.id === id) : fixtures
+      return route.fulfill({ json: single ? (matches[0] ?? null) : matches })
     })
     await target.route('**/rest/v1/shop_collection_settings**', read)
     await target.route('**/rest/v1/rpc/shop_collection_access', (route) =>

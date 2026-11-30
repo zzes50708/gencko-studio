@@ -9,15 +9,16 @@ export async function useShopCollections({ refreshOnMount = true } = {}) {
   const result = useAsyncData(
     'shop-collections-published',
     async () => {
-      const deadline = createRequestDeadline(10000)
-      const { data, error } = await deadline.run((signal) =>
-        client
-          .from('shop_collection_settings')
-          .select('document,revision,updated_at')
-          .eq('id', 'default')
-          .maybeSingle()
-          .abortSignal(signal)
-      )
+      const { data, error } = import.meta.server
+        ? { data: (await $fetch('/api/public-page-data/collections', { retry: 0 }))[0] || null, error: null }
+        : await createRequestDeadline(10000).run((signal) =>
+            client
+              .from('shop_collection_settings')
+              .select('document,revision,updated_at')
+              .eq('id', 'default')
+              .maybeSingle()
+              .abortSignal(signal)
+          )
       if (error) throw error
       const value = {
         document: data?.document ? parseShopCollectionDraft(data.document) : null,

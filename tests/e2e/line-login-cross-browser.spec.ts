@@ -1,10 +1,10 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 import { createHash } from 'node:crypto'
 
 for (const isolated of [true, false])
-  test(`LINE 回程以原 verifier 完成登入（隔離瀏覽器 ${isolated}）`, async ({ browser }) => {
-    const app = await browser.newContext({ serviceWorkers: 'block' })
-    const callback = isolated ? await browser.newContext({ serviceWorkers: 'block' }) : app
+  test(`LINE 回程以原 verifier 完成登入（隔離瀏覽器 ${isolated}）`, async ({ browser, baseURL }) => {
+    const app = await browser.newContext({ baseURL, serviceWorkers: 'block' })
+    const callback = isolated ? await browser.newContext({ baseURL, serviceWorkers: 'block' }) : app
     const records = new Map<string, any>()
     const returnSecret = 'b'.repeat(64)
     let tokenCalls = 0,

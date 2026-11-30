@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useMainStore } from '~/stores/useMainStore'
+import { PURCHASE_POLICY } from '~/utils/customer-guidance'
 import MatrixGeneRain from '~/components/MatrixGeneRain.vue'
 import { gsap } from 'gsap'
 import { Observer } from 'gsap/Observer'
@@ -239,7 +240,7 @@ const scenes = [
     hero: false,
     cta: false,
     title: '全台特寵獸醫<br>資訊整合',
-    desc: '購入後 48 小時健康保固，找到最近的特寵醫院資訊，需要時就近就醫。',
+    desc: PURCHASE_POLICY.preparation + ' 健康異常請聯絡可收診的爬蟲獸醫。',
     btn: { label: '查看特寵醫院', to: '/hospital' }
   },
   {

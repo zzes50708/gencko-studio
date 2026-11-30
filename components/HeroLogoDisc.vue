@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 const props = withDefaults(defineProps<{ src?: string; flip?: boolean }>(), {
-  src: '/logo.png',
+  src: '/hero-logo.webp',
   flip: false
 })
 

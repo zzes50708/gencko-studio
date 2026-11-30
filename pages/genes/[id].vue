@@ -1,4 +1,5 @@
 <script setup>
+import { reviewedGeneContent } from '~/utils/reviewed-gene-content'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -22,7 +23,7 @@ onMounted(() => {
 // 從路由參數取得要顯示的基因名稱，並進行解碼
 const geneName = decodeURIComponent(route.params.id)
 const zeroGeneNote = computed(() =>
-  geneName === '零' ? '備註：零 = het 無紋；超級零 = 無紋。' : ''
+  geneName === '零' ? '購買或配對前，請確認 Zero 與無紋的個體紀錄及繁殖者採用的遺傳模型。' : ''
 )
 
 // [SEO] 為了在 SSR 期間取得資料，我們使用 useAsyncData。
@@ -35,7 +36,7 @@ const {
 } = await useAsyncData(`gene-${geneName}`, async () => {
   if (store.genePages && store.genePages.length > 0) {
     const found = store.genePages.find((g) => g.Name === geneName)
-    if (found) return found
+    if (found) return reviewedGeneContent(found)
   }
 
   const { data, error } = await supabase
@@ -47,7 +48,7 @@ const {
   if (error) throw new Error('基因資料暫時無法載入')
   if (!data) return null
 
-  return {
+  return reviewedGeneContent({
     Name: data.name,
     ImageURL: data.image_url,
     Warning: data.warning,
@@ -59,7 +60,7 @@ const {
     InheritanceMode: data.inheritance_mode || null,
     DiscoveryYear: data.discovery_year || null,
     OriginalBreeder: data.original_breeder || null
-  }
+  })
 })
 
 // HTML/段落 → 純文字（給 articleBody / wordCount 用）
@@ -321,6 +322,9 @@ useContentResponse(viewingGene, pending, geneError)
       </nav>
 
       <div class="content-card">
+        <p class="gene-evidence-note">
+          品系描述不等於個體鑑定。外觀、成年發色與帶因狀態需配合來源及繁殖紀錄確認；資料不足不代表沒有健康風險。
+        </p>
         <div v-if="geneWarningText" class="warn-box">
           <span class="warn-icon" aria-hidden="true">⚠️</span>
           <span class="warn-text">{{ geneWarningText }}</span>

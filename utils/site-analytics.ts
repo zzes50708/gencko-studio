@@ -25,7 +25,13 @@ const events = new Set([
   'bid_success',
   'bid_failed',
   'claim_copy',
-  'certificate_search'
+  'certificate_search',
+  'favorite_add',
+  'favorite_remove',
+  'compare_add',
+  'compare_remove',
+  'compare_share',
+  'article_scroll_90'
 ])
 export function analyticsEvent(name: string, input: Record<string, unknown> = {}) {
   if (!events.has(name)) return null
@@ -33,9 +39,16 @@ export function analyticsEvent(name: string, input: Record<string, unknown> = {}
   if (typeof input.item_id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(input.item_id))
     parameters.item_id = input.item_id
   if (
-    ['shop', 'articles', 'genes', 'hospital', 'certificates', 'auction'].includes(
-      String(input.surface)
-    )
+    [
+      'shop',
+      'product',
+      'compare',
+      'articles',
+      'genes',
+      'hospital',
+      'certificates',
+      'auction'
+    ].includes(String(input.surface))
   )
     parameters.surface = String(input.surface)
   if (typeof input.extended === 'boolean') parameters.extended = input.extended

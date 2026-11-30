@@ -1,3 +1,4 @@
+import { expectTouchHeroFallback } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 async function swipe(page: any, context: any) {
   const cdp = await context.newCDPSession(page)
@@ -55,17 +56,10 @@ test('Hero Lab 原生觸控推進與底部首頁入口清理', async ({ browser,
   })
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
-  await page.waitForFunction(() => !!(window as any).__hero?.state)
-  await swipe(page, context)
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50)
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__hero.state().currentHeroScrollProgress))
-    .toBeGreaterThan(0.001)
+  await expectTouchHeroFallback(page)
   await page.locator('.bottom-nav a[href="/home"]').click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => !!(window as any).__hero)).toBe(false)
   expect(await page.evaluate(() => document.body.classList.contains('hero-lab-active'))).toBe(false)
   await context.close()
 })
@@ -102,11 +96,13 @@ test('桌面場景鍵盤切換與隱藏入口隔離', async ({ page }) => {
   await page.getByRole('link', { name: '直接進入官網', exact: true }).click()
   await expect(page).toHaveURL(/\/home$/)
 })
-test('Hero Lab 替代入口返回清除根頁樣式', async ({ page }) => {
+test('Hero Lab 替代入口返回清除根頁樣式', async ({ page, isMobile }) => {
   test.setTimeout(90000)
   await page.goto('/hero-lab')
-  await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
-  await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+  if (isMobile) await expectTouchHeroFallback(page)
+  else await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
+  if (isMobile) await page.getByRole('navigation', { name: '手機底部導覽' }).getByRole('link', { name: '首頁', exact: true }).click()
+  else await page.getByRole('link', { name: '前往首頁', exact: true }).click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
   expect(

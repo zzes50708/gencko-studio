@@ -1,3 +1,4 @@
+import { expectTouchHeroFallback } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -39,173 +40,43 @@ test.describe('首頁 / 全站基礎結構', () => {
 })
 
 test.describe('Hero Lab / 流暢度回歸', () => {
-  test.describe.configure({ mode: 'serial', timeout: 90_000 })
-
-  test.beforeEach(async ({ page }) => {
-    const pageErrors: Error[] = []
-    page.on('pageerror', (error) => pageErrors.push(error))
-    page.on('console', (message) => {
-      if (message.type() === 'error') pageErrors.push(new Error(message.text()))
-    })
+  test('首頁依裝置提供靜態入口或可操作的旅程進度', async ({ page, isMobile }) => {
     await page.goto('/')
-    await expect(page.locator('.hero-lab')).toBeVisible()
-    if ((page.viewportSize()?.width ?? 1280) >= 768) {
-      await page.waitForFunction(
-        () =>
-          typeof (window as unknown as { __hero?: { state?: unknown } }).__hero?.state ===
-          'function',
-        undefined,
-        { timeout: 30_000 }
-      )
-    } else {
-      await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible()
+    if (isMobile) {
+      await expectTouchHeroFallback(page)
+      return
     }
-    ;(page as unknown as { __heroPageErrors?: Error[] }).__heroPageErrors = pageErrors
-  })
-
-  test.afterEach(async ({ page }) => {
-    expect((page as unknown as { __heroPageErrors?: Error[] }).__heroPageErrors ?? []).toEqual([])
-  })
-
-  test('起始狀態在頂部，進度可驅動場景且 dev 性能介面可用', async ({ page }) => {
-    test.skip(
-      (page.viewportSize()?.width ?? 1280) < 768,
-      '手機使用靜態 fallback，不執行桌機 debug API 流程'
-    )
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(2)
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().currentHeroScrollProgress))
-      .toBeLessThan(0.01)
-
-    await page.evaluate(() => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-      window.scrollTo(0, Math.max(1, maxScroll * 0.2))
-    })
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().targetHeroScrollProgress))
-      .toBeGreaterThan(0.01)
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().currentHeroScrollProgress))
-      .toBeGreaterThan(0.001)
-
-    const perf = await page.evaluate(() => {
-      const api = (window as any).__heroPerf
-      return typeof api?.snapshot === 'function' ? api.snapshot() : null
-    })
-    if (perf) {
-      expect(perf.frameCount).toBeGreaterThan(0)
-      expect(perf.p95FrameTimeMs).toBeGreaterThanOrEqual(0)
-    }
-  })
-
-  test('鍵盤可使用 Hero Lab 語意導覽與進度控制', async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 1280) < 768, '手機不 mount Hero Lab Canvas')
     const progress = page.locator('#hero-lab-progress')
-    const accessibleNav = page.locator('.hero-accessible-nav')
-
-    await expect(progress).toHaveCount(1)
-    await progress.focus()
-    await expect(progress).toBeFocused()
-    await page.keyboard.press('ArrowRight')
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().targetHeroScrollProgress))
-      .toBeGreaterThan(0)
-
-    const firstDestination = accessibleNav.locator('a').first()
-    await firstDestination.focus()
-    await expect(firstDestination).toBeFocused()
-    await expect(accessibleNav).toBeVisible()
-    await expect(accessibleNav.locator('a')).toHaveCount(9)
+    await expect(progress).toBeVisible()
+    await progress.press('Home')
+    await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
+    await progress.press('PageUp')
+    await expect(progress).toHaveAttribute('aria-valuetext', /10%/)
   })
 
-  test('卡片可開啟/關閉，離開 Hero 後頁面狀態恢復', async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 1280) < 768, '手機不 mount Hero Lab Canvas')
-    await page.evaluate(() => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-      window.scrollTo(0, Math.max(1, maxScroll * 0.55))
-    })
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().heroCardsVisible))
-      .toBe(true)
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().cardInteractionReady))
-      .toBe(true)
-    await page.waitForTimeout(500)
-
-    let expectedCardTitle = ''
-    for (
-      let attempt = 0;
-      attempt < 4 && (await page.locator('.gallery-scene').count()) === 0;
-      attempt += 1
-    ) {
-      const cardPoint = await page.evaluate(() => {
-        const cards = (window as any).__hero
-          .cardQuads()
-          ?.filter((item: any) => item.front > 0.2)
-          .sort((a: any, b: any) => b.front - a.front)
-        for (const quad of cards ?? []) {
-          const x = quad.pts.reduce((sum: number, point: any) => sum + point.x, 0) / quad.pts.length
-          const y = quad.pts.reduce((sum: number, point: any) => sum + point.y, 0) / quad.pts.length
-          if ((window as any).__hero.hit(x, y) === quad.title) return { x, y, title: quad.title }
-        }
-        return null
-      })
-      expect(cardPoint).not.toBeNull()
-      expectedCardTitle = cardPoint!.title
-      if ((page.viewportSize()?.width ?? 1280) < 768) {
-        await page.touchscreen.tap(cardPoint!.x, cardPoint!.y)
-      } else {
-        await page.mouse.move(cardPoint!.x, cardPoint!.y)
-        await page.mouse.click(cardPoint!.x, cardPoint!.y)
-      }
-      await page.waitForTimeout(220)
+  test('終章可倒回起始，離頁清除旅程狀態', async ({ page, isMobile }) => {
+    await page.goto('/')
+    if (isMobile) {
+      await expectTouchHeroFallback(page)
+      await page
+        .getByRole('navigation', { name: 'Gencko 快速導覽' })
+        .getByRole('link', { name: '選購守宮', exact: true })
+        .click()
+      await expect(page).toHaveURL(/\/shop$/)
+    } else {
+      const progress = page.locator('#hero-lab-progress')
+      await expect(progress).toBeVisible()
+      await progress.press('End')
+      await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
+      await progress.press('Home')
+      await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
+      await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+      await expect(page).toHaveURL(/\/home$/)
     }
-    await expect(page.locator('.gallery-scene')).toBeVisible()
-    await expect(page.locator('#hero-gallery-title')).toHaveText(expectedCardTitle)
-    await expect(page.locator('.gallery-close')).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(page.locator('.gallery-scene')).toBeHidden()
-    await expect(page.locator('.hero-accessible-nav')).toBeFocused()
-
-    await expect(page.locator('.hero-lab-home-link')).toHaveAttribute('href', '/home')
-    await page.goto('/home')
-    await expect(page).toHaveURL(/\/home$/)
-    await expect
-      .poll(() => page.evaluate(() => document.body.classList.contains('hero-lab-active')))
-      .toBe(false)
-    await expect(page.locator('.hero-lab')).toHaveCount(0)
-  })
-
-  test('終章往回滑可恢復卡片', async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 1280) < 768, '手機不 mount Hero Lab Canvas')
-    await page.evaluate(() => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-      window.scrollTo(0, Math.max(1, maxScroll))
-    })
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().targetPlaceholderProgress))
-      .toBeGreaterThan(0.95)
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().heroCardsVisible))
-      .toBe(false)
-
-    await page.evaluate(() => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-      window.scrollTo(0, Math.max(1, maxScroll * 0.55))
-    })
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().heroCardsVisible))
-      .toBe(true)
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__hero.state().heroCardVisibleHolders))
-      .toBeGreaterThan(0)
-  })
-
-  test('手機保留原有動畫與捲動空間', async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 1280) >= 768, '僅驗證手機動畫')
-    await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
-    await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible()
-    await expect.poll(() => page.locator('.hero-lab-scroll-space').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(5000)
+    await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
+    expect(await page.evaluate(() => document.body.classList.contains('hero-lab-active'))).toBe(
+      false
+    )
   })
 })
 

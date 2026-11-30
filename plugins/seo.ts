@@ -4,7 +4,12 @@ import { completeSeoTags } from '~/utils/seo-head'
 export default defineNuxtPlugin(() => {
   const route = useRoute()
   const head = injectHead()
-  head.hooks.hook('tags:afterResolve', ({ tags }) => {
-    completeSeoTags(tags, route.path)
+  head.use({
+    key: 'gencko-seo-completion',
+    hooks: {
+      'tags:afterResolve': ({ tags }) => {
+        completeSeoTags(tags, route.path)
+      }
+    }
   })
 })

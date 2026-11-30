@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
+import type { Page } from './fixtures/public-test'
 
 // 發布回歸的故障注入必須直達請求，避免已安裝的 PWA 快取掩蓋模擬錯誤。
 test.use({ serviceWorkers: 'block' })
@@ -37,7 +37,7 @@ for (const surface of ['shop', 'product']) {
       const originalWidth = '800'
       await page.route('https://wsrv.nl/**', (route) => {
         const url = new URL(route.request().url())
-        if (!url.searchParams.get('url')?.includes('example.invalid')) return route.continue()
+        if (!url.searchParams.get('url')?.includes('example.invalid')) return route.fallback()
         const width = url.searchParams.get('w') || ''
         widths.push(width)
         return route.fulfill(
@@ -54,10 +54,12 @@ for (const surface of ['shop', 'product']) {
       if (surface === 'product') await navigate(page, '/product/PHOTO-FOLLOWUP')
       const img = page.locator(surface === 'shop' ? '.catalog-card img' : '.prod-main-img').first()
       await expect(img).toBeVisible()
+      // Explicitly request a failing candidate: optimized small cards may legitimately choose 800w.
+      await img.evaluate((element: HTMLImageElement) => { element.sizes = '100vw' })
+      await expect.poll(() => widths.some((width) => width !== originalWidth)).toBe(true)
       await expect
         .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
         .toBeGreaterThan(0)
-      expect(widths.some((width) => width !== originalWidth)).toBe(true)
       expect(widths).toContain(originalWidth)
       await expect(img).not.toHaveAttribute('srcset')
     } finally {
@@ -441,7 +443,7 @@ test('帶空白檔名的文章圖片候選失敗後改用原始尺寸，不永�
   const requests: string[] = []
   await page.route('https://wsrv.nl/**', (route) => {
     const url = route.request().url()
-    if (!url.includes('Generated')) return route.continue()
+    if (!url.includes('Generated')) return route.fallback()
     requests.push(url)
     return url.includes('w=1200')
       ? route.fulfill({ status: 404, contentType: 'application/json', body: '{}' })

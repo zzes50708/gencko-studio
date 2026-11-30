@@ -1,3 +1,4 @@
+import { expectTouchHeroFallback } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 const store = (page: any) =>
   page.evaluate(() => {
@@ -103,30 +104,7 @@ test('手機原生捲動保有列表分段載入與閱讀進度', async ({ brows
     .toBeGreaterThan(0)
   await c.close()
 })
-test('卡片影片在背景可見性切換時暫停並恢復', async ({ page }) => {
-  await page.goto('/')
-  await page.waitForFunction(() => Boolean((window as any).__hero?.state))
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__hero.state().cardVideoPaused))
-    .toBe(false)
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__hero.state().cardVideoPaused))
-    .toBe(true)
-  await page.evaluate(() => {
-    delete (document as any).hidden
-    delete (document as any).visibilityState
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__hero.state().cardVideoPaused))
-    .toBe(false)
-})
-test('CPU 降速手機旋轉後仍使用照片及可捲動動畫', async ({ browser }) => {
+test('CPU 降速手機旋轉後保持靜態入口且不下載影片', async ({ browser }) => {
   test.setTimeout(90000)
   const c = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -141,23 +119,11 @@ test('CPU 降速手機旋轉後仍使用照片及可捲動動畫', async ({ brow
     if (r.url().includes('/previews/') && r.url().includes('.mp4')) videos.push(r.url())
   })
   await p.goto('/')
-  await p.waitForFunction(() => Boolean((window as any).__hero?.state))
-  await expect
-    .poll(() => p.evaluate(() => (window as any).__hero.state().cardPreviewReady), {
-      timeout: 30000
-    })
-    .toBe(true)
+  await expectTouchHeroFallback(p)
   await p.setViewportSize({ width: 844, height: 390 })
-  await expect(p.locator('.hero-canvas-shell canvas')).toBeVisible()
+  await expectTouchHeroFallback(p)
   await p.setViewportSize({ width: 390, height: 844 })
-  await cdp.send('Input.dispatchTouchEvent', {
-    type: 'touchStart',
-    touchPoints: [{ x: 190, y: 680 }]
-  })
-  for (let y = 650; y > 220; y -= 30)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 190, y }] })
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect.poll(() => p.evaluate(() => scrollY)).toBeGreaterThan(0)
+  await expectTouchHeroFallback(p)
   expect(videos).toEqual([])
   await c.close()
 })

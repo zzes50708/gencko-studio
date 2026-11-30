@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 const animal = {
   id: 'MOBILE-LAYOUT',
@@ -94,7 +94,7 @@ for (const width of [320, 360, 390, 430, 1440]) {
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
       await expect(related.first().locator('.related-meta span')).toHaveText([
         '2026-08-27',
-        '27.5度'
+        '孵化 27.5°C（性別未確認）'
       ])
       for (const meta of await page.locator('.related-meta').all())
         expect(await meta.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(

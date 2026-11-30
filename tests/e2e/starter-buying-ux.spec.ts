@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 for (const width of [320, 390, 768, 1440]) {
   test(`新手與購買流程在 ${width}px 沒有溢出且入口完整`, async ({ browser, baseURL }) => {

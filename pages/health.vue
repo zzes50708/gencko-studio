@@ -4,6 +4,7 @@ import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed, reactive, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
+import { healthVerdictFor } from '~/utils/assessment-safety'
 import {
   SEVERITY,
   VERDICTS,
@@ -331,7 +332,27 @@ const selectOption = (qId, optId) => {
     currentAnswers.value[qId] = optId
     scrollTimer = setTimeout(() => scrollToNextUnanswered(qId), 200)
   }
+  if (
+    q.options.find((option) => option.id === optId)?.severity === 'critical' &&
+    isSelected(qId, optId)
+  ) {
+    clearTimeout(scrollTimer)
+    nextTick(() => {
+      urgentNotice.value?.scrollIntoView({
+        block: 'center',
+        behavior: reduceMotion() ? 'auto' : 'smooth'
+      })
+      urgentNotice.value?.focus({ preventScroll: true })
+    })
+  }
 }
+
+const urgentNotice = ref(null)
+const liveCriticalItems = computed(() =>
+  mode.value === 'entry'
+    ? []
+    : getChosenOptions(mode.value).filter(({ opt }) => opt.severity === 'critical')
+)
 
 const isSelected = (qId, optId) => {
   const v = currentAnswers.value[qId]
@@ -418,35 +439,7 @@ const getChosenOptions = (modeKey) => {
 // ============ Triage 判讀（決策樹） ============
 const triageVerdict = computed(() => {
   if (mode.value !== 'triage' || !finished.value) return null
-  const chosen = getChosenOptions('triage')
-  const ans = answers.triage
-
-  // 紅旗：任何 critical 都升級為 emergency
-  const hasCritical = chosen.some((c) => c.opt.severity === 'critical')
-  if (hasCritical) return VERDICTS.emergency
-
-  // 計算 warn / watch 數量
-  const warnCount = chosen.filter((c) => c.opt.severity === 'warn').length
-  const watchCount = chosen.filter((c) => c.opt.severity === 'watch').length
-
-  // 季節性發情拒食判讀（公母成體都會 + 春季 + 拒食 1-2 個月 + 其他指標正常）
-  const isMaleBreedingFast =
-    (ans.gender === 'maleAdult' || ans.gender === 'femaleAdult') &&
-    season.isBreedingSeason &&
-    (ans.fastDays === 'd14' || ans.fastDays === 'd30') &&
-    Array.isArray(ans.fastSymptoms) &&
-    ans.fastSymptoms.includes('none')
-
-  // 新環境壓力期：env 有 newEnv + 其他都是輕微異常
-  const inAdjustment = Array.isArray(ans.env) && ans.env.includes('newEnv')
-
-  if (warnCount >= 2) return VERDICTS.urgent
-  if (warnCount === 1 || watchCount >= 2) {
-    if (isMaleBreedingFast || inAdjustment) return VERDICTS.watch
-    return VERDICTS.watch
-  }
-  if (watchCount === 1) return VERDICTS.watch
-  return VERDICTS.healthy
+  return healthVerdictFor(getChosenOptions('triage').map(({ opt }) => opt))
 })
 
 // 觸發 emergency 的選項（用於結果頁強調列出）
@@ -456,6 +449,7 @@ const triageCriticalItems = computed(() => {
 
 // 季節性「正常解釋」需要顯示給使用者
 const triageNormalNotes = computed(() => {
+  if (['emergency', 'urgent'].includes(triageVerdict.value?.key)) return []
   const ans = answers.triage
   const notes = []
   if (
@@ -473,7 +467,7 @@ const triageNormalNotes = computed(() => {
   if (Array.isArray(ans.env) && ans.env.includes('newEnv')) {
     notes.push({
       title: '可能屬於環境適應壓力',
-      body: '新個體入手後 1–2 週內，輕微的拒食、躲洞、行為改變多為適應期反應。請保持安靜、減少干擾，2 週後再行評估。'
+      body: '新個體入手後 1–2 週內，可能有適應反應，但不能用新環境解釋所有異常。每日觀察並記錄體重；掉重、虛弱或其他紅旗時請及早就醫，不等待兩週。'
     })
   }
   return notes
@@ -496,14 +490,7 @@ const checkupReport = computed(() => {
 const checkupVerdict = computed(() => {
   if (mode.value !== 'checkup' || !finished.value) return null
   const items = checkupReport.value
-  const criticalCount = items.filter((i) => i.severity === 'critical').length
-  const warnCount = items.filter((i) => i.severity === 'warn').length
-  if (criticalCount >= 2) return VERDICTS.emergency
-  if (criticalCount === 1) return VERDICTS.urgent
-  if (warnCount >= 2) return VERDICTS.urgent
-  if (warnCount === 1) return VERDICTS.watch
-  if (items.filter((i) => i.severity === 'watch').length >= 3) return VERDICTS.watch
-  return VERDICTS.healthy
+  return healthVerdictFor(items)
 })
 
 // ============ Purchase 判讀 ============
@@ -805,7 +792,7 @@ const copied = ref(false)
             <span class="h-entry-tag h-tag--purchase">PRE-BUY</span>
           </div>
           <div class="h-entry-title">購入評估</div>
-          <div class="h-entry-quote">先看外觀值不值得買</div>
+          <div class="h-entry-quote">先確認個體紀錄與可觀察狀態</div>
           <div class="h-entry-meta">
             <span class="h-entry-meta-num">4</span>
             <span>題</span>
@@ -865,6 +852,19 @@ const copied = ref(false)
         </div>
       </div>
 
+      <aside
+        v-if="liveCriticalItems.length && mode !== 'purchase'"
+        ref="urgentNotice"
+        tabindex="-1"
+        role="alert"
+        class="h-section h-section-danger"
+      >
+        <h2 class="h-section-title">請立即聯絡爬蟲獸醫</h2>
+        <p>{{ VERDICTS.emergency.headline }}</p>
+        <p v-for="item in liveCriticalItems" :key="item.q.id + item.opt.id">{{ item.opt.label }}</p>
+        <NuxtLink no-prefetch to="/hospital" class="h-hospital-btn">查找醫院與電話 →</NuxtLink>
+        <p>若要整理觀察紀錄，可以繼續作答；不要因此延後聯絡醫院。</p>
+      </aside>
       <div class="h-q-list">
         <div
           v-for="(q, qi) in currentQs"

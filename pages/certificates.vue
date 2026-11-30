@@ -7,7 +7,7 @@ const searchError = ref('')
 const navigating = ref(false)
 useHead({
   title: '個體證書',
-  meta: [{ name: 'description', content: '以個體 ID 查詢 Gencko Studio 的個體血統紀錄證書。' }],
+  meta: [{ name: 'description', content: '以個體 ID 查詢 Gencko Studio 的個體紀錄證書。' }],
   link: [{ rel: 'canonical', href: 'https://www.genckobreeding.com/certificates' }]
 })
 const track = useAnalytics()
@@ -60,7 +60,9 @@ const openCertificate = async () => {
           <span aria-hidden="true">↗</span>
         </button>
       </div>
-      <p id="certificate-id-hint" class="certificate-id-hint">例如 S-53518，可貼上完整個體 ID。</p>
+      <p id="certificate-id-hint" class="certificate-id-hint">
+        例如 S-53518。個體 ID 可在商品詳情頁或交接紀錄取得；若不確定，請向工作室詢問。
+      </p>
       <p
         v-if="searchError"
         id="certificate-search-error"

@@ -8,6 +8,8 @@
  *   const { data, error } = await withRetry(() => supabase.from('animals').select('*'))
  */
 
+import { createRequestDeadline } from './request-deadline'
+
 export interface QueryResult<T = unknown> {
   data: T | null
   error: unknown
@@ -19,10 +21,11 @@ export interface RetryOptions {
   retries?: number
   baseDelay?: number
   label?: string
+  timeoutMs?: number
 }
 
 export async function withRetry<T = unknown>(
-  queryFn: () => Promise<QueryResult<T>>,
+  queryFn: (signal: AbortSignal) => PromiseLike<QueryResult<T>>,
   opts: RetryOptions = {}
 ): Promise<QueryResult<T>> {
   const retries = opts.retries ?? 2
@@ -31,8 +34,9 @@ export async function withRetry<T = unknown>(
 
   let lastErr: unknown = null
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const deadline = createRequestDeadline(opts.timeoutMs ?? 8000)
     try {
-      const res = await queryFn()
+      const res = (await deadline.run(queryFn)) as QueryResult<T>
       const err = res?.error
       if (!err) return res
 
@@ -46,6 +50,8 @@ export async function withRetry<T = unknown>(
       lastErr = err
     } catch (e) {
       lastErr = e
+    } finally {
+      deadline.abort()
     }
 
     if (attempt < retries) {

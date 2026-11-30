@@ -1,4 +1,5 @@
 <script setup>
+import { reviewedArticleSummary } from '~/utils/reviewed-article-summary'
 import { GECKO_TAXONS } from '~/utils/seo-schemas'
 import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -8,7 +9,9 @@ import { getCleanUrl } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { seoDate } from '~/utils/seo-head'
 import { autoLinkGenes } from '~/utils/auto-link'
+import { reviewedArticleContent } from '~/utils/reviewed-article-content'
 import { readOptionalGeneNames } from '~/utils/optional-gene-names'
+import { withRetry } from '~/utils/supabase-retry'
 import { articleIsVisible, articleStatuses } from '~/utils/article-visibility'
 
 // 🌟 強制每個不同 URL 建立獨立元件實例，防止 CSR 元件複用導致 useAsyncData 不重新抓取
@@ -19,6 +22,22 @@ definePageMeta({
 const route = useRoute()
 const router = useRouter()
 const store = useMainStore()
+const track = useAnalytics()
+let progressTracked = false
+watch(
+  () => store.readingProgress,
+  (progress) => {
+    if (
+      !progressTracked &&
+      Number.isFinite(progress) &&
+      progress >= 90 &&
+      store.readingArticle?.ID === articleId
+    ) {
+      progressTracked = true
+      track('article_scroll_90', { surface: 'articles', item_id: String(articleId) })
+    }
+  }
+)
 const supabase = useSupabaseClient()
 const articlePreview = useArticlePreview()
 const articleId = route.params.id
@@ -102,7 +121,7 @@ const {
       return {
         ...found,
         Content: autoLinkGenes(
-          found.Content,
+          reviewedArticleContent(articleId, found.Content),
           store.genePages.map((g) => g.Name)
         )
       }
@@ -110,14 +129,19 @@ const {
 
   // 若 Store 沒有 (SSR 場景或直接進入內頁)，則直接去資料庫撈
   const read = (table) =>
-    supabase
-      .from(table)
-      .select(
-        'id,title,category,summary,content,image_url,author,status,publish_date,keywords,faq,updated_at'
-      )
-      .eq('id', articleId)
-      .in('status', articleStatuses(articlePreview))
-      .maybeSingle()
+    withRetry(
+      (signal) =>
+        supabase
+          .from(table)
+          .select(
+            'id,title,category,summary,content,image_url,author,status,publish_date,keywords,faq,updated_at'
+          )
+          .eq('id', articleId)
+          .in('status', articleStatuses(articlePreview))
+          .abortSignal(signal)
+          .maybeSingle(),
+      { retries: 0, timeoutMs: 8000, label: 'article' }
+    )
   let result = await read(articlePreview ? 'articles' : 'site_public_articles')
   // 草稿保密後，本機匿名讀取不繞過權限；已發布內容仍可正常閱讀。
   if (articlePreview && result.error?.code === '42501') result = await read('site_public_articles')
@@ -133,14 +157,14 @@ const {
   } else {
     geneNames = await readOptionalGeneNames(supabase)
   }
-  const linkedContent = autoLinkGenes(data.content, geneNames)
+  const linkedContent = autoLinkGenes(reviewedArticleContent(articleId, data.content), geneNames)
 
   return {
     ID: data.id,
     Status: data.status,
     Title: data.title,
     Category: data.category,
-    Summary: data.summary,
+    Summary: reviewedArticleSummary(data.id, data.summary),
     Content: linkedContent,
     ImageURL: data.image_url,
     Author: data.author || 'Gencko Studio',
@@ -495,6 +519,7 @@ useHead(() => ({
             :alt="readingArticle.Title"
             sizes="(min-width: 1600px) 1600px, 94vw"
             loading="eager"
+            retryable
           />
         </div>
         <div class="reader-reading-track" aria-hidden="true"><span /></div>
@@ -515,7 +540,7 @@ useHead(() => ({
         <!-- 🌟 E-E-A-T 作者資訊卡：提升 AI 引用可信度 & 品牌識別 -->
         <div class="author-card" itemscope itemtype="https://schema.org/Organization">
           <img
-            src="https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png"
+            src="/logo.png"
             alt="Gencko Studio Logo"
             class="author-avatar"
             itemprop="logo"

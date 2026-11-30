@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 const id = 'TEST-AUCTION-20261016-01'
@@ -85,7 +85,7 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
         }
         return r.fulfill({ json: [captured] })
       }
-      return r.continue()
+      return r.fallback()
     })
     await context.route('**/api/auctions/**/bid', async (r) => {
       if (

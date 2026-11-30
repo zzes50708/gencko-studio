@@ -67,7 +67,7 @@ try {
     '-l',
     path.join(directory, 'server.log'),
     '-o',
-    `-h 127.0.0.1 -p ${port}`,
+    `-h 127.0.0.1 -p ${port} -c max_connections=128 -c shared_buffers=16MB`,
     '-w',
     'start'
   ])

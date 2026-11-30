@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 async function openContact(page: any, required = true, workflow = true) {
   const now = Date.now()

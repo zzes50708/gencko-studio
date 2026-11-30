@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 const inventory = Array.from({ length: 45 }, (_, n) => ({
   ID: `UX-${n + 1}`,

@@ -1,4 +1,4 @@
-import { CALC_TYPES } from '../genes'
+import { CALC_TYPES, ZYG } from '../genes'
 
 export const AFT_GECKO_GENE_CATEGORIES = [
   { id: 'recessive', label: '隱性' },
@@ -25,28 +25,33 @@ export const AFT_GECKO_COMBO_RULES = []
 
 export const AFT_GECKO_CHECKS = {
   validateCaramelFemale: (femaleGenes: any[]) => {
-    const hasCaramel = femaleGenes.some((gene) => gene.geneId === 'aft_caramel')
+    const hasCaramel = femaleGenes.some(
+      (gene) => gene.geneId === 'aft_caramel' && gene.zygosity === ZYG.VIS
+    )
     if (!hasCaramel) return { hasWarning: false }
 
     return {
       hasWarning: true,
-      warning: '母焦糖 (Caramel) 會有不孕問題。\n'
+      warning:
+        '焦糖 (Caramel) 表現型雌性的繁殖力有風險紀錄；請核對繁殖線與實際產卵、受精紀錄，不以外觀保證繁殖力。\n'
     }
   },
   validateGhostFemale: (femaleGenes: any[]) => {
-    const hasGhost = femaleGenes.some((gene) => gene.geneId === 'aft_ghost')
+    const hasGhost = femaleGenes.some(
+      (gene) => gene.geneId === 'aft_ghost' && gene.zygosity === ZYG.VIS
+    )
     if (!hasGhost) return { hasWarning: false }
 
     return {
       hasWarning: true,
-      warning: '母幽靈 (Ghost) 會有不孕問題。\n'
+      warning:
+        '幽靈 (Ghost) 表現型雌性的繁殖力有風險紀錄；請核對繁殖線與實際產卵、受精紀錄，不以外觀保證繁殖力。\n'
     }
   }
 }
 
-export const AFT_GECKO_WARNINGS = [
-  { check: 'aft_whiteout_super', message: '超級立可白為致死基因。\n' }
-]
+// Whiteout risk depends on both parents and is evaluated in calculateGenetics.
+export const AFT_GECKO_WARNINGS: { check: string; message: string }[] = []
 
 export const AFTailGeckoConfig = {
   id: 'aft',

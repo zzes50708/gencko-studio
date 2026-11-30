@@ -8,6 +8,7 @@
   --site-page-meta-gap: 8px;
 }
 /* 內容頁共用外框，避免各頁與內層容器重複加入左右留白。 */
+.cont.cont--document,
 .cont:has(#main-content .site-document-page) {
   width: 100%;
   max-width: none;
@@ -991,5 +992,35 @@
   }
   #main-content .qs-container .qs-card {
     padding-top: 10px !important;
+  }
+}
+/* Reserve the client-only hospital workspace before route CSS and map JS arrive.
+   These dimensions must be in the initial shared stylesheet, not a lazy page chunk. */
+.hosp-page-wrapper .hosp-map-section {
+  display: grid;
+  grid-template-rows: minmax(clamp(480px, calc(100dvh - 150px), 700px), auto) auto;
+}
+.hosp-page-wrapper .hosp-map-section > .hospital-unified-map,
+.hosp-page-wrapper .hosp-map-placeholder {
+  grid-row: 1;
+}
+.hosp-page-wrapper .hosp-map-placeholder {
+  min-height: clamp(480px, calc(100dvh - 150px), 700px);
+  padding: 24px;
+  border: 1px solid var(--bd);
+}
+.hosp-page-wrapper .hosp-refresh-status {
+  grid-row: 2;
+  min-height: 3.2em;
+  margin-block: 8px 0;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .hosp-page-wrapper .hosp-map-section {
+    grid-template-rows: minmax(calc(clamp(200px, 68svh, 540px) + 260px), auto) auto;
+  }
+  .hosp-page-wrapper .hosp-map-placeholder {
+    min-height: calc(clamp(200px, 68svh, 540px) + 260px);
   }
 }

@@ -240,6 +240,10 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
       <div class="care-hero-copy">
         <div class="care-hero-kicker">CARE MANUAL · 日常照護手冊</div>
         <h1 class="care-hero-title">守宮飼養指南</h1>
+        <p>
+          本頁提供豹紋與肥尾的基礎準備。兩者濕度需求及個體食性不同，不能直接共用整套參數；溫度需區分底材表面與空氣測值。
+          <NuxtLink no-prefetch to="/guide#guide-species">先看物種差異 →</NuxtLink>
+        </p>
       </div>
 
       <nav
@@ -383,12 +387,15 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
             </div>
           </div>
 
+          <p>
+            餌料大小與營養密度不同，表中隻數僅為起點；請記錄體重及體況，依成長與進食反應調整，不以固定隻數判定足夠。
+          </p>
           <table class="care-data-table" aria-label="營養補充安排">
             <thead>
               <tr>
                 <th scope="col">年齡</th>
-                <th scope="col">鈣粉（含 D3）</th>
-                <th scope="col">綜合維生素</th>
+                <th scope="col">純鈣粉（不含 D3）</th>
+                <th scope="col">D3 與綜合維生素</th>
               </tr>
             </thead>
             <tbody>

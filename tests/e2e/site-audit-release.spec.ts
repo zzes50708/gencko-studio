@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
+import type { Page } from './fixtures/public-test'
 
 async function ready(page: Page) {
   await page.waitForFunction(() => {

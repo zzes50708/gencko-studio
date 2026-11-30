@@ -7,9 +7,9 @@ import { useMainStore } from '~/stores/useMainStore'
 import { GENES_DB } from '~/utils/genes-db'
 import { getCleanUrl } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
-import { seoPrice } from '~/utils/seo-head'
+import { ORG_AT_ID } from '~/utils/site-constants'
 import { catalogFallbackHtml } from '~/utils/catalog-fallback'
-import { formatAnimalSex } from '~/utils/incubation-sex'
+import { selectCatalogSnapshot } from '~/utils/catalog-availability'
 import CatalogSpecimenCard from '~/components/CatalogSpecimenCard.vue'
 import {
   buildShopCategories,
@@ -28,37 +28,45 @@ import {
 import { getWishlistInquiryLink } from '~/utils/animal-inquiry'
 
 const store = useMainStore()
-const published = await useShopCollections()
+const track = useAnalytics()
+const publishedRead = useShopCollections()
 const route = useRoute()
 const router = useRouter()
 const supabase = useSupabaseClient()
 
 // SSR：抓取在售個體（給 schema 用，UI 仍使用 store.inv）
-const { data: ssrForSale } = await useAsyncData('shop-forsale-seo-v1', async () => {
-  try {
-    const { data, error } = await supabase
-      .from('site_public_animals')
-      .select(
-        'id, species, morph, genes, gender_type, gender_value, listing_price, image_url, status'
-      )
-      .eq('status', 'ForSale')
-    if (error || !data) return []
-    return data.map((a) => ({
-      ID: a.id,
-      Species: a.species,
-      Morph: a.morph,
-      Genes: Array.isArray(a.genes) ? a.genes : [],
-      GenderType: a.gender_type,
-      GenderValue: a.gender_value,
-      ListingPrice: a.listing_price,
-      ImageURL: a.image_url,
-      Status: a.status
-    }))
-  } catch (e) {
-    console.error('[shop SSR] fetch failed:', e?.message)
-    return []
+const { data: ssrForSale, error: ssrCatalogError } = await useAsyncData(
+  'shop-forsale-seo-v1',
+  async () => {
+    try {
+      const { data, error } = import.meta.server
+        ? { data: await $fetch('/api/public-page-data/catalog', { retry: 0 }), error: null }
+        : await supabase
+            .from('site_public_animals')
+            .select(
+              'id, species, morph, genes, gender_type, gender_value, listing_price, image_url, status'
+            )
+            .eq('status', 'ForSale')
+      if (error) throw error
+      if (!Array.isArray(data)) throw new Error('Invalid public catalog response')
+      return data.map((a) => ({
+        ID: a.id,
+        Species: a.species,
+        Morph: a.morph,
+        Genes: Array.isArray(a.genes) ? a.genes : [],
+        GenderType: a.gender_type,
+        GenderValue: a.gender_value,
+        ListingPrice: a.listing_price,
+        ImageURL: a.image_url,
+        Status: a.status
+      }))
+    } catch (e) {
+      console.error('[shop SSR] fetch failed:', e?.message)
+      throw new Error('商品目錄暫時無法載入')
+    }
   }
-})
+)
+const published = await publishedRead
 
 const sp = ref(
   typeof route.query.sp === 'string' && GENES_DB[route.query.sp] ? route.query.sp : '豹紋守宮'
@@ -73,7 +81,8 @@ const catalogFallback = computed(() =>
     (ssrForSale.value || []).filter((item) =>
       matchesShopCategory(item, sp.value, catalogGroup.value, published.document.value.groups)
     ),
-    catalogSpecies.value
+    catalogSpecies.value,
+    !ssrCatalogError.value
   )
 )
 const categoryMenu = computed(() =>
@@ -96,19 +105,6 @@ const showOnlyHistory = useState('shop-only-history', () => false)
 const shopUrl = 'https://www.genckobreeding.com/shop/all'
 const shopImg =
   'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85'
-const shopSeller = {
-  '@type': 'Organization',
-  name: 'Gencko Breeding Studio',
-  alternateName: ['Gencko Studio'],
-  url: 'https://www.genckobreeding.com',
-  logo: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
-  sameAs: [
-    'https://www.instagram.com/gencko_breeding',
-    'https://www.facebook.com/profile.php?id=61579393505049',
-    'https://line.me/R/ti/p/@219abdzn'
-  ]
-}
-
 const itemListSchema = computed(() => {
   // SSR 優先用 supabase 直撈結果，CSR/水合後 store.inv 可能更完整
   const inCategory = (item) =>
@@ -118,8 +114,15 @@ const itemListSchema = computed(() => {
     matchesShopCategory(item, sp.value, catalogGroup.value, published.document.value.groups)
   const ssrList = (ssrForSale.value || []).filter(inCategory)
   const csrList = (store.inv || []).filter((i) => i.Status === 'ForSale' && inCategory(i))
-  const forSaleItems = csrList.length ? csrList : ssrList
-  if (!forSaleItems.length) return null
+  // A successful current empty catalog must not revive an older SSR list.
+  const forSaleItems = selectCatalogSnapshot(
+    ssrList,
+    Boolean(ssrCatalogError.value),
+    csrList,
+    store.inventoryLoaded,
+    Boolean(store.dataError)
+  )
+  if (!forSaleItems?.length) return null
   return {
     '@type': 'ItemList',
     '@id': `${shopUrl}#list`,
@@ -127,50 +130,15 @@ const itemListSchema = computed(() => {
     description: `Gencko Breeding Studio 目前在售的 ${catalogSpeciesLabel.value} 個體（${forSaleItems.length} 隻）`,
     url: shopUrl,
     numberOfItems: forSaleItems.length,
+    // The collection indexes product URLs; full Product metadata belongs to each detail page.
     itemListElement: forSaleItems.map((item, idx) => {
-      const productUrl = `https://www.genckobreeding.com/product/${item.ID}`
-      const geneStr = (item.Genes || []).join('、')
-      const genderText = formatAnimalSex(item, { fallback: '' })
+      const productUrl = `https://www.genckobreeding.com/product/${encodeURIComponent(item.ID)}`
       return {
         '@type': 'ListItem',
         position: idx + 1,
+        name: item.Morph,
         url: productUrl,
-        item: {
-          '@type': 'Product',
-          '@id': `${productUrl}#product`,
-          name: item.Morph,
-          url: productUrl,
-          image: item.ImageURL ? getCleanUrl(item.ImageURL) : shopImg,
-          sku: item.ID,
-          category: `寵物 > 爬蟲 > 守宮 > ${item.Species}`,
-          description: `${item.Species || ''} ${item.Morph || ''}${genderText ? `（${genderText}）` : ''}${geneStr ? '，基因：' + geneStr : ''}`,
-          brand: {
-            '@type': 'Brand',
-            name: 'Gencko Breeding Studio',
-            alternateName: ['Gencko Studio']
-          },
-          additionalProperty: [
-            ...(geneStr ? [{ '@type': 'PropertyValue', name: '基因組合', value: geneStr }] : []),
-            ...(genderText ? [{ '@type': 'PropertyValue', name: '性別', value: genderText }] : []),
-            ...(item.Species
-              ? [{ '@type': 'PropertyValue', name: '物種', value: item.Species }]
-              : [])
-          ],
-          ...(seoPrice(item.ListingPrice)
-            ? {
-                offers: {
-                  '@type': 'Offer',
-                  url: productUrl,
-                  price: seoPrice(item.ListingPrice),
-                  priceCurrency: 'TWD',
-                  availability: 'https://schema.org/InStock',
-                  itemCondition: 'https://schema.org/NewCondition',
-                  areaServed: { '@type': 'Country', name: 'Taiwan' },
-                  seller: shopSeller
-                }
-              }
-            : {})
-        }
+        item: { '@id': `${productUrl}#product` }
       }
     })
   }
@@ -198,7 +166,7 @@ const shopWebPageLd = computed(() => ({
     '@type': 'SpeakableSpecification',
     cssSelector: ['.shop-intro__title']
   },
-  publisher: shopSeller,
+  publisher: { '@id': ORG_AT_ID },
   about: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO],
   ...(itemListSchema.value ? { mainEntity: itemListSchema.value } : {})
 }))
@@ -242,7 +210,8 @@ useHead({
   ])
 })
 
-const mobile = useMediaQuery('(max-width: 767px)')
+// Keep the SSR category menu collapsed on mobile before hydration.
+const mobile = useMediaQuery('(max-width: 767px)', { ssrWidth: 390 })
 const filterModal = useHistoryModal('shop-filters', () => mobile.value)
 const showMobileFilter = filterModal.isOpen
 const filterDialog = filterModal.dialog
@@ -307,13 +276,19 @@ const selectMorph = (morph) => {
   editingFilters.value = cloneShopFilters(fil.value)
   store.displayLimit = 20
 }
-watch(catalogGroup, (group, previous) => {
-  store.displayLimit = 20
-  if (isSharedShopCategory(group) !== isSharedShopCategory(previous)) {
-    fil.value = { ...fil.value, morph: '', genes: [] }
-    editingFilters.value = cloneShopFilters(fil.value)
-  }
-})
+let restoringQuery = false
+watch(
+  catalogGroup,
+  (group, previous) => {
+    if (restoringQuery) return
+    store.displayLimit = 20
+    if (isSharedShopCategory(group) !== isSharedShopCategory(previous)) {
+      fil.value = { ...fil.value, morph: '', genes: [] }
+      editingFilters.value = cloneShopFilters(fil.value)
+    }
+  },
+  { flush: 'sync' }
+)
 const catalogReturn = useState('shop-catalog-return', () => '/shop/all')
 watch(
   () => route.fullPath,
@@ -429,9 +404,9 @@ watch(mobile, async (enabled) => {
   if (!enabled && showMobileFilter.value) await closeMobileFilter()
   if (!enabled && selectionModal.isOpen.value) await selectionModal.close()
 })
-onMounted(() => {
-  store.ensureInventoryLoaded()
-  const q = route.query
+const restoreQuery = (q) => {
+  restoringQuery = true
+  catalogGroup.value = typeof q.group === 'string' ? q.group : ''
   sp.value = typeof q.sp === 'string' && GENES_DB[q.sp] ? q.sp : '豹紋守宮'
   kw.value = typeof q.kw === 'string' ? q.kw : ''
   const filters = createShopFilters()
@@ -448,8 +423,20 @@ onMounted(() => {
     desktopFiltersExpanded.value = true
   }
   sortOrder.value = q.sort === 'price_asc' ? 'price_asc' : 'price_desc'
+  restoringQuery = false
+}
+onMounted(() => {
+  store.ensureInventoryLoaded()
+  restoreQuery(route.query)
   hydrated.value = true
 })
+// Vue reuses this page for query-only navigation; back/forward must restore the controls too.
+watch(
+  () => route.query,
+  (query) => {
+    if (hydrated.value && route.path === '/shop/all') restoreQuery(query)
+  }
+)
 watch(
   [sp, kw, fil, sortOrder, catalogGroup],
   () => {
@@ -473,9 +460,11 @@ watch(
   { deep: true }
 )
 const toggleWishlist = (id) => {
+  const removing = store.wishlist.includes(id)
   store.wishlist = store.wishlist.includes(id)
     ? store.wishlist.filter((value) => value !== id)
     : [...store.wishlist, id]
+  track(removing ? 'favorite_remove' : 'favorite_add', { item_id: id, surface: 'shop' })
   try {
     localStorage.setItem('gencko_wishlist', JSON.stringify(store.wishlist))
   } catch {
@@ -647,8 +636,13 @@ const showFavorites = async () => {
               <span>共 {{ allMatches.length }} 隻・已顯示 {{ shopList.length }} 隻</span>
             </div>
             <noscript v-if="catalogFallback" v-html="catalogFallback" />
-            <div v-if="store.loading && !shopList.length" class="grid photo-grid">
-              <SkeletonCard v-for="n in 8" :key="n" />
+            <div
+              v-if="
+                (!store.inventoryLoaded || store.loading) && !shopList.length && !store.dataError
+              "
+              class="grid photo-grid"
+            >
+              <SkeletonCard v-for="n in 8" :key="n" variant="catalog" square />
             </div>
             <div v-else-if="store.dataError" class="shop-empty-state">
               <h2>商品資料載入失敗</h2>

@@ -594,20 +594,23 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(heroLabPage).toContain('.hero-lab-home-link:focus-visible')
   })
 
-  it('Hero Lab 保留手機核心 3D 旅程，使用手機效能設定', () => {
-    expect(heroDnaGecko).toContain('const hero3dEnabled = ref(true)')
+  it('Hero Lab 僅桌面掛載 3D，觸控設備有靜態導覽', () => {
+    expect(heroDnaGecko).toContain(
+      "useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')"
+    )
     expect(heroDnaGecko).toMatch(
-      /<div\s+v-if="hero3dEnabled"\s+class="hero-canvas-shell"[\s\S]*?<TresCanvas[\s\S]*?<\/TresCanvas>/
+      /<div\s+v-if="hero3dEnabled"\s+class="hero-canvas-shell"[\s\S]*?<LazyTresCanvas[\s\S]*?<\/LazyTresCanvas>/
     )
     expect(heroDnaGecko).toMatch(
       /<div\s+v-else\s+class="hero-mobile-fallback"[\s\S]*?hero-mobile-fallback__links/
     )
     expect(heroDnaGecko).toMatch(
-      /<HeroLogoDisc\s+v-if="hero3dEnabled"[\s\S]*?\/>[\s\S]*?<img\s+v-else\s+class="band-logo-static"/
+      /<LazyHeroLogoDisc\s+v-if="hero3dEnabled"[\s\S]*?\/>[\s\S]*?<img\s+v-else\s+class="band-logo-static"/
     )
     expect(heroDnaGecko).toContain('v-if="hero3dEnabled && !selectedCard"')
     expect(heroLabPage).not.toContain('hero-lab-scroll-space--static-mobile')
-    expect(heroLabPage).not.toContain('const hero3dEnabled = useMediaQuery')
+    expect(heroLabPage).toContain('const hero3dEnabled = useMediaQuery')
+    expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-scroll-space"')
     expect(heroLabPage).toMatch(/\.hero-lab-scroll-space\s*\{[\s\S]*?height:\s*1500dvh[\s\S]*?\}/)
     expect(heroLabPage).toMatch(
       /@media\s*\(max-width:\s*767px\),\s*\(hover:\s*none\),\s*\(pointer:\s*coarse\)[\s\S]*?\.hero-lab-scroll-space\s*\{[\s\S]*?height:\s*1100svh/

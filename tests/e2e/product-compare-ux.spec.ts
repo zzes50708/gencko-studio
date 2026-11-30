@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 const animal = {
   id: 'UX-P',
   species: '豹紋守宮',

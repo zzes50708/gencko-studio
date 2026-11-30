@@ -17,9 +17,9 @@ describe('健康評估題組內容與判讀設定', () => {
     const environment = questionById(TRIAGE_QUESTIONS, 'env')
 
     expect(gender.subtitle).toBeUndefined()
-    expect(optionById(gender, 'subadult').severity).toBe('warn')
-    expect(optionById(gender, 'juvenile').severity).toBe('critical')
-    expect(optionById(gender, 'unknown').severity).toBe('critical')
+    expect(optionById(gender, 'subadult').severity).toBe('normal')
+    expect(optionById(gender, 'juvenile').severity).toBe('normal')
+    expect(optionById(gender, 'unknown').severity).toBe('watch')
     expect(optionById(fastDays, 'd30').severity).toBe('critical')
     expect(optionById(environment, 'substrate').label).toContain('不適合的底材')
   })

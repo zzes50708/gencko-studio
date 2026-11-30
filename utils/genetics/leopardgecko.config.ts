@@ -398,7 +398,8 @@ export const LEOPARD_GECKO_CHECKS = {
     if (new Set(albinoGenes.map((gene) => gene.geneId)).size > 1) {
       return {
         hasWarning: true,
-        warning: '不同白化基因 (川普/貝爾/雨水) 互配，子代將不表現白化且造成基因混亂。\n'
+        warning:
+          '涉及不同白化基因 (川普/貝爾/雨水) 的配對，需分別核對雙親在各白化位點的表現與帶因；不能一概判定子代不表現白化。混線會增加後續辨識與紀錄難度。\n'
       }
     }
 

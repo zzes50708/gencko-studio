@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 const preview = process.env.ARTICLE_PREVIEW_EXPECTED === 'true'
 const rows = [

@@ -1,0 +1,134 @@
+import { test, expect } from './fixtures/public-test'
+
+test('離開旅程會取消尚未完成的後段模型請求', async ({ page }) => {
+  let release: (() => void) | undefined
+  const failed: string[] = []
+  page.on('requestfailed', request => failed.push(request.url()))
+  await page.route('**/models/gecko-embryo.glb', async route => {
+    await new Promise<void>(resolve => { release = resolve })
+    await route.fulfill({ body: '' }).catch(() => {})
+  })
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    const progress = page.locator('#hero-lab-progress')
+    await expect(progress).toBeVisible()
+    await progress.press('End')
+    await expect.poll(() => Boolean(release)).toBe(true)
+    await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+    await expect(page).toHaveURL(/\/home$/)
+    await expect.poll(() => failed.some(url => url.endsWith('/models/gecko-embryo.glb'))).toBe(true)
+    await expect(page.locator('.hero-canvas,.logo-disc,.hsp__canvas')).toHaveCount(0)
+  } finally { release?.() }
+})
+
+for (const width of [390, 1024]) {
+  test(`${width}px 觸控首屏不載入 Three.js，保留品牌導覽`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width, height: 900 },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block'
+    })
+    try {
+      const page = await context.newPage()
+      const vendorChecks: Promise<boolean>[] = []
+      const imageRequests: string[] = []
+      page.on('request', (r) => {
+        if (r.resourceType() === 'image') imageRequests.push(new URL(r.url()).pathname)
+      })
+      page.on('response', (r) => {
+        const url = new URL(r.url())
+        if (url.origin === new URL(baseURL!).origin && url.pathname.endsWith('.js'))
+          vendorChecks.push(r.text().then((source) => source.includes('DFG_LUT')))
+      })
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
+      await page.waitForFunction(() => {
+        const app = (document.querySelector('#__nuxt') as any)?.__vue_app__?.config.globalProperties
+          .$nuxt
+        return app && !app.isHydrating
+      })
+      await expect(page.locator('.hero-mobile-fallback__title')).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Gencko 快速導覽' })).toBeVisible()
+      await expect(page.locator('canvas')).toHaveCount(0)
+      expect((await Promise.all(vendorChecks)).some(Boolean)).toBe(false)
+      expect(imageRequests).not.toContain('/logo.png')
+      const response = await page.request.get('/hero-logo.webp')
+      expect(response.status()).toBe(200)
+      expect(response.headers()['content-type']).toContain('image/webp')
+      expect((await response.body()).length).toBeLessThan(300000)
+    } finally {
+      await context.close()
+    }
+  })
+}
+
+test('桌面導覽群組不因左右控制區尚未出現而移位', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/hospital', { waitUntil: 'domcontentloaded' })
+  const nav = page.locator('.dt-nav')
+  await expect(nav).toBeVisible()
+  const before = await nav.boundingBox()
+  expect(before).toBeTruthy()
+  // Simulate the partial header produced by progressive HTML parsing.
+  for (const selector of ['.nav-right', '.nav-left']) {
+    const control = page.locator(selector)
+    const original = await control.getAttribute('style')
+    await control.evaluate((el) => ((el as HTMLElement).style.display = 'none'))
+    const after = await nav.boundingBox()
+    expect(Math.abs(after!.x - before!.x)).toBeLessThan(1)
+    expect(Math.abs(after!.width - before!.width)).toBeLessThan(1)
+    await control.evaluate((el, style) => {
+      if (style === null) el.removeAttribute('style')
+      else el.setAttribute('style', style)
+    }, original)
+  }
+})
+
+test('桌面 3D 延遲載入後仍可用鍵盤切換旅程並離頁清理', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (message) => {
+    if (
+      message.type() === 'error' &&
+      /WebGLProgram|VALIDATE_STATUS|shader error/i.test(message.text())
+    )
+      errors.push(message.text())
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.hero-canvas')).toBeVisible()
+  await expect(page.locator('.logo-disc')).toHaveCount(1)
+  const progress = page.locator('#hero-lab-progress')
+  await expect(progress).toHaveAttribute('aria-valuetext', /DNA 起始場景/)
+  await progress.focus()
+  await progress.press('End')
+  await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
+  // A normal late pageshow must preserve the visitor's completed scroll.
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
+  )
+  await expect
+    .poll(() =>
+      page.evaluate(() => scrollY / (document.documentElement.scrollHeight - innerHeight))
+    )
+    .toBeGreaterThan(0.95)
+  // A real bfcache restore still starts a fresh journey.
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  )
+  await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
+  // Explicit input also wins over the restore's short initial clamp.
+  await progress.press('End')
+  await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
+  await progress.press('Home')
+  await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
+  await progress.press('PageUp')
+  await expect(progress).toHaveAttribute('aria-valuetext', /10%/)
+  await page.screenshot({ path: 'output/hero-loading/hero-journey-keyboard.png' })
+  await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+  await expect(page).toHaveURL(/\/home$/)
+  await expect(page.locator('.hero-canvas,.logo-disc,.hsp__canvas')).toHaveCount(0)
+  expect(errors).toEqual([])
+})

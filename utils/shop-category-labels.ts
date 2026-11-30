@@ -1,0 +1,23 @@
+export const SHOP_CATEGORY_LABELS: Record<string, string> = {
+  all: '全部可詢問個體',
+  'tangerine-line': '橘化選育',
+  'black-night': '黑夜',
+  'tremper-albinos': '川普白化',
+  'bell-albinos': '貝爾白化',
+  'snows-supersnows': '雪花與超級雪花',
+  'white-yellows': '白黃 WY',
+  'tangerine-bandit-line': '橘化土匪',
+  'tug-snows': '奧本雪花',
+  'super-giants': '超級巨人',
+  'red-stripes': '紅直線',
+  'pet-only': '寵物飼養個體',
+  'fat-ghost': '幽靈',
+  'fat-zulu': '祖魯',
+  'fat-patternless': '無紋',
+  'fat-caramel': '焦糖',
+  'fat-amel': '橘白',
+  'fat-oreo': '奧利奧',
+  'fat-zero': '零',
+  'fat-whiteout': '立可白',
+  'fat-stripe': '直線'
+}

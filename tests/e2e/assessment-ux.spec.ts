@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 test.use({ baseURL: process.env.UX_BASE_URL || 'http://[::1]:3000', reducedMotion: 'reduce' })
 
@@ -35,7 +35,7 @@ test('健康問卷進度列滿版且不遮擋導覽下拉連結', async ({ page 
   await page.waitForTimeout(800)
   await page.locator('.h-entry-card').first().click()
   expect((await page.locator('.h-quiz-toolbar').boundingBox())!.width).toBe(1440)
-  await page.getByRole('button', { name: '基因工具選單' }).click()
+  await page.getByRole('button', { name: '工具與醫療選單' }).click()
   await page.getByRole('link', { name: '基因計算', exact: true }).first().click()
   await expect(page).toHaveURL(/calculator/)
 })

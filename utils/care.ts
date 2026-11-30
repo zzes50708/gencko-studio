@@ -1,3 +1,4 @@
+import { SUPPLEMENT_GUIDANCE } from './customer-guidance'
 export const PERSONAS = []
 
 export const ANCHORS = [
@@ -29,8 +30,8 @@ export const ENV_ITEMS = [
     id: 'hides',
     icon: '🏚',
     title: '躲避處',
-    spec: '至少 1 處 + 1 個水盆',
-    body: '推薦冷區與熱區各放一個躲避屋，並額外提供一個穩定、易進出的淺水盆，兼顧飲水、局部微濕度與脫皮需求。',
+    spec: '冷熱區各 1 個躲避處，另設濕躲避處及水盆',
+    body: '冷區與熱區都要能安心躲藏，另提供微濕的躲避處協助脫皮。水盆供飲水使用，不能取代濕躲避處；維持通風並依物種監測濕度。',
     related: ['ART-007']
   }
 ]
@@ -40,7 +41,7 @@ export const TEMP_GRADIENT = {
   middle: { range: '28–30°C', label: '過渡區', color: '#facc15' },
   hot: { range: '30–32°C', label: '熱區腹部加溫', color: '#fb923c' },
   nightMin: '夜間最低 ≥ 22°C',
-  danger: '⚠️ < 22°C 腸胃停滯 / > 35°C 熱衰竭',
+  danger: '⚠️ 避免冷區過冷或熱點過熱；溫度需結合物種、量測位置與個體狀態判讀，異常時平穩修正',
   related: ['ART-007', 'ART-003']
 }
 
@@ -96,20 +97,20 @@ export const FEEDERS = [
 export const FEEDER_RELATED = ['ART-004', 'ART-005']
 
 export const SUPPLEMENTS = [
-  { name: '0~6月', juvenile: '每次餵食', adult: '一週1次' },
-  { name: '6~12月', juvenile: '一週2~3次', adult: '一週1次' },
-  { name: '1歲以上', juvenile: '一週1~2次', adult: '一至兩週1次' },
-  { name: '產期母守宮', juvenile: '每次餵食', adult: '一週1次維生素' }
+  { name: '0~6月', juvenile: '依純鈣產品標示，餵食時輕裹', adult: '依產品濃度及 UVB 條件安排' },
+  { name: '6~12月', juvenile: '依餵食與體況調整', adult: '避免與含 D3 鈣粉重複補充' },
+  { name: '1歲以上', juvenile: '依餵食與體況調整', adult: '依產品標示；無法確認時詢問獸醫' },
+  { name: '產期母守宮', juvenile: '營養需求另與獸醫確認', adult: '不要自行增加濃度或混用補充品' }
 ]
 
-export const SUPPLEMENT_WARN = '備註：可放一盆純鈣粉（不含D3）在環境中給守宮舔食。'
+export const SUPPLEMENT_WARN = SUPPLEMENT_GUIDANCE
 export const SUPPLEMENT_RELATED = ['ART-005']
 
 export const BREEDING_NOTES = [
   '母守宮即使未交配，春季也可能因卵泡發育而產生「空包蛋」，未排出會導致卡蛋。',
   '產卵盒：可用濕潤蛭石或椰纖土，放置於安靜、穩定的角落。',
   '臨產徵兆：腹部明顯鼓脹、頻繁來回探索、挖掘行為。',
-  '難產警訊：超過 7 天無法排出且食慾下降、無精神→立即就醫。'
+  '難產警訊：持續用力卻無法產出、明顯虛弱、泄殖腔脫垂或快速惡化時，立即聯絡爬蟲獸醫，不要等待固定天數或按壓腹部。'
 ]
 
 export const BREEDING_RELATED = ['ART-011']

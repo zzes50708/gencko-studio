@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 import approved from '../fixtures/approved-site-copy-2026-10-28.json' with { type: 'json' }
 
 const decode = (value: string) =>
@@ -85,7 +85,7 @@ test('證書的頁籤與分享標題依指定區分，仍不索引', async ({ re
   const data = head(await (await request.get('/identity/S-53518')).text())
   expect(data.title).toMatch(/｜個體證書 \| Gencko Studio$/)
   expect(data.meta('description')[0].content).toMatch(/^Gencko Studio 嚴選選育個體。/)
-  expect(data.meta('og:title')[0].content).toMatch(/｜個體血統證書 \| Gencko Studio$/)
+  expect(data.meta('og:title')[0].content).toMatch(/｜個體紀錄證書 \| Gencko Studio$/)
   expect(data.meta('robots')[0].content).toContain('noindex')
 })
 
@@ -122,7 +122,7 @@ test('桌機與手機的導覽名稱換頁後維持核准版本', async ({ page 
   await page.goto('/home')
   const footer = page.locator('footer')
   await expect(footer.getByRole('heading', { name: '新手知識' })).toHaveCount(1)
-  await expect(footer.getByRole('heading', { name: '基因工具' })).toHaveCount(1)
+  await expect(footer.getByRole('heading', { name: '工具與醫療' })).toHaveCount(1)
   await expect(footer.getByRole('heading', { name: '品牌服務' })).toHaveCount(1)
   await expect(footer.getByRole('link', { name: '飼養評估', exact: true })).toHaveAttribute(
     'href',

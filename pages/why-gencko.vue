@@ -90,6 +90,18 @@ useHead({
       </nav>
     </PageHero>
 
+    <section class="purchase-hub" aria-label="購買前可以確認的資訊">
+      <h2>先看紀錄，再做決定</h2>
+      <p>
+        商品頁提供個體編號、基因標示與當下照片；付款前可透過官方 LINE
+        確認供售狀態、目前餌料、已建檔紀錄及最新影像。尚未公開的親代或健康檢查資料，請先詢問確認。
+      </p>
+      <p>
+        到家前可使用準備清單與飼養指南；到家後的疑問可透過官方 LINE
+        諮詢。健康異常請聯絡爬蟲獸醫，售後回報依下方規定辦理。
+      </p>
+      <ContentPurchasePolicy />
+    </section>
     <HomeReveal as="section" :lift="false" class="overview-grid">
       <NuxtLink
         no-prefetch

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted } from 'vue'
+import { SHOP_CATEGORY_LABELS } from '~/utils/shop-category-labels'
 import { useMainStore } from '~/stores/useMainStore'
 import { buildShopCategories } from '~/utils/shop-categories'
 import { getCleanUrl } from '~/utils/image'
@@ -106,7 +107,9 @@ useHead({
     </div>
     <div class="collection-grid">
       <NuxtLink
-        v-for="category in categories"
+        v-for="category in [...categories].sort(
+          (a, b) => Number(b.count > 0) - Number(a.count > 0)
+        )"
         :key="species + category.id"
         no-prefetch
         :to="catalogLink(category)"
@@ -122,8 +125,9 @@ useHead({
         </div>
         <div class="collection-caption">
           <div>
-            <h2>{{ category.label }}</h2>
-            <span>{{ category.count }} 隻個體</span>
+            <h2>{{ SHOP_CATEGORY_LABELS[category.id] || category.label }}</h2>
+            <span v-if="SHOP_CATEGORY_LABELS[category.id]">{{ category.label }} ·</span>
+            <span>{{ category.count ? `${category.count} 隻個體` : '目前沒有供售個體' }}</span>
           </div>
           <span class="collection-direction" aria-hidden="true">↗</span>
         </div>

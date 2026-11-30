@@ -31,7 +31,7 @@ export function formatAnimalPreviewSex(item) {
     .normalize('NFKC')
     .trim()
     .replace(/\s*(?:°?C|℃|度)$/i, '')
-  return temperature ? `${temperature}度` : '未登錄'
+  return temperature ? `孵化 ${temperature}°C（性別未確認）` : '孵化溫度未登錄（性別未確認）'
 }
 
 // 舊競標把種類與數值合併成字串；沒有物種時只顯示紀錄，不推測公母溫。

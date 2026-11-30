@@ -1,3 +1,4 @@
+import { SUPPLEMENT_GUIDANCE } from './customer-guidance'
 // ============================================================
 // 健康評估系統資料 v2
 // 三種情境：triage（焦急快篩） / checkup（完整檢查） / purchase（購入評估）
@@ -20,15 +21,15 @@ export const VERDICTS = {
     title: '看起來無大礙',
     color: '#4ade80',
     emoji: '🟢',
-    headline: '目前各項指標看起來都在正常範圍。',
+    headline: '依目前填答未見明確警訊，但無法排除未觀察到的異常或潛在疾病。',
     action: '請繼續維持目前的飼養環境與規律觀察。'
   },
   watch: {
     key: 'watch',
-    title: '持續觀察 3–7 天',
+    title: '持續觀察，3 天內未改善請預約',
     color: '#facc15',
     emoji: '🟡',
-    headline: '有 1–2 項指標需要留意，但目前沒有立即危險。',
+    headline: '目前填答有需要留意的項目；未填寫或未觀察到的異常無法由本工具排除。',
     action: '請每天記錄糞便、進食、活動與體重，若 3 天內未改善請預約獸醫。'
   },
   urgent: {
@@ -36,7 +37,7 @@ export const VERDICTS = {
     title: '建議 48 小時內就醫',
     color: '#fb923c',
     emoji: '🟠',
-    headline: '多項指標異常，建議 48 小時內預約爬蟲專科醫院。',
+    headline: '已有需要就醫確認的觀察項目，請儘快聯絡爬蟲獸醫安排看診；若惡化請立即就醫。',
     action: '在等待預約期間請保持環境穩定、避免餵食改變、記錄症狀變化。'
   },
   emergency: {
@@ -44,9 +45,9 @@ export const VERDICTS = {
     title: '立即送醫',
     color: '#f87171',
     emoji: '🔴',
-    headline: '出現嚴重警訊，請於 24 小時內送往爬蟲專科醫院。',
+    headline: '出現嚴重警訊，請現在聯絡可收診的爬蟲獸醫並安排送醫，不要等待問卷完成。',
     action:
-      '前往醫院前請保溫（25–28°C）、避免劇烈搖晃、不要灌食灌水、攜帶近 3 天糞便照片或實物樣本。'
+      '先致電確認收診與運送注意事項，避免劇烈搖晃，不要自行灌食、灌水或用藥，攜帶症狀紀錄與近期照片。'
   }
 }
 
@@ -441,32 +442,32 @@ export const TRIAGE_QUESTIONS = [
         id: 'maleAdult',
         label: '公成體（1歲以上）',
         severity: 'normal',
-        normalReason: '繁殖期躁動拒食屬正常現象。'
+        normalReason: '成體可能有繁殖期食慾變化，但仍須結合體重、精神與其他症狀判讀，不能僅憑性別排除疾病。'
       },
       {
         id: 'femaleAdult',
         label: '母成體（1歲以上）',
         severity: 'normal',
         normalReason:
-          '春天拒食大多為發情排卵，即使未交配也可能空包蛋，未處理會導致卵泡留滯（卡蛋）。'
+          '未交配也可能發育卵泡、吸收卵泡或產未受精卵；不能只憑腹部陰影判定安全，腹脹、虛弱或產卵異常時請聯絡獸醫。'
       },
       {
         id: 'subadult',
         label: '亞成體（6~12個月）',
-        severity: 'warn',
-        normalReason: '亞成體代謝快，拒食超過1~2週極度危險。'
+        severity: 'normal',
+        normalReason: '年齡本身不是異常；拒食需合併持續時間、體重與精神判讀。'
       },
       {
         id: 'juvenile',
         label: '幼體（<6個月）',
-        severity: 'critical',
-        normalReason: '幼體代謝快，拒食超過1~2週容易餓死或因寄生蟲崩潰。'
+        severity: 'normal',
+        normalReason: '幼體需要更密切觀察；拒食合併體重下降或精神異常時，請及早聯絡獸醫。'
       },
       {
         id: 'unknown',
         label: '不清楚',
-        severity: 'critical',
-        normalReason: '若購買到不確定年齡的守宮，極影響狀況判斷。'
+        severity: 'watch',
+        normalReason: '年齡資料不足，請向原飼主確認；不要只以拒食天數判定安全。'
       }
     ]
   },
@@ -1213,9 +1214,9 @@ export const CHECKUP_QUESTIONS = [
     category: '排泄行為環境',
     title: 'D9. 鈣粉與綜合維生素補充',
     type: 'single',
-    subtitle: '幼體每餐沾鈣粉、成體每週2~3次；綜合維生素每週1次',
+    subtitle: SUPPLEMENT_GUIDANCE,
     options: [
-      { id: 'routine', label: '依年齡規律補鈣+每週綜合維生素', severity: 'normal' },
+      { id: 'routine', label: '依產品配方、UVB 與個體需求安排補充', severity: 'normal' },
       { id: 'calOnly', label: '只補鈣粉，沒有綜合維生素', severity: 'watch' },
       { id: 'irregular', label: '想到才補/補充頻率不固定', severity: 'warn', diseases: ['mbd'] },
       { id: 'never', label: '從未補充鈣粉與維生素', severity: 'critical', diseases: ['mbd'] }

@@ -140,7 +140,7 @@ useHead({
       property: 'og:title',
       content: computed(
         () =>
-          `${item.value ? item.value.Morph + '｜個體血統證書' : siteData.value.title} | Gencko Studio`
+          `${item.value ? item.value.Morph + '｜個體個體紀錄證書' : siteData.value.title} | Gencko Studio`
       )
     },
     { property: 'og:description', content: computed(() => siteData.value.desc) },
@@ -216,8 +216,8 @@ const triggerPrint = async () => {
         </header>
         <div class="certificate-title">
           <p>GENCKO STUDIO · INDIVIDUAL CERTIFICATE</p>
-          <h1 id="identity-title">血統證書</h1>
-          <span>Certificate of Lineage</span>
+          <h1 id="identity-title">個體紀錄證書</h1>
+          <span>Individual Record</span>
         </div>
         <div class="certificate-record-body">
           <figure class="card-photo-box">

@@ -1,12 +1,15 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // E2E 使用獨立 port，避免誤接到既有 preview 或與開發者的 3000 互相干擾。
-const PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 3001
-const BASE_URL = `http://localhost:${PORT}`
+const PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 3100
+const BASE_URL = `http://127.0.0.1:${PORT}`
 const NPM_COMMAND = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // Material/geometry diagnostics require the dev-only inspector API.
+  // They remain runnable through playwright.hero-debug.config.ts.
+  testIgnore: /hero-(?:material-journey|embryo-fit|band-stability|preview-media|video-visibility)\.spec\.ts/,
   timeout: 30_000,
   expect: { timeout: 7_000 },
   retries: process.env.CI ? 2 : 0,
@@ -29,7 +32,7 @@ export default defineConfig({
   webServer: {
     command: `${NPM_COMMAND} run dev -- --port=${PORT} --host=127.0.0.1`,
     url: BASE_URL,
-    reuseExistingServer: true,
-    timeout: 180_000
+    reuseExistingServer: false,
+    timeout: 480_000
   }
 })

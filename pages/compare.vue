@@ -13,6 +13,7 @@ import { auctionState } from '~/utils/auction-presentation'
 const store = useMainStore()
 const route = useRoute()
 const router = useRouter()
+const track = useAnalytics()
 
 // 清空比較並回選購（合併為方法，避免行內多語句被 prettier 拆掉分號而解析失敗）
 const clearAndGoShop = () => {
@@ -171,7 +172,8 @@ const inventoryReady = ref(false)
 const retryInventory = async () => {
   inventoryReady.value = false
   try {
-    await store.loadDataFromAPI()
+    await store.refreshInventory()
+    void store.loadAuctions()
   } finally {
     inventoryReady.value = true
   }
@@ -193,6 +195,7 @@ const copyCompareLink = async () => {
   manualShareUrl.value = ''
   try {
     await navigator.clipboard.writeText(url.href)
+    track('compare_share', { surface: 'compare' })
     copyStatus.value = '比較連結已複製'
   } catch {
     manualShareUrl.value = url.href
@@ -1437,6 +1440,10 @@ const removeItem = (id) => {
   min-height: 44px;
 }
 @media (max-width: 767px) {
+  .common-document-meta,
+  .compare-eyebrow {
+    display: none;
+  }
   .compare-header {
     margin-bottom: 8px;
   }

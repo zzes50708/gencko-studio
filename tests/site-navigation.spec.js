@@ -15,7 +15,7 @@ describe('B2 全站資訊架構', () => {
     expect(DESKTOP_NAV_GROUPS.map(({ key, label, to }) => ({ key, label, to }))).toEqual([
       { key: 'explore', label: '探索選購', to: '/shop' },
       { key: 'learn', label: '新手必看', to: '/start-here' },
-      { key: 'tools', label: '基因工具', to: '/genes' },
+      { key: 'tools', label: '工具與醫療', to: '/genes' },
       { key: 'brand', label: '品牌服務', to: '/why-gencko' }
     ])
   })
@@ -58,7 +58,7 @@ describe('B2 全站資訊架構', () => {
     expect(FOOTER_NAV_GROUPS.map((group) => group.label)).toEqual([
       '探索選購',
       '新手知識',
-      '基因工具',
+      '工具與醫療',
       '品牌服務'
     ])
     expect(footerPaths).not.toContain('/terms')

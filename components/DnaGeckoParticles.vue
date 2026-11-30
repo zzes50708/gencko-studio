@@ -42,7 +42,24 @@ const BACKBONE_MODEL_URL = '/models/scene03-main-rig.glb'
 const BACKBONE_MODEL_MOBILE_URL = '/models/scene03-main-rig-mobile.glb'
 const EMBRYO_MODEL_URL = '/models/gecko-embryo.glb'
 const EMBRYO_MOBILE_MODEL_URL = '/models/gecko-embryo-mobile.glb'
-const LOGO_TEXTURE_URL = '/logo.png'
+const LOGO_TEXTURE_URL = '/hero-logo.webp'
+// Requests belong to this scene; leaving it must not finish attaching late GLBs.
+const modelLoadingManager = new THREE.LoadingManager()
+let modelSceneDisposed = false
+function discardLateModel(model: THREE.Object3D) {
+  model.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    mesh.geometry?.dispose()
+    if (mesh.material) {
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) value.dispose()
+        }
+        material.dispose()
+      }
+    }
+  })
+}
 const PORTRAIT_SPINE_WIPE_Y_MAX = 6
 
 const CFG = {
@@ -2880,11 +2897,15 @@ function loadGeckoModel(compact: boolean) {
   if (compact) geckoMobileLoading = true
   else geckoDesktopLoading = true
 
-  const loader = new GLTFLoader()
+  const loader = new GLTFLoader(modelLoadingManager)
   const modelUrl = compact ? MODEL_MOBILE_URL : MODEL_URL
   loader.load(
     modelUrl,
     (gltf) => {
+      if (modelSceneDisposed) {
+        discardLateModel(gltf.scene)
+        return
+      }
       const model = gltf.scene
       const geckoMeshes: THREE.Mesh[] = []
 
@@ -3048,11 +3069,15 @@ function loadBackboneModel(compact: boolean) {
   if (compact) backboneMobileLoading = true
   else backboneDesktopLoading = true
 
-  const loader = new GLTFLoader()
+  const loader = new GLTFLoader(modelLoadingManager)
   const modelUrl = compact ? BACKBONE_MODEL_MOBILE_URL : BACKBONE_MODEL_URL
   loader.load(
     modelUrl,
     (gltf) => {
+      if (modelSceneDisposed) {
+        discardLateModel(gltf.scene)
+        return
+      }
       const model = gltf.scene
 
       model.traverse((node) => {
@@ -3518,6 +3543,9 @@ function onCardPreviewVideoReady() {
 
 function loadCardPreviewAtlas() {
   if (!cardPreviewVideo) return
+  // The opening DNA does not use the gallery video. Keep its bandwidth for the
+  // logo and first scene; begin preloading before the gallery enters view.
+  if (Math.max(currentHeroScrollProgress, targetHeroScrollProgress) < 0.35) return
   cardPreviewUsesAtlas = true
   const compact = window.innerWidth < 768 || cachedTouchViewport
   if (compact) {
@@ -4477,11 +4505,15 @@ function loadEmbryoModel(compact: boolean) {
   if (compact) embryoMobileLoading = true
   else embryoDesktopLoading = true
 
-  const loader = new GLTFLoader()
+  const loader = new GLTFLoader(modelLoadingManager)
   const modelUrl = compact ? EMBRYO_MOBILE_MODEL_URL : EMBRYO_MODEL_URL
   loader.load(
     modelUrl,
     (gltf) => {
+      if (modelSceneDisposed) {
+        discardLateModel(gltf.scene)
+        return
+      }
       const model = gltf.scene
       model.traverse((node) => {
         const mesh = node as THREE.Mesh
@@ -6513,7 +6545,8 @@ function syncResponsiveSceneLayout(
   loadBackboneModel(compact)
   syncBackboneVariantVisibility(compact)
   // 手機載入同造型的低面數 LOD，避免下載及繪製近 190 萬 triangles 的桌機高模。
-  loadEmbryoModel(compact)
+  if (Math.max(currentHeroScrollProgress, targetHeroScrollProgress) >= 0.5)
+    loadEmbryoModel(compact)
   syncEmbryoVariantVisibility(compact)
   dnaHoverSurface.visible = responsiveHoverEffects
   syncParallaxPointerBinding()
@@ -6984,6 +7017,11 @@ onBeforeRender(({ elapsed, delta }) => {
   uniforms.uTime.value = elapsed
   if (!envDone) initEnvMap()
   syncResponsiveSceneLayout()
+  // Also respond to direct keyboard scrubbing without requiring a viewport resize.
+  if (Math.max(currentHeroScrollProgress, targetHeroScrollProgress) >= 0.35)
+    loadCardPreviewAtlas()
+  if (Math.max(currentHeroScrollProgress, targetHeroScrollProgress) >= 0.5)
+    loadEmbryoModel(responsiveIsCompact)
   // 卡住/切回分頁時 delta 會爆大，夾住上限避免一次跳太多
   const dt = Math.min(delta, 0.05)
   currentRotationY += (targetRotationY - currentRotationY) * fpsSmooth(CFG.wheel.damping, dt)
@@ -8075,6 +8113,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  modelSceneDisposed = true
+  modelLoadingManager.abort()
   sceneScanActive = false
   uniforms.uInteraction.value = -1
   setBottomRenderMode('always')

@@ -43,6 +43,8 @@ const price = computed(() => {
         :src="item.ImageURL ? getCleanUrl(item.ImageURL, 800) : undefined"
         :alt="`${item.Morph}（${item.ID}）`"
         :loading="index < 4 ? 'eager' : 'lazy'"
+        sizes="(max-width: 767px) calc((100vw - 44px) / 2), (max-width: 1023px) calc((100vw - 220px) / 2), calc((min(100vw, 1440px) - 310px) / 5)"
+        empty-text="個體照片未提供"
       />
       <span v-if="status" class="catalog-card-status">{{ status }}</span>
     </NuxtLink>

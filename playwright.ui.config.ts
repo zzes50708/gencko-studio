@@ -10,6 +10,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   outputDir: 'output/ui-validation-results',
   use: {
+    channel: process.env.PLAYWRIGHT_CHANNEL === 'chrome' ? 'chrome' : undefined,
     baseURL: process.env.AUDIT_URL || 'http://127.0.0.1:3001',
     serviceWorkers: 'block',
     screenshot: 'only-on-failure',

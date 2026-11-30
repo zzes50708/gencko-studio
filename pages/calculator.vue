@@ -5,7 +5,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { ZYG, CALC_TYPES } from '~/utils/genes'
-import { calculateGenetics } from '~/utils/calcUtils'
+import { calculateGenetics, geneticModelConflict } from '~/utils/calcUtils'
 import { getSpeciesConfig } from '~/utils/genetics/index'
 import { expandMorphComponents, findMatchingMorph } from '~/utils/genetics/morphs'
 
@@ -187,6 +187,7 @@ const calcSpeciesGroupMenuOpen = ref(false)
 const calcSpeciesMenuOpen = ref(false)
 const calcMale = useState('calculator-male', () => [])
 const calcFemale = useState('calculator-female', () => [])
+const calcModelConflict = computed(() => geneticModelConflict(calcMale.value, calcFemale.value))
 const calcResult = ref(null)
 const calcSavedSpecies = useState('calculator-species-drafts', () => ({}))
 const activeParent = useState('calculator-active-parent', () => 'Male')
@@ -1130,7 +1131,8 @@ const formatPercent = (probability) => {
       </header>
 
       <div v-if="calcIsReverseMode || calcResult" class="calc-result-area">
-        <template v-if="calcIsReverseMode">
+        <div v-if="calcModelConflict" class="calc-warn" role="alert">{{ calcModelConflict }}</div>
+        <template v-else-if="calcIsReverseMode">
           <div
             v-if="!calcChildCardKey || getGeneListBySex(calcChildCardKey).length === 0"
             class="calc-inline-hint calc-inline-hint--warn"

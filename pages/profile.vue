@@ -327,7 +327,10 @@ const getMapLink = (h) => {
         <button v-if="store.currentUser" type="button" @click="store.logout" class="btn-logout">
           登出
         </button>
-        <div v-else class="quick-login-row">
+        <div v-else class="quick-login-row" style="flex-wrap: wrap">
+          <p style="flex-basis: 100%; margin: 0">
+            新出價請使用 LINE 登入；Google 可查詢原帳號紀錄。收藏儲存在這台裝置，不會隨登入同步。
+          </p>
           <button
             type="button"
             @click="store.loginWithLine"

@@ -1,5 +1,5 @@
 <script setup>
-import { getCleanUrl } from '~/utils/image'
+import { getCleanUrl, tryImageOrigin } from '~/utils/image'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -15,7 +15,9 @@ const emit = defineEmits(['image-load', 'image-error'])
 
 const isImageError = (id) => props.imageErrorIds.has(id)
 const onImageLoad = (id) => emit('image-load', id)
-const onImageError = (id) => emit('image-error', id)
+const onImageError = (id, event) => {
+  if (!tryImageOrigin(event.target)) emit('image-error', id)
+}
 </script>
 
 <template>
@@ -55,7 +57,7 @@ const onImageError = (id) => emit('image-error', id)
                   loading="lazy"
                   decoding="async"
                   @load="onImageLoad(item.ID)"
-                  @error="onImageError(item.ID)"
+                  @error="onImageError(item.ID, $event)"
                 />
                 <div v-else class="hot-card-img hot-card-img--placeholder">GENCKO</div>
               </div>

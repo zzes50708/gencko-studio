@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 import { readFileSync, writeFileSync } from 'node:fs'
 const style = JSON.parse(
   readFileSync(new URL('../fixtures/openfreemap-liberty.json', import.meta.url), 'utf8')
@@ -130,7 +130,7 @@ async function regionCount(page: any, count: number, label = '台北市') {
 }
 test('初始只有一個搜尋框且清單對應畫面院所，控制位於地圖左側', async ({ page }) => {
   await expect(page.getByLabel('在地圖搜尋醫院或地標', { exact: true })).toHaveCount(1)
-  await expect(page.locator('.hosp-card')).toHaveCount(2)
+  await visibleCount(page, 2)
   await expect(page.getByTestId('hospital-visible-count')).toHaveText('畫面內 2 間院所', {
     timeout: 15000
   })
@@ -149,6 +149,7 @@ test('搜尋後單點與群聚數量對應清單，不混入未定位院所', as
   await expect(page.locator('.unified-unlocated summary')).toContainText('1 間尚未定位')
 })
 test('文字輸入前後保留畫面清單，Enter 才套用搜尋', async ({ page }) => {
+  await visibleCount(page, 2)
   const search = page.getByLabel('在地圖搜尋醫院或地標', { exact: true })
   await search.fill('醫院甲')
   await expect(page.locator('.hosp-card')).toHaveCount(2)
@@ -561,12 +562,20 @@ test('搜尋草稿不改變已套用的清單與視角，確認後才更新', as
   await page.getByRole('button', { name: '搜尋', exact: true }).click()
   await visibleCount(page, 2)
   const map = page.locator('.unified-map-body')
+  // A visible result list can precede the initial asynchronous camera fit.
+  // Capture the applied view only after it reaches the two fixture hospitals.
+  await expect
+    .poll(async () => Number(await map.getAttribute('data-map-longitude')))
+    .toBeCloseTo((hospitals[0].longitude! + hospitals[1].longitude!) / 2, 5)
   const before = await map.getAttribute('data-map-longitude')
   const input = page.getByLabel('在地圖搜尋醫院或地標', { exact: true })
   await input.fill('醫院乙')
   await page.waitForTimeout(400)
   await visibleCount(page, 2)
-  await expect(map).toHaveAttribute('data-map-longitude', before!)
+  // 地圖相機最後一幀可有次公尺的小數差異，仍須維持原搜尋視角。
+  await expect
+    .poll(async () => Number(await map.getAttribute('data-map-longitude')))
+    .toBeCloseTo(Number(before), 5)
   await expect(page.locator('#hospital-search-suggestions option')).toHaveCount(1)
   await input.press('Enter')
   await visibleCount(page, 1)
@@ -574,9 +583,11 @@ test('搜尋草稿不改變已套用的清單與視角，確認後才更新', as
 })
 
 test('中文選字期間Enter不搜尋，結束選字後可搜尋', async ({ page }) => {
+  await page.getByRole('button', { name: '搜尋', exact: true }).click()
+  await visibleCount(page, 2)
   const input = page.getByLabel('在地圖搜尋醫院或地標', { exact: true })
-  await input.dispatchEvent('compositionstart')
   await input.fill('醫院甲')
+  await input.dispatchEvent('compositionstart')
   await input.press('Enter')
   await expect(page.locator('.hosp-card')).toHaveCount(2)
   await input.dispatchEvent('compositionend')
@@ -868,6 +879,10 @@ test('過期群聚回應不覆蓋較新的院所選擇', async ({ page }) => {
   await page.getByRole('button', { name: '搜尋', exact: true }).click()
   await visibleCount(page, 2)
   const canvas = page.locator('.maplibregl-canvas')
+  // 清單更新不代表相機已完成套用新資料，先等到同位置院所的視角。
+  await expect
+    .poll(async () => Number(await page.locator('.unified-map-body').getAttribute('data-map-zoom')))
+    .toBeGreaterThan(16)
   await canvas.press('-')
   await expect
     .poll(async () => Number(await page.locator('.unified-map-body').getAttribute('data-map-zoom')))

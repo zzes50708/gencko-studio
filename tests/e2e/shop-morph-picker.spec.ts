@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/public-test'
 
 const makeAnimal = (id: string, morph: string, species = '豹紋守宮', status = 'ForSale') => ({
   id,

@@ -24,7 +24,7 @@ test('減少動態時，鍵盤仍能操作特徵與用品清單', async ({ page 
   await water.press('Space')
   await expect(water).toBeChecked()
   await expect(page.getByRole('region', { name: '到家前用品清單' }).getByRole('status')).toHaveText(
-    '已備妥 1 / 8 項'
+    '已備妥 1 / 12 項'
   )
 })
 
@@ -159,11 +159,11 @@ for (const width of [390, 768, 1440]) {
       await ready(page)
       const checklist = page.getByRole('region', { name: '到家前用品清單' })
       await checklist.getByRole('checkbox', { name: '水盆', exact: true }).check()
-      await expect(checklist.getByRole('status')).toHaveText('已備妥 1 / 8 項')
+      await expect(checklist.getByRole('status')).toHaveText('已備妥 1 / 12 項')
       await checklist.getByRole('checkbox', { name: '底材', exact: true }).check()
-      await expect(checklist.getByRole('status')).toHaveText('已備妥 2 / 8 項')
+      await expect(checklist.getByRole('status')).toHaveText('已備妥 2 / 12 項')
       await checklist.getByRole('checkbox', { name: '水盆', exact: true }).uncheck()
-      await expect(checklist.getByRole('status')).toHaveText('已備妥 1 / 8 項')
+      await expect(checklist.getByRole('status')).toHaveText('已備妥 1 / 12 項')
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       )

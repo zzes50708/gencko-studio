@@ -1,9 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch
+} from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import DnaGeckoParticles from '@/components/DnaGeckoParticles.vue'
-import GalleryGlitchScreen from '@/components/GalleryGlitchScreen.vue'
-import HeroScrollProgress from '@/components/HeroScrollProgress.vue'
+import { useMediaQuery } from '@vueuse/core'
+const DnaGeckoParticles = defineAsyncComponent(() => import('@/components/DnaGeckoParticles.vue'))
+const GalleryGlitchScreen = defineAsyncComponent(
+  () => import('@/components/GalleryGlitchScreen.vue')
+)
+const HeroScrollProgress = defineAsyncComponent(() => import('@/components/HeroScrollProgress.vue'))
 
 interface HeroGalleryCard {
   title: string
@@ -20,8 +31,13 @@ interface HeroGalleryCard {
 
 const bottomRenderMode = ref<'always' | 'manual'>('always')
 const animationRoot = ref<HTMLElement | null>(null)
-// 進站動畫是使用者指定保留的手機核心體驗；使用下方 compactViewport 效能設定，不能以裝置類型整段停用。
-const hero3dEnabled = ref(true)
+// 觸控與窄螢幕使用既有靜態導覽，僅在有精確游標的桌面掛載 WebGL。
+const finePointer = useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')
+const sceneMounted = ref(false)
+const hero3dEnabled = computed(() => sceneMounted.value && finePointer.value)
+onMounted(() => {
+  sceneMounted.value = true
+})
 const compactViewport = ref(false)
 const canvasDpr = computed<[number, number]>(() => (compactViewport.value ? [1, 1] : [1, 1.5]))
 const ambientLightIntensity = computed(() => (compactViewport.value ? 0.5 : 0.36))
@@ -213,10 +229,22 @@ function syncNativeHeroScroll() {
   }
   const progress = getNativeHeroScrollProgress()
   if (progress === null) return
+  if (!particlesRef.value) return
   if (progress === lastNativeScrollProgress) return
   lastNativeScrollProgress = progress
-  particlesRef.value?.scrubTo(progress, false)
+  particlesRef.value.scrubTo(progress, false)
 }
+
+// A visitor can scrub while the lazy scene module is still loading.
+watch(
+  particlesRef,
+  (scene) => {
+    if (!scene) return
+    lastNativeScrollProgress = Number.NaN
+    queueNativeHeroScrollSync()
+  },
+  { flush: 'post' }
+)
 
 function queueNativeHeroScrollSync() {
   if (performance.now() < initialStartClampUntil) {
@@ -245,6 +273,9 @@ function setBottomRenderMode(mode: 'always' | 'manual') {
 }
 
 function onScrub(progress: number) {
+  clearInitialStartClamp()
+  initialStartClampUntil = 0
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hero-lab:manual-scrub'))
   if (scrollNativeHeroTo(progress)) return
   particlesRef.value?.scrubTo(progress)
 }
@@ -369,10 +400,30 @@ onMounted(() => {
   compactViewportMedia = window.matchMedia('(hover: none), (pointer: coarse)')
   compactViewportMedia.addEventListener?.('change', syncCompactViewport)
   window.addEventListener('resize', syncCompactViewport, { passive: true })
+  if (!hero3dEnabled.value) return
   forceInitialHeroStart()
   window.addEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
   window.addEventListener('scroll', queueNativeHeroScrollSync, { passive: true })
 })
+
+// Resize or input-device changes must also stop the desktop scene's scroll work.
+watch(
+  hero3dEnabled,
+  (enabled) => {
+    if (enabled) {
+      window.addEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
+      window.addEventListener('scroll', queueNativeHeroScrollSync, { passive: true })
+    } else {
+      window.removeEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
+      window.removeEventListener('scroll', queueNativeHeroScrollSync)
+      clearInitialStartClamp()
+      if (nativeScrollFrame) window.cancelAnimationFrame(nativeScrollFrame)
+      nativeScrollFrame = 0
+      lastNativeScrollProgress = Number.NaN
+    }
+  },
+  { flush: 'post' }
+)
 
 onBeforeUnmount(() => {
   compactViewportMedia?.removeEventListener?.('change', syncCompactViewport)
@@ -393,7 +444,7 @@ onBeforeUnmount(() => {
     ref="animationRoot"
     class="hero-composite"
     tabindex="0"
-    aria-label="互動展示，方向鍵切換卡片，Enter 操作"
+    :aria-label="hero3dEnabled ? '互動展示，方向鍵切換卡片，Enter 操作' : 'Gencko Studio 品牌介紹'"
     @keydown="onSceneKeydown"
   >
     <div class="hero-underlay">
@@ -421,16 +472,14 @@ onBeforeUnmount(() => {
 
       <div class="band-logo-stage" aria-hidden="true">
         <div class="band-logo-rig">
-          <ClientOnly>
-            <HeroLogoDisc v-if="hero3dEnabled" src="/logo.png" flip />
-            <img v-else class="band-logo-static" src="/logo.png" alt="" />
-          </ClientOnly>
+          <LazyHeroLogoDisc v-if="hero3dEnabled" src="/hero-logo.webp" flip />
+          <img v-else class="band-logo-static" src="/hero-logo.webp" alt="" />
         </div>
       </div>
     </div>
 
     <div v-if="hero3dEnabled" class="hero-canvas-shell">
-      <TresCanvas
+      <LazyTresCanvas
         class="hero-canvas"
         clear-color="#07080a"
         :alpha="true"
@@ -464,10 +513,10 @@ onBeforeUnmount(() => {
           @finale-action="goFinaleAction"
         />
 
-        <EffectComposer v-if="!compactViewport">
-          <UnrealBloom :strength="bloomStrength" :radius="0.28" :threshold="bloomThreshold" />
-        </EffectComposer>
-      </TresCanvas>
+        <LazyEffectComposer v-if="!compactViewport">
+          <LazyUnrealBloom :strength="bloomStrength" :radius="0.28" :threshold="bloomThreshold" />
+        </LazyEffectComposer>
+      </LazyTresCanvas>
     </div>
 
     <div v-else class="hero-mobile-fallback">
@@ -491,7 +540,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="hero3dEnabled" class="scroll-cue" aria-hidden="true">
+    <div class="scroll-cue" aria-hidden="true">
       <span class="scroll-cue__line" />
       <span class="scroll-cue__text">SCROLL</span>
     </div>
@@ -764,6 +813,12 @@ onBeforeUnmount(() => {
   transform: translate(-50%, calc(-50% + var(--cue-progress) * -48px));
   pointer-events: none;
   filter: drop-shadow(0 0 22px rgba(255, 178, 95, 0.42)) drop-shadow(0 14px 34px rgba(0, 0, 0, 0.5));
+}
+
+@media (max-width: 767px), (hover: none), (pointer: coarse) {
+  .scroll-cue {
+    display: none;
+  }
 }
 
 .scroll-cue__line {

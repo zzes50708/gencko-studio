@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { createServer } from 'node:http'
-import { createApp, createRouter, toNodeListener, defineEventHandler } from 'h3'
+import { createApp, createRouter, toNodeListener, toWebHandler, defineEventHandler } from 'h3'
 import fs from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 fs.mkdirSync('output', { recursive: true })
@@ -35,8 +35,15 @@ const router = createRouter()
 router.post('/api/auctions/:id/bid', handler)
 app.use(router)
 const server = createServer(toNodeListener(app))
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const root = `http://127.0.0.1:${server.address().port}/api/auctions/TEST-AUCTION-20261016-01/bid`
+// The optional adapter runs the same H3 request/response cases without a TCP socket.
+// Keep the default HTTP transport for the existing integration test and release gate.
+const inProcess = process.argv.includes('--in-process')
+if (!inProcess) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const origin = inProcess ? 'http://auction-audit.invalid' : `http://127.0.0.1:${server.address().port}`
+const root = `${origin}/api/auctions/TEST-AUCTION-20261016-01/bid`
+const dispatch = inProcess
+  ? (url, options) => toWebHandler(app)(new Request(url, options))
+  : fetch
 const out = []
 const user = {
   id: 'isolated-test-principal',
@@ -219,7 +226,7 @@ try {
         return test.rpcThrows ? request.throwOnError() : request
       }
     }
-    const r = await fetch(
+    const r = await dispatch(
       test.suffix ? root.replace('TEST-AUCTION-20261016-01', test.suffix) : root,
       {
         method: 'POST',
@@ -253,6 +260,7 @@ try {
   if (out[23].rpcCalls[0]?.args?.p_request_id !== cases[23].body.requestId)
     throw Error('請求編號未原樣傳入資料庫')
   console.log('競標 API 24 項故障回歸通過')
+  console.log(`transport: ${inProcess ? 'in-process' : 'http'}`)
 } finally {
-  await new Promise((r) => server.close(r))
+  if (server.listening) await new Promise((r) => server.close(r))
 }

@@ -3,6 +3,8 @@ import { useHead } from '#imports'
 import { onBeforeUnmount, onMounted } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import HomeDnaMark from '~/components/home/HomeDnaMark.vue'
+import { useMediaQuery } from '@vueuse/core'
+const hero3dEnabled = useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')
 
 const route = useRoute()
 
@@ -20,6 +22,7 @@ let resetScrollUntil = 0
 let heroDocumentStateRestored = false
 
 const HERO_FORCE_START_EVENT = 'hero-lab:force-start'
+const HERO_MANUAL_SCRUB_EVENT = 'hero-lab:manual-scrub'
 
 function resetScrollTop(notifyScene = false) {
   document.documentElement.scrollTop = 0
@@ -65,6 +68,12 @@ function scheduleInitialScrollReset() {
   }
 }
 
+function onHeroPageShow(event: PageTransitionEvent) {
+  // Mount already establishes the initial position. A late normal pageshow
+  // must not overwrite a visitor's scroll or keyboard progress.
+  if (event.persisted) scheduleInitialScrollReset()
+}
+
 useHead(() => {
   const isCanonicalRoute = route.path === '/'
   const canonicalUrl = 'https://www.genckobreeding.com/'
@@ -105,7 +114,8 @@ onMounted(() => {
   const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth)
   document.documentElement.style.setProperty('--hero-native-scrollbar-width', `${scrollbarWidth}px`)
   scheduleInitialScrollReset()
-  window.addEventListener('pageshow', scheduleInitialScrollReset)
+  window.addEventListener('pageshow', onHeroPageShow)
+  window.addEventListener(HERO_MANUAL_SCRUB_EVENT, clearScheduledScrollResets)
 })
 
 function restoreHeroDocumentState() {
@@ -113,7 +123,8 @@ function restoreHeroDocumentState() {
   heroDocumentStateRestored = true
 
   clearScheduledScrollResets()
-  window.removeEventListener('pageshow', scheduleInitialScrollReset)
+  window.removeEventListener('pageshow', onHeroPageShow)
+  window.removeEventListener(HERO_MANUAL_SCRUB_EVENT, clearScheduledScrollResets)
   if (prevScrollRestoration) window.history.scrollRestoration = prevScrollRestoration
   document.body.classList.remove('hero-lab-active')
   document.documentElement.classList.remove('hero-lab-active-root')
@@ -142,9 +153,7 @@ onBeforeUnmount(() => {
       <h1>Gencko Studio 守宮選育工作室</h1>
       <p>豹紋守宮與肥尾守宮選購、基因工具、飼養知識與特寵醫院查詢。</p>
     </div>
-    <ClientOnly>
-      <HeroDnaGecko />
-    </ClientOnly>
+    <HeroDnaGecko />
   </div>
   <div class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
     <HomeDnaMark />
@@ -161,10 +170,38 @@ onBeforeUnmount(() => {
   >
     首頁
   </NuxtLink>
-  <div class="hero-lab-scroll-space" aria-hidden="true" />
+  <nav class="hero-lab-quick-links" aria-label="主要服務">
+    <NuxtLink no-prefetch to="/shop">選購守宮</NuxtLink>
+    <NuxtLink no-prefetch to="/start-here">新手準備</NuxtLink>
+    <NuxtLink no-prefetch to="/buying-guide">購買與售後</NuxtLink>
+  </nav>
+  <div v-if="hero3dEnabled" class="hero-lab-scroll-space" aria-hidden="true" />
 </template>
 
 <style scoped>
+.hero-lab-quick-links {
+  position: fixed;
+  z-index: 3600;
+  inset: auto 16px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hero-lab-quick-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #ffffff50;
+  background: #101216e8;
+  color: #fff;
+  text-decoration: none;
+}
+.hero-lab-quick-links a:focus-visible {
+  outline: 3px solid #ffb278;
+  outline-offset: 3px;
+}
 .hero-lab-brand {
   position: fixed;
   z-index: 3500;

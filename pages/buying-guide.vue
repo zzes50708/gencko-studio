@@ -84,7 +84,7 @@ const icons = {
   rest: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'
 }
 
-const flowLabels = ['挑選', '詢問', '確認', '到家']
+const flowLabels = ['挑選', '詢問', '確認', '到家前', '到家後']
 
 // 在對應步驟提供聯絡與購買規定入口，沿用現有官方資訊。
 const flowNodes = [
@@ -102,7 +102,7 @@ const flowNodes = [
     icon: icons.chat,
     group: '私訊',
     title: '私訊官方',
-    body: '喜歡的守宮還在不在?基因不了解請先詢問。私訊前請確保已經了解購買規定。',
+    body: '附上個體 ID 詢問是否仍可購買、近期狀態及基因紀錄，並確認下方購買與售後規定。',
     to: store.lineLink,
     external: true,
     linkLabel: '聯絡官方 LINE'
@@ -130,7 +130,7 @@ const flowNodes = [
     icon: icons.rest,
     group: '到家後',
     title: '讓寶寶先休息',
-    body: '請給寶寶好的休息環境，檢查排便狀況，檢查是否有脫水或其他健康問題。'
+    body: '開箱全程錄影，先確認個體外觀與狀態再安置；到貨有異常請於收件後 24 小時內聯絡官方 LINE。餵食與適應安排依交接說明。'
   }
 ]
 
@@ -202,6 +202,7 @@ useHead({
       <NuxtLink no-prefetch to="/shop" class="is-primary">查看可選個體</NuxtLink>
     </nav>
 
+    <ContentPurchasePolicy />
     <section class="content-grid">
       <Timeline :nodes="flowNodes" :active-step="activeStep + 1" />
 
