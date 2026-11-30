@@ -127,8 +127,13 @@ test('文章暫時載入失敗可重試，沒有當成下架', async ({ page }) 
   await expect(page.locator('.reader-header h1')).toHaveText('沒交配也會生蛋？')
 })
 
-test('封面失敗有替代且文章仍可閱讀', async ({ page }) => {
-  await page.route('https://wsrv.nl/**', (r) => r.fulfill({ status: 404, body: '' }))
+test('所有封面候選失敗有替代且文章仍可閱讀', async ({ page }) => {
+  // Exhaust both the image proxy and the original URL before expecting a placeholder.
+  await page.route('**/*', (r) =>
+    r.request().resourceType() === 'image'
+      ? r.fulfill({ status: 404, body: '' })
+      : r.fallback()
+  )
   await page.goto('/articles')
   await expect(page.locator('.article-entry .article-image-fallback').first()).toBeVisible()
   await page.locator('.article-entry[href="/articles/ART-011"]').click()
