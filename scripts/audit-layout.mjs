@@ -20,12 +20,16 @@ if (auction) routes.push(auction)
 const widths = process.env.AUDIT_WIDTHS?.split(',').map(Number) || [375, 430, 1440, 1920]
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL === 'chrome' ? 'chrome' : undefined, args: ['--enable-unsafe-swiftshader'] })
 const jobs = widths.flatMap((width) => routes.map((path) => ({ width, path })))
+// Full-screen WebGL journeys monopolize software GPU runners. Scan them
+// sequentially after the other pages so they cannot disrupt screenshot capture.
+const heavyJobs = jobs.filter(({ width, path }) => width >= 768 && ['/', '/hero-lab'].includes(path))
+let currentJobs = jobs.filter((job) => !heavyJobs.includes(job))
 const results = []
 let cursor = 0
 await mkdir('output/layout-validation-results', { recursive: true })
 async function worker() {
-  while (cursor < jobs.length) {
-    const { width, path } = jobs[cursor++]
+  while (cursor < currentJobs.length) {
+    const { width, path } = currentJobs[cursor++]
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', isMobile: width < 768, hasTouch: width < 768, serviceWorkers: 'block' })
     await installPublicSnapshot(context, publicSnapshot)
     const page = await context.newPage()
@@ -88,5 +92,10 @@ async function worker() {
   }
 }
 const workerCount = process.env.AUDIT_WORKERS === '1' ? 1 : 2
-try { await Promise.all(Array.from({ length: workerCount }, () => worker())) } finally { await browser.close() }
+try {
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  currentJobs = heavyJobs
+  cursor = 0
+  await worker()
+} finally { await browser.close() }
 if (results.some((row) => row.errors.length || row.findings.length)) process.exitCode = 1

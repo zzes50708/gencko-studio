@@ -30,12 +30,9 @@ test('桌面開場可用鍵盤切換卡片、關閉展覽並前往首頁', async
     const scene = page.locator('.hero-composite')
     await scene.focus()
     await scene.press('ArrowRight')
-    await expect
-      .poll(async () => {
-        await scene.press('Enter')
-        return page.getByRole('dialog').isVisible()
-      })
-      .toBe(true)
+    // Keep real keyboard input outside the assertion's polling budget.
+    await scene.press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
     await page.getByRole('button', { name: '關閉展覽' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.getByRole('link', { name: '前往首頁', exact: true }).click()
