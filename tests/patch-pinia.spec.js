@@ -26,6 +26,25 @@ afterEach(() => {
 })
 
 describe('Pinia hydration patch', () => {
+  it('recognizes the safe multiline Pinia 3 implementation and is idempotent', () => {
+    const fixture = createFixture()
+    const safe = 'return (!isPlainObject(obj) ||\n    !Object.prototype.hasOwnProperty.call(obj, skipHydrateSymbol));'
+    for (const path of [fixture.developmentPath, fixture.productionPath]) writeFileSync(path, safe)
+    for (let i = 0; i < 2; i++) execFileSync(process.execPath, [scriptPath], { cwd: fixture.root })
+    expect(readFileSync(fixture.developmentPath, 'utf8')).toBe(safe)
+    expect(readFileSync(fixture.productionPath, 'utf8')).toBe(safe)
+  })
+  it('patches an older multiline implementation', () => {
+    const fixture = createFixture()
+    writeFileSync(fixture.developmentPath, '!isPlainObject(obj) ||\n !obj.hasOwnProperty(skipHydrateSymbol)')
+    execFileSync(process.execPath, [scriptPath], { cwd: fixture.root })
+    expect(readFileSync(fixture.developmentPath, 'utf8')).toBe(after)
+  })
+  it('still rejects unknown implementations instead of silently skipping the check', () => {
+    const fixture = createFixture()
+    writeFileSync(fixture.developmentPath, 'function shouldHydrate(obj) { return true }')
+    expect(() => execFileSync(process.execPath, [scriptPath], { cwd: fixture.root, stdio: 'pipe' })).toThrow()
+  })
   it('修補 development 與 production bundle', () => {
     const fixture = createFixture()
     execFileSync(process.execPath, [scriptPath], { cwd: fixture.root })

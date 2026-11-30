@@ -6,8 +6,9 @@ const piniaPaths = [
   resolve('node_modules/pinia/dist/pinia.prod.cjs')
 ]
 
-const before = '!isPlainObject(obj) || !obj.hasOwnProperty(skipHydrateSymbol)'
+const before = /!isPlainObject\(obj\)\s*\|\|\s*!obj\.hasOwnProperty\(skipHydrateSymbol\)/
 const after = '!isPlainObject(obj) || !Object.prototype.hasOwnProperty.call(obj, skipHydrateSymbol)'
+const alreadySafe = /!isPlainObject\(obj\)\s*\|\|\s*!Object\.prototype\.hasOwnProperty\.call\(obj,\s*skipHydrateSymbol\)/
 
 async function main() {
   let patched = 0
@@ -20,9 +21,10 @@ async function main() {
       throw new Error(`[patch-pinia] 找不到必要檔案：${piniaPath}`, { cause: e })
     }
 
-    if (content.includes(after)) continue
+    // Pinia 3 already contains the fix, formatted across multiple lines.
+    if (alreadySafe.test(content)) continue
 
-    if (!content.includes(before)) {
+    if (!before.test(content)) {
       throw new Error(`[patch-pinia] 未找到可驗證的 shouldHydrate 片段：${piniaPath}`)
     }
 
