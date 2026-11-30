@@ -1,7 +1,9 @@
 import { test, expect } from './fixtures/public-test'
 
 test('桌面開場可用鍵盤切換卡片、關閉展覽並前往首頁', async ({ browser, baseURL }) => {
-  test.setTimeout(90000)
+  // Software WebGL on the two-core CI runner needs time for every real key,
+  // dialog interaction and route cleanup; keep all behavioral assertions.
+  test.setTimeout(180000)
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 1440, height: 900 },

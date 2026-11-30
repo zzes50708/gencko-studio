@@ -67,20 +67,26 @@ jobs:
       # prebuild 先驗證單元測試，避免測試失敗仍繼續打包。
       - run: npm run build
       - name: Start production server
+        id: production-server
         run: |
           PORT=3001 HOST=127.0.0.1 node --no-experimental-require-module .output/server/index.mjs > /tmp/gencko-release-server.log 2>&1 &
           node scripts/wait-for-release.mjs
       - name: Desktop and mobile regression
         run: npx playwright test --config playwright.release.config.ts
       - name: Shopping, content and hospital interactions
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
         run: npx playwright test --config playwright.ui.config.ts
       - name: Customer experience acceptance
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
         run: npx playwright test --config playwright.optimization.config.ts
       - name: Current hero desktop and touch contracts
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
         run: npx playwright test --config playwright.hero-current.config.ts
       - name: LINE return and PWA cache regression
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
         run: npx playwright test --config playwright.security.config.ts
       - name: Full-page layout and inline images
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
         run: node scripts/audit-layout.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
