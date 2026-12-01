@@ -55,6 +55,7 @@ test('Hero Lab 原生觸控推進與底部首頁入口清理', async ({ browser,
     hasTouch: true
   })
   const page = await context.newPage()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await expectTouchHeroFallback(page)
   await page.locator('.bottom-nav a[href="/home"]').click()
@@ -98,6 +99,7 @@ test('桌面場景鍵盤切換與隱藏入口隔離', async ({ page }) => {
 })
 test('Hero Lab 替代入口返回清除根頁樣式', async ({ page, isMobile }) => {
   test.setTimeout(90000)
+  if (isMobile) await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/hero-lab')
   if (isMobile) await expectTouchHeroFallback(page)
   else await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })

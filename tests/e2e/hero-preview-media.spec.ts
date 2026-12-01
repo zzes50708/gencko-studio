@@ -20,6 +20,7 @@ for (const mobile of [false, true]) {
     })
     page.on('pageerror', (error) => errors.push(error.message))
     try {
+      if (mobile) await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto('/')
       if (mobile) {
         await expectTouchHeroFallback(page)

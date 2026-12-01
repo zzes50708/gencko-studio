@@ -29,7 +29,7 @@ test('手機首屏不用等待 JavaScript 就能閱讀介紹，骨架照片保�
     const page = await context.newPage()
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.hero-mobile-fallback__title')).toBeVisible()
-    await expect(page.getByRole('navigation', { name: '主要服務' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Gencko 快速導覽' })).toBeVisible()
     await expect(page.locator('canvas')).toHaveCount(0)
     await page.goto('/shop/all', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.sk-card--catalog')).toHaveCount(8)

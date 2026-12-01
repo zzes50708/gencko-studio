@@ -27,6 +27,7 @@ for (const mobile of [true, false]) {
         shaderErrors.push(message.text())
     })
     try {
+      if (mobile) await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto('/')
       if (mobile) {
         await expectTouchHeroFallback(page)

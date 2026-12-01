@@ -13,6 +13,7 @@ for (const mobile of [true, false]) {
     })
     const page = await context.newPage()
     try {
+      if (mobile) await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto('/')
       if (mobile) {
         await expectTouchHeroFallback(page)

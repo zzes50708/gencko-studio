@@ -118,6 +118,7 @@ test('CPU 降速手機旋轉後保持靜態入口且不下載影片', async ({ b
   p.on('request', (r) => {
     if (r.url().includes('/previews/') && r.url().includes('.mp4')) videos.push(r.url())
   })
+  await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.goto('/')
   await expectTouchHeroFallback(p)
   await p.setViewportSize({ width: 844, height: 390 })

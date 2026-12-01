@@ -40,13 +40,16 @@ test.describe('首頁 / 全站基礎結構', () => {
 })
 
 test.describe('Hero Lab / 流暢度回歸', () => {
-  test('首頁依裝置提供靜態入口或可操作的旅程進度', async ({ page, isMobile }) => {
+  test('Hero Lab 首頁在支援 WebGL 的桌面和手機都能操作旅程', async ({ page, isMobile }) => {
     await page.goto('/')
+    const progress = page.locator('#hero-lab-progress')
     if (isMobile) {
-      await expectTouchHeroFallback(page)
+      await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
+      await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.4))
+      await expect.poll(async () => Number(await progress.inputValue())).toBeGreaterThan(0.25)
       return
     }
-    const progress = page.locator('#hero-lab-progress')
     await expect(progress).toBeVisible()
     await progress.press('Home')
     await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
@@ -55,6 +58,7 @@ test.describe('Hero Lab / 流暢度回歸', () => {
   })
 
   test('終章可倒回起始，離頁清除旅程狀態', async ({ page, isMobile }) => {
+    if (isMobile) await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
     if (isMobile) {
       await expectTouchHeroFallback(page)

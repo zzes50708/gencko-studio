@@ -8,6 +8,7 @@ for (const width of [390, 1024]) {
       viewport: { width, height: 844 },
       isMobile: true,
       hasTouch: true,
+      reducedMotion: 'reduce',
       serviceWorkers: 'block'
     })
     try {

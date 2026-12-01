@@ -168,12 +168,13 @@ test('重疊的 Zero 與無紋模型不顯示獨立相乘機率，移除衝突�
 })
 
 for (const width of [390, 768]) {
-  test(`${width}px 觸控品牌入口不掛載 WebGL`, async ({ browser, baseURL }) => {
+  test(`${width}px 觸控裝置減少動態效果時不掛載 WebGL`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({
       baseURL,
       viewport: { width, height: 844 },
       hasTouch: true,
-      isMobile: true
+      isMobile: true,
+      reducedMotion: 'reduce'
     })
     const page = await context.newPage()
     await page.goto('/')
@@ -181,7 +182,7 @@ for (const width of [390, 768]) {
     await expect(page.locator('canvas')).toHaveCount(0)
     await expect(
       page
-        .getByRole('navigation', { name: '主要服務', exact: true })
+        .getByRole('navigation', { name: 'Gencko 快速導覽', exact: true })
         .getByRole('link', { name: '選購守宮', exact: true })
     ).toBeVisible()
     await page.goto('/hero-lab')

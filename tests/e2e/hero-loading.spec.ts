@@ -23,12 +23,13 @@ test('離開旅程會取消尚未完成的後段模型請求', async ({ page }) 
 })
 
 for (const width of [390, 1024]) {
-  test(`${width}px 觸控首屏不載入 Three.js，保留品牌導覽`, async ({ browser, baseURL }) => {
+  test(`${width}px 觸控裝置減少動態效果時保留品牌導覽，且不載入 Three.js`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({
       baseURL,
       viewport: { width, height: 900 },
       hasTouch: true,
       isMobile: true,
+      reducedMotion: 'reduce',
       serviceWorkers: 'block'
     })
     try {
