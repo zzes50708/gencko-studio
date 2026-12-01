@@ -358,7 +358,7 @@ test('同一候選圖片的重複錯誤事件不會隱藏尚未失敗的原尺�
   await expect(page.locator('.article-hero-image .article-image-fallback')).toHaveCount(0)
 })
 
-test('首次進站尚未執行 JS 時，不閃介紹文字且只保留原首頁按鈕', async ({
+test('首次進站尚未執行 JS 時，有一套可用的靜態導覽', async ({
   browser,
   baseURL,
   isMobile
@@ -366,7 +366,9 @@ test('首次進站尚未執行 JS 時，不閃介紹文字且只保留原首頁�
   const context = await browser.newContext({
     baseURL,
     javaScriptEnabled: false,
-    viewport: { width: 1440, height: 900 }
+    viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    isMobile,
+    hasTouch: isMobile
   })
   try {
     const page = await context.newPage()
