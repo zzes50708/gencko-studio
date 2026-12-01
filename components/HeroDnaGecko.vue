@@ -9,7 +9,6 @@ import {
   watch
 } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { useMediaQuery } from '@vueuse/core'
 const DnaGeckoParticles = defineAsyncComponent(() => import('@/components/DnaGeckoParticles.vue'))
 const GalleryGlitchScreen = defineAsyncComponent(
   () => import('@/components/GalleryGlitchScreen.vue')
@@ -31,13 +30,8 @@ interface HeroGalleryCard {
 
 const bottomRenderMode = ref<'always' | 'manual'>('always')
 const animationRoot = ref<HTMLElement | null>(null)
-// 觸控與窄螢幕使用既有靜態導覽，僅在有精確游標的桌面掛載 WebGL。
-const finePointer = useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')
-const sceneMounted = ref(false)
-const hero3dEnabled = computed(() => sceneMounted.value && finePointer.value)
-onMounted(() => {
-  sceneMounted.value = true
-})
+const props = defineProps<{ hero3dEnabled: boolean }>()
+const emit = defineEmits<{ 'scene-unavailable': [] }>()
 const compactViewport = ref(false)
 const canvasDpr = computed<[number, number]>(() => (compactViewport.value ? [1, 1] : [1, 1.5]))
 const ambientLightIntensity = computed(() => (compactViewport.value ? 0.5 : 0.36))
@@ -151,15 +145,17 @@ const galleryVideoSource = computed(() => {
 })
 
 const heroAccessibleDestinations = [
+  { title: '選購守宮', to: '/shop' },
+  { title: '新手準備', to: '/start-here' },
+  { title: '購買與售後', to: '/buying-guide' },
+  { title: '首頁', to: '/home' },
   { title: '飼養指南', to: '/care' },
   { title: '專欄文章', to: '/articles' },
   { title: '信任保證', to: '/why-gencko' },
   { title: '種群展示', to: '/breeders' },
-  { title: '選購守宮', to: '/shop' },
   { title: '基因圖鑑', to: '/genes' },
   { title: '基因計算', to: '/calculator' },
-  { title: '特寵醫院', to: '/hospital' },
-  { title: '新手入門', to: '/start-here' }
+  { title: '特寵醫院', to: '/hospital' }
 ]
 
 const HERO_FORCE_START_EVENT = 'hero-lab:force-start'
@@ -403,20 +399,17 @@ onMounted(() => {
   compactViewportMedia = window.matchMedia('(hover: none), (pointer: coarse)')
   compactViewportMedia.addEventListener?.('change', syncCompactViewport)
   window.addEventListener('resize', syncCompactViewport, { passive: true })
-  if (!hero3dEnabled.value) return
-  forceInitialHeroStart()
-  window.addEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
-  window.addEventListener('scroll', queueNativeHeroScrollSync, { passive: true })
 })
 
-// Resize or input-device changes must also stop the desktop scene's scroll work.
 watch(
-  hero3dEnabled,
+  () => props.hero3dEnabled,
   (enabled) => {
     if (enabled) {
+      forceInitialHeroStart()
       window.addEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
       window.addEventListener('scroll', queueNativeHeroScrollSync, { passive: true })
     } else {
+      closeGalleryScene()
       window.removeEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
       window.removeEventListener('scroll', queueNativeHeroScrollSync)
       clearInitialStartClamp()
@@ -450,7 +443,7 @@ onBeforeUnmount(() => {
     :aria-label="hero3dEnabled ? '互動展示，方向鍵切換卡片，Enter 操作' : 'Gencko Studio 品牌介紹'"
     @keydown="onSceneKeydown"
   >
-    <div class="hero-underlay">
+    <div class="hero-underlay" :aria-hidden="!hero3dEnabled">
       <div class="intro-backdrop" aria-hidden="true" />
 
       <div class="intro-copy">
@@ -481,7 +474,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="hero3dEnabled" class="hero-canvas-shell">
+    <div
+      v-if="hero3dEnabled"
+      class="hero-canvas-shell"
+      @webglcontextlost.capture="emit('scene-unavailable')"
+    >
       <LazyTresCanvas
         class="hero-canvas"
         clear-color="#07080a"
@@ -532,18 +529,19 @@ onBeforeUnmount(() => {
         </h2>
         <p class="hero-mobile-fallback__lead">以基因紀錄與日常照護，陪你找到適合的守宮。</p>
         <nav class="hero-mobile-fallback__links" aria-label="Gencko 快速導覽">
-          <a
+          <NuxtLink
             v-for="destination in heroAccessibleDestinations"
             :key="destination.to"
-            :href="destination.to"
+            :to="destination.to"
+            no-prefetch
           >
             {{ destination.title }}
-          </a>
+          </NuxtLink>
         </nav>
       </div>
     </div>
 
-    <div class="scroll-cue" aria-hidden="true">
+    <div v-if="hero3dEnabled" class="scroll-cue" aria-hidden="true">
       <span class="scroll-cue__line" />
       <span class="scroll-cue__text">SCROLL</span>
     </div>
@@ -714,19 +712,21 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 2;
   display: grid;
-  place-items: center;
+  justify-items: center;
   padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
     max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
   overflow: auto;
   background:
-    radial-gradient(circle at 50% 34%, rgba(232, 68, 10, 0.24), transparent 28%),
-    linear-gradient(145deg, #17191d 0%, #08090b 58%, #11151a 100%);
+    linear-gradient(180deg, #07080a75 0%, #07080adc 40%, #07080a 68%),
+    url('/images/guide/hero-gecko.webp') center top / 100% auto no-repeat,
+    #07080a;
   color: #f7efe4;
 }
 
 .hero-mobile-fallback__content {
   display: grid;
   gap: 1rem;
+  margin-block: auto;
   width: min(100%, 28rem);
   text-align: center;
 }
@@ -784,6 +784,12 @@ onBeforeUnmount(() => {
 .hero-mobile-fallback__links a:focus-visible {
   outline: 3px solid #ffb278;
   outline-offset: 3px;
+}
+
+.hero-mobile-fallback__links a:first-child {
+  border-color: #ffb278;
+  background: #f7efe4;
+  color: #21140e;
 }
 
 @media (hover: hover) and (pointer: fine) {

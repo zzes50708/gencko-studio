@@ -594,10 +594,11 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(heroLabPage).toContain('.hero-lab-home-link:focus-visible')
   })
 
-  it('Hero Lab 僅桌面掛載 3D，觸控設備有靜態導覽', () => {
-    expect(heroDnaGecko).toContain(
-      "useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')"
-    )
+  it('Hero Lab 依 WebGL 2 能力切換 3D 與靜態導覽', () => {
+    expect(heroLabPage).toContain("getContext('webgl2')")
+    expect(heroLabPage).toContain("matchMedia('(prefers-reduced-motion: reduce)')")
+    expect(heroLabPage).toContain(':hero3d-enabled="hero3dEnabled"')
+    expect(heroDnaGecko).toContain("@webglcontextlost.capture=\"emit('scene-unavailable')\"")
     expect(heroDnaGecko).toMatch(
       /<div\s+v-if="hero3dEnabled"\s+class="hero-canvas-shell"[\s\S]*?<LazyTresCanvas[\s\S]*?<\/LazyTresCanvas>/
     )
@@ -609,7 +610,7 @@ describe('Phase 1 共用互動元件 contract', () => {
     )
     expect(heroDnaGecko).toContain('v-if="hero3dEnabled && !selectedCard"')
     expect(heroLabPage).not.toContain('hero-lab-scroll-space--static-mobile')
-    expect(heroLabPage).toContain('const hero3dEnabled = useMediaQuery')
+    expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-quick-links"')
     expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-scroll-space"')
     expect(heroLabPage).toMatch(/\.hero-lab-scroll-space\s*\{[\s\S]*?height:\s*1500dvh[\s\S]*?\}/)
     expect(heroLabPage).toMatch(

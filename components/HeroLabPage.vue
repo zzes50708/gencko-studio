@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { useHead } from '#imports'
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import HomeDnaMark from '~/components/home/HomeDnaMark.vue'
-import { useMediaQuery } from '@vueuse/core'
-const hero3dEnabled = useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')
+const hero3dEnabled = ref(false)
 
 const route = useRoute()
 
@@ -74,6 +73,18 @@ function onHeroPageShow(event: PageTransitionEvent) {
   if (event.persisted) scheduleInitialScrollReset()
 }
 
+function supportsHeroWebGL() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+
+  try {
+    const context = document.createElement('canvas').getContext('webgl2')
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
+    return context !== null
+  } catch {
+    return false
+  }
+}
+
 useHead(() => {
   const isCanonicalRoute = route.path === '/'
   const canonicalUrl = 'https://www.genckobreeding.com/'
@@ -113,6 +124,7 @@ onMounted(() => {
   document.body.style.overscrollBehavior = 'none'
   const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth)
   document.documentElement.style.setProperty('--hero-native-scrollbar-width', `${scrollbarWidth}px`)
+  hero3dEnabled.value = supportsHeroWebGL()
   scheduleInitialScrollReset()
   window.addEventListener('pageshow', onHeroPageShow)
   window.addEventListener(HERO_MANUAL_SCRUB_EVENT, clearScheduledScrollResets)
@@ -153,9 +165,9 @@ onBeforeUnmount(() => {
       <h1>Gencko Studio 守宮選育工作室</h1>
       <p>豹紋守宮與肥尾守宮選購、基因工具、飼養知識與特寵醫院查詢。</p>
     </div>
-    <HeroDnaGecko />
+    <HeroDnaGecko :hero3d-enabled="hero3dEnabled" @scene-unavailable="hero3dEnabled = false" />
   </div>
-  <div class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
+  <div v-if="hero3dEnabled" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
     <HomeDnaMark />
     <div>
       <span>GENCKO STUDIO</span>
@@ -163,6 +175,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <NuxtLink
+    v-if="hero3dEnabled"
     no-prefetch
     to="/home"
     class="hero-lab-home-link btn-app btn-app--primary btn-app--sm btn-app--pill"
@@ -170,7 +183,7 @@ onBeforeUnmount(() => {
   >
     首頁
   </NuxtLink>
-  <nav class="hero-lab-quick-links" aria-label="主要服務">
+  <nav v-if="hero3dEnabled" class="hero-lab-quick-links" aria-label="主要服務">
     <NuxtLink no-prefetch to="/shop">選購守宮</NuxtLink>
     <NuxtLink no-prefetch to="/start-here">新手準備</NuxtLink>
     <NuxtLink no-prefetch to="/buying-guide">購買與售後</NuxtLink>
@@ -295,6 +308,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 767px), (hover: none), (pointer: coarse) {
+  .hero-lab-quick-links {
+    display: none;
+  }
+
   .hero-lab {
     height: 100svh;
     height: 100dvh;
