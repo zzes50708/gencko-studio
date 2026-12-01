@@ -1,4 +1,5 @@
 <script setup>
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from '~/utils/featured-animal'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHead, useSupabaseClient } from '#imports'
@@ -525,7 +526,9 @@ const getMapLink = (h) => {
                   <span v-if="i.Status === 'Sold'" class="status-badge s-sold">已售出</span>
                   <span v-else-if="i.Status === 'SelfKeep'" class="status-badge s-nfs">非賣</span>
                 </div>
-                <div v-else class="price slim-price">${{ i.ListingPrice }}</div>
+                <div v-else class="price slim-price">
+                  {{ isFeaturedAnimal(i) ? FEATURED_ANIMAL_PRICE_TEXT : `$${i.ListingPrice}` }}
+                </div>
               </div>
             </div>
           </article>
@@ -606,7 +609,9 @@ const getMapLink = (h) => {
                   <span v-if="i.Status === 'Sold'" class="status-badge s-sold">已售出</span>
                   <span v-else-if="i.Status === 'SelfKeep'" class="status-badge s-nfs">非賣</span>
                 </div>
-                <div v-else class="price slim-price">${{ i.ListingPrice }}</div>
+                <div v-else class="price slim-price">
+                  {{ isFeaturedAnimal(i) ? FEATURED_ANIMAL_PRICE_TEXT : `$${i.ListingPrice}` }}
+                </div>
               </div>
             </div>
           </article>

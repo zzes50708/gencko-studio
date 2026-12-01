@@ -1,3 +1,5 @@
+import { isFeaturedAnimal } from './featured-animal.js'
+
 export const createShopFilters = () => ({
   stock: true,
   sold: false,
@@ -73,9 +75,12 @@ export function filterShopItems(
       const status = item.Status === 'Auction' && !auctionIds.has(item.ID) ? 'ForSale' : item.Status
       if (!filters.sold && status === 'Sold') return false
       if (!filters.stock && ['ForSale', 'Reserved', 'Auction'].includes(status)) return false
-      const price = Number(item.ListingPrice) || 0
-      if (filters.minP !== '' && price < Number(filters.minP)) return false
-      if (filters.maxP !== '' && price > Number(filters.maxP)) return false
+      if (filters.minP !== '' || filters.maxP !== '') {
+        const price = Number(item.ListingPrice)
+        if (isFeaturedAnimal(item) || !Number.isFinite(price) || price <= 0) return false
+        if (filters.minP !== '' && price < Number(filters.minP)) return false
+        if (filters.maxP !== '' && price > Number(filters.maxP)) return false
+      }
       const sex = String(item.GenderType || '')
       const confirmedMale = /^(公|male|m)$/i.test(sex.trim())
       const confirmedFemale = /^(母|female|f)$/i.test(sex.trim())

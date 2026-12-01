@@ -7,6 +7,9 @@ import { getCleanUrl } from '~/utils/image'
 import {
   belongsToShopCategory,
   canJoinShopCategory,
+  featuredCategory,
+  featuredCoverGroupId,
+  getFeaturedCoverGroup,
   isSharedShopCategory,
   shopCategoryDefinitions
 } from '~/utils/shop-categories'
@@ -68,6 +71,7 @@ const geneOptions = computed(() => [
 const isMember = (item) => Boolean(selected.value && belongsToShopCategory(item, selected.value))
 const groupCount = (group) => store.inv.filter((item) => belongsToShopCategory(item, group)).length
 const selected = computed(() => groups.value.find((group) => group.id === editingId.value))
+const editingFeatured = computed(() => editingId.value === featuredCategory.id)
 const sharedCategory = computed(() => isSharedShopCategory(selected.value))
 const speciesGroups = computed(() => shopCategoryDefinitions(species.value, groups.value))
 const candidates = computed(() =>
@@ -117,9 +121,11 @@ watch(selected, (group) => {
     if (membershipFilter.value === 'current') membershipFilter.value = 'all'
   }
 })
-const chosenCover = computed(() =>
-  editingId.value === 'all' ? covers.value[species.value] : selected.value?.coverAnimalId
-)
+const chosenCover = computed(() => {
+  if (editingId.value === 'all') return covers.value[species.value]
+  if (editingFeatured.value) return getFeaturedCoverGroup(groups.value, species.value)?.coverAnimalId
+  return selected.value?.coverAnimalId
+})
 const coverItem = computed(() => store.inv.find((item) => item.ID === chosenCover.value))
 function selectSpecies(name) {
   species.value = name
@@ -165,7 +171,21 @@ function toggleMember(id) {
 }
 function chooseCover(item) {
   if (editingId.value === 'all') covers.value[species.value] = item.ID
-  else if (selected.value) selected.value.coverAnimalId = item.ID
+  else if (editingFeatured.value) {
+    const group = getFeaturedCoverGroup(groups.value, species.value)
+    if (group) group.coverAnimalId = item.ID
+    else
+      groups.value.push({
+        ...featuredCategory,
+        id: featuredCoverGroupId(species.value),
+        species: species.value,
+        matchMode: 'manual',
+        animalIds: [],
+        excludedAnimalIds: [],
+        geneKeys: [],
+        coverAnimalId: item.ID
+      })
+  } else if (selected.value) selected.value.coverAnimalId = item.ID
 }
 function reorder(id, direction) {
   const list = speciesGroups.value
@@ -382,6 +402,7 @@ watch(
               編輯分類
               <select v-model="editingId">
                 <option value="all">All Available</option>
+                <option :value="featuredCategory.id">{{ featuredCategory.label }}</option>
                 <option v-for="group in speciesGroups" :key="group.id" :value="group.id">
                   {{ group.label }}
                 </option>
@@ -394,6 +415,13 @@ watch(
                 @click="editingId = 'all'"
               >
                 全部個體封面
+              </button>
+              <button
+                type="button"
+                :aria-current="editingFeatured ? 'page' : undefined"
+                @click="editingId = featuredCategory.id"
+              >
+                {{ featuredCategory.label }}
               </button>
               <div
                 v-for="(group, index) in speciesGroups"
@@ -465,11 +493,13 @@ watch(
           <section class="studio-inventory" aria-label="挑選分類個體與封面">
             <header>
               <div>
-                <h2>{{ selected?.label || '全部個體封面' }}</h2>
+                <h2>{{ editingFeatured ? featuredCategory.label : selected?.label || '全部個體封面' }}</h2>
                 <p v-if="sharedCategory">豹紋守宮與肥尾守宮共用分類，兩種物種可在這裡一起設定。</p>
                 <p>
                   {{
-                    selected
+                    editingFeatured
+                      ? '選一張個體照片作為封面。名單依後台的特選設定更新。'
+                      : selected
                       ? '可直接挑選任何照片當封面。勾選「加入此分類」只影響個體清單，與封面分開設定。'
                       : '點選喜歡的照片，作為這個物種「全部個體」的封面。'
                   }}

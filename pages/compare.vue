@@ -8,6 +8,7 @@ import { getCleanUrl } from '~/utils/image'
 import { formatAnimalSex } from '~/utils/incubation-sex'
 import { sanitizeCompareIds } from '~/utils/shop-catalog'
 import { getAnimalInquiryLink } from '~/utils/animal-inquiry'
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from '~/utils/featured-animal'
 import { auctionState } from '~/utils/auction-presentation'
 
 const store = useMainStore()
@@ -222,7 +223,7 @@ const fmtSex = (i) => formatAnimalSex(i, { fallback: '-' })
 
 const fmtStatus = (i) => {
   if (!i) return '-'
-  if (i.Status === 'ForSale') return '出售中'
+  if (i.Status === 'ForSale') return '上架中'
   if (i.Status === 'Auction') return hasActiveAuction(i.ID) ? '競標中' : '場次待確認'
   if (i.Status === 'Sold') return '已售出'
   return { Reserved: '已預訂', SelfKeep: '自留種群', Hidden: '未開放' }[i.Status] || '狀態待確認'
@@ -230,6 +231,7 @@ const fmtStatus = (i) => {
 
 const fmtPrice = (i) => {
   if (!i) return '-'
+  if (isFeaturedAnimal(i)) return FEATURED_ANIMAL_PRICE_TEXT
   if (i.Status === 'Sold')
     return i.ListingPrice == null || i.ListingPrice === '' ? '售價未登錄' : `NT$ ${i.ListingPrice}`
   if (store.isExhibitionMode) return store.exhibitionNote

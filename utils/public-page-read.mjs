@@ -1,10 +1,11 @@
 import { createRequestDeadline } from './request-deadline.js'
+import { readWithAnimalGallery } from './animal-gallery.mjs'
 
 // Fixed, public projections only. Do not add accounts, transactions or preview drafts here.
 export const PUBLIC_PAGE_QUERIES = {
   catalog: {
     table: 'site_public_animals',
-    fields: 'id,species,morph,genes,gender_type,gender_value,listing_price,image_url,status',
+    fields: 'id,species,morph,genes,gender_type,gender_value,listing_price,image_url,status,tags',
     filter: ['status', 'ForSale']
   },
   collections: {
@@ -47,11 +48,16 @@ export function createPublicPageReader(
       const definition = PUBLIC_PAGE_QUERIES[kind]
       const deadline = createRequestDeadline(timeoutMs)
       const result = await deadline.run((signal) => {
-        let query = client.from(definition.table).select(definition.fields)
-        if (definition.filter) query = query.eq(...definition.filter)
-        if (definition.statuses) query = query.in('status', definition.statuses)
-        if (kind === 'hospitals') query = query.order('id', { ascending: true })
-        return query.abortSignal(signal)
+        const read = (fields) => {
+          let query = client.from(definition.table).select(fields)
+          if (definition.filter) query = query.eq(...definition.filter)
+          if (definition.statuses) query = query.in('status', definition.statuses)
+          if (kind === 'hospitals') query = query.order('id', { ascending: true })
+          return query.abortSignal(signal)
+        }
+        return kind === 'catalog'
+          ? readWithAnimalGallery(read, definition.fields)
+          : read(definition.fields)
       })
       if (result.error) throw result.error
       if (!Array.isArray(result.data)) throw new Error('Invalid public page response')

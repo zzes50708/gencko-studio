@@ -7,6 +7,7 @@ import { pageDataNeeds } from '~/utils/site-data-policy'
 import { isAuctionListed, auctionState, readAuctionCatalog } from '~/utils/auction-presentation'
 import { ref, computed, watch } from 'vue'
 import { sanitizeCompareIds } from '~/utils/shop-catalog'
+import { publicAnimalPrice } from '~/utils/featured-animal'
 import { useSupabaseClient, useState, useArticlePreview, useAnalytics } from '#imports'
 import { articleIsVisible, articleStatuses } from '~/utils/article-visibility'
 import { sampleAuctionClock, auctionClockNow } from '~/utils/auction-detail'
@@ -208,11 +209,12 @@ export const useMainStore = defineStore('main', () => {
           GenderType: i.gender_type,
           GenderValue: i.gender_value,
           Birthday: i.birthday,
-          ListingPrice: i.listing_price,
+          ListingPrice: publicAnimalPrice(i),
           Status: i.status,
           Note: i.note,
           Tags: Array.isArray(i.tags) ? i.tags : [],
           ImageURL: i.image_url,
+          Images: i.images,
           // is_hot 是純 boolean（CLAUDE.md 確認）
           IsHot: i.is_hot === true,
           CreatedDate: i.created_at || new Date().toISOString(),

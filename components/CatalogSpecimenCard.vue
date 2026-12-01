@@ -1,8 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl } from '~/utils/image'
 import { formatAnimalPreviewSex } from '~/utils/incubation-sex'
+import { animalGallery } from '~/utils/animal-gallery.mjs'
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from '~/utils/featured-animal'
 const props = defineProps({
   item: { type: Object, required: true },
   index: { type: Number, default: 0 },
@@ -15,7 +17,18 @@ const props = defineProps({
   onToggleCompare: { type: Function, required: true }
 })
 const store = useMainStore()
+const photos = computed(() => animalGallery(props.item.ImageURL, props.item.Images))
+const photoIndex = ref(0)
+const activePhoto = computed(() => photos.value[photoIndex.value] || photos.value[0])
+watch(photos, (next) => {
+  if (photoIndex.value >= next.length) photoIndex.value = 0
+})
+const nextPhoto = () => {
+  photoIndex.value = (photoIndex.value + 1) % photos.value.length
+}
 const sex = computed(() => formatAnimalPreviewSex(props.item))
+const genePreview = computed(() => (Array.isArray(props.item.Genes) ? props.item.Genes.slice(0, 3) : []))
+const remainingGenes = computed(() => Math.max(0, (props.item.Genes?.length || 0) - genePreview.value.length))
 const status = computed(
   () =>
     ({ Sold: '已售出', Reserved: '已預訂', Auction: props.hasAuction ? '競標中' : '' })[
@@ -23,6 +36,7 @@ const status = computed(
     ] || ''
 )
 const price = computed(() => {
+  if (isFeaturedAnimal(props.item)) return FEATURED_ANIMAL_PRICE_TEXT
   if (store.isExhibitionMode && props.item.Status !== 'Sold') return store.exhibitionNote
   if (props.item.Status === 'Auction' && props.hasAuction) return '查看競標'
   const amount = props.item.ListingPrice
@@ -33,6 +47,7 @@ const price = computed(() => {
 </script>
 <template>
   <article class="catalog-card">
+    <div class="catalog-card-media">
     <NuxtLink
       no-prefetch
       :to="`/product/${item.ID}`"
@@ -40,22 +55,45 @@ const price = computed(() => {
       :aria-label="`查看 ${item.Morph}（${item.ID}）`"
     >
       <ArticleImage
-        :src="item.ImageURL ? getCleanUrl(item.ImageURL, 800) : undefined"
+        :src="activePhoto ? getCleanUrl(activePhoto, 800) : undefined"
         :alt="`${item.Morph}（${item.ID}）`"
         :loading="index < 4 ? 'eager' : 'lazy'"
         sizes="(max-width: 767px) calc((100vw - 44px) / 2), (max-width: 1023px) calc((100vw - 220px) / 2), calc((min(100vw, 1440px) - 310px) / 5)"
         empty-text="個體照片未提供"
       />
+      <ArticleImage
+        v-if="photos[1] && photoIndex === 0"
+        class="catalog-card-hover-photo"
+        :src="getCleanUrl(photos[1], 800)"
+        alt=""
+        loading="lazy"
+        sizes="(max-width: 1023px) 45vw, 23vw"
+      />
+      <span class="catalog-card-photo-hint">查看個體與選育資訊</span>
       <span v-if="status" class="catalog-card-status">{{ status }}</span>
     </NuxtLink>
+    <button
+      v-if="photos.length > 1"
+      type="button"
+      class="catalog-card-photo-next"
+      :aria-label="`切換 ${item.Morph}（${item.ID}）的照片，目前第 ${photoIndex + 1} 張，共 ${photos.length} 張`"
+      @click="nextPhoto"
+    >
+      {{ photoIndex + 1 }} / {{ photos.length }} <span aria-hidden="true">›</span>
+    </button>
+    </div>
     <NuxtLink no-prefetch :to="`/product/${item.ID}`" class="catalog-card-name">
       <h2>{{ item.Morph }}</h2>
     </NuxtLink>
     <p class="catalog-card-meta">
       <span v-if="showSpecies">{{ item.Species }}</span>
-      <span>{{ item.ID }}</span>
-      <span>{{ sex }}</span>
+      <span class="catalog-card-id">{{ item.ID }}</span>
+      <span class="catalog-card-sex">{{ sex }}</span>
     </p>
+    <div v-if="genePreview.length" class="catalog-card-genes" aria-label="選育基因">
+      <span v-for="gene in genePreview" :key="gene">{{ gene }}</span>
+      <span v-if="remainingGenes" class="catalog-card-more-genes">+{{ remainingGenes }}</span>
+    </div>
     <div class="catalog-card-footer">
       <p class="catalog-card-price">{{ price }}</p>
       <div class="catalog-card-actions">
@@ -105,10 +143,47 @@ const price = computed(() => {
   </article>
 </template>
 <style scoped>
+.catalog-card-media {
+  position: relative;
+}
+.catalog-card-photo-next {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  right: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--bd);
+  border-radius: 5px;
+  background: var(--card-bg-solid);
+  color: var(--txt);
+  font-size: 13px;
+  cursor: pointer;
+}
+.catalog-card-hover-photo {
+  display: none;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .catalog-card-photo:hover .catalog-card-hover-photo {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: var(--card-bg-solid);
+  }
+}
 .catalog-card {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  padding: 8px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--card-bg-solid);
+  transition:
+    border-color 220ms var(--motion-ease-out),
+    box-shadow 260ms var(--motion-ease-out),
+    transform 260ms var(--motion-ease-out);
 }
 .catalog-card-photo {
   display: block;
@@ -116,7 +191,8 @@ const price = computed(() => {
   aspect-ratio: 1;
   overflow: hidden;
   background: var(--card-bg);
-  border-radius: 3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--card-bg-solid) 92%, var(--pri));
 }
 .catalog-card-photo :deep(img),
 .catalog-card-photo :deep(.article-image-fallback) {
@@ -133,6 +209,17 @@ const price = computed(() => {
   background: var(--card-bg-solid);
   color: var(--txt);
   font-size: 11px;
+}
+.catalog-card-photo-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: var(--txt);
+  background: color-mix(in srgb, var(--card-bg-solid) 92%, transparent);
+  font-size: 12px;
+  line-height: 1.2;
 }
 .catalog-card-name {
   color: var(--txt);
@@ -158,11 +245,39 @@ const price = computed(() => {
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
+.catalog-card-id {
+  font-variant-numeric: tabular-nums;
+}
+.catalog-card-sex {
+  padding-left: 6px;
+  border-left: 1px solid var(--bd);
+}
+.catalog-card-genes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 5px 0 2px;
+}
+.catalog-card-genes span {
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  color: var(--txt-muted);
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.catalog-card-genes .catalog-card-more-genes {
+  color: var(--pri);
+  background: color-mix(in srgb, var(--pri) 7%, var(--card-bg-solid));
+}
 .catalog-card-footer {
   margin-top: auto;
 }
 .catalog-card-price {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 650;
   margin: 2px 0 0;
   line-height: 1.2;
@@ -185,6 +300,24 @@ const price = computed(() => {
   cursor: pointer;
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .catalog-card:hover,
+  .catalog-card:focus-within {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--pri) 48%, var(--bd));
+    box-shadow: 0 10px 24px rgb(18 14 9 / 12%);
+  }
+  .catalog-card-photo-hint {
+    opacity: 0;
+    transform: translateY(4px);
+    transition:
+      opacity 180ms ease,
+      transform 180ms ease;
+  }
+  .catalog-card:hover .catalog-card-photo-hint,
+  .catalog-card:focus-within .catalog-card-photo-hint {
+    opacity: 1;
+    transform: translateY(0);
+  }
   .catalog-card-actions button {
     min-height: 32px;
     min-width: 36px;
@@ -215,9 +348,17 @@ const price = computed(() => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .catalog-card-photo :deep(img) {
+  .catalog-card,
+  .catalog-card-photo :deep(img),
+  .catalog-card-photo-hint {
     transition: none;
     transform: none !important;
+  }
+}
+
+@media (max-width: 767px), (hover: none), (pointer: coarse) {
+  .catalog-card-photo-hint {
+    font-size: 11px;
   }
 }
 

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { getCleanUrl } from '~/utils/image'
 import AtroposCard from '~/components/AtroposCard.vue'
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from '~/utils/featured-animal'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -75,7 +76,9 @@ const imageAlt = computed(() => `${props.item?.Morph || ''} 守宮`)
               <span class="status-badge s-sold">售出</span>
             </template>
             <template v-else>
-              <div class="price slim-price">NT$ {{ item.ListingPrice }}</div>
+              <div class="price slim-price">
+                {{ isFeaturedAnimal(item) ? FEATURED_ANIMAL_PRICE_TEXT : `NT$ ${item.ListingPrice}` }}
+              </div>
             </template>
           </div>
         </div>

@@ -27,7 +27,8 @@ describe('工作室分類設定', () => {
       [{ ...animal, Species: '豹紋守宮', Morph: 'Black Night', Genes: ['黑夜'] }],
       '豹紋守宮'
     )
-    expect(groups).toHaveLength(12)
+    expect(groups).toHaveLength(13)
+    expect(groups[1]).toMatchObject({ id: 'featured', label: 'Holdback Quality', count: 0 })
     expect(groups.find((group) => group.id === 'black-night')?.count).toBe(0)
     expect(groups.find((group) => group.id === 'super-giants')?.count).toBe(0)
   })

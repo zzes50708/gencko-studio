@@ -17,7 +17,7 @@ const port = reservation.address().port
 await new Promise((ok) => reservation.close(ok))
 const root = `http://127.0.0.1:${port}`
 const log = await open(`${buildDir}/server.log`, 'w')
-const child = spawn(process.execPath, ['node_modules/nuxt/bin/nuxt.mjs', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
+const child = spawn(process.execPath, ['scripts/run-nuxt.mjs', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
   windowsHide: true,
   stdio: ['ignore', log.fd, log.fd],
   env: { ...process.env, GENCKO_BUILD_DIR: buildDir, NUXT_PUBLIC_ENABLE_GA: 'false' }
@@ -48,8 +48,10 @@ try {
     results.push({ path, status: response.status })
   }
   const bundle = await readFile(`${buildDir}/dev/index.mjs`, 'utf8')
-  if (!bundle.includes('function createPublicPageReader(') || !bundle.includes('function createRequestDeadline('))
-    throw new Error('Public reader and deadline must be bundled into the dev server')
+  for (const helper of ['createPublicPageReader', 'createRequestDeadline', 'readWithAnimalGallery']) {
+    if (!bundle.includes(`function ${helper}(`))
+      throw new Error(`${helper} must be bundled into the dev server`)
+  }
   console.log(JSON.stringify({ platform: process.platform, root, results, bundledHelpers: true }))
   if (process.argv.includes('--hero-debug')) {
     const checker = spawn(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.hero-debug.config.ts', 'hero-embryo-fit', 'hero-preview-media', 'hero-video-visibility', 'hero-interactions'], {

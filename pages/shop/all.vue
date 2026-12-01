@@ -10,6 +10,9 @@ import { serializeJsonLd } from '~/utils/structured-data'
 import { ORG_AT_ID } from '~/utils/site-constants'
 import { catalogFallbackHtml } from '~/utils/catalog-fallback'
 import { selectCatalogSnapshot } from '~/utils/catalog-availability'
+import { readWithAnimalGallery } from '~/utils/animal-gallery.mjs'
+import { publicAnimalPrice } from '~/utils/featured-animal'
+import { SHOP_CATEGORY_LABELS } from '~/utils/shop-category-labels'
 import CatalogSpecimenCard from '~/components/CatalogSpecimenCard.vue'
 import {
   buildShopCategories,
@@ -41,12 +44,10 @@ const { data: ssrForSale, error: ssrCatalogError } = await useAsyncData(
     try {
       const { data, error } = import.meta.server
         ? { data: await $fetch('/api/public-page-data/catalog', { retry: 0 }), error: null }
-        : await supabase
-            .from('site_public_animals')
-            .select(
-              'id, species, morph, genes, gender_type, gender_value, listing_price, image_url, status'
-            )
-            .eq('status', 'ForSale')
+        : await readWithAnimalGallery(
+            (fields) => supabase.from('site_public_animals').select(fields).eq('status', 'ForSale'),
+            'id, species, morph, genes, gender_type, gender_value, listing_price, image_url, status, tags'
+          )
       if (error) throw error
       if (!Array.isArray(data)) throw new Error('Invalid public catalog response')
       return data.map((a) => ({
@@ -56,8 +57,10 @@ const { data: ssrForSale, error: ssrCatalogError } = await useAsyncData(
         Genes: Array.isArray(a.genes) ? a.genes : [],
         GenderType: a.gender_type,
         GenderValue: a.gender_value,
-        ListingPrice: a.listing_price,
+        ListingPrice: publicAnimalPrice(a),
+        Tags: a.tags,
         ImageURL: a.image_url,
+        Images: a.images,
         Status: a.status
       }))
     } catch (e) {
@@ -322,7 +325,7 @@ const selectedConditions = computed(() => {
   const filters = fil.value,
     conditions = []
   const add = (key, label, value = null) => conditions.push({ key, label, value })
-  if (!filters.stock) add('stock', '不含販售中')
+  if (!filters.stock) add('stock', '不含上架中')
   if (filters.sold) add('sold', '包含已售出')
   if (filters.morph) add('morph', `品系：${filters.morph}`)
   if (kw.value) add('keyword', `關鍵字：${kw.value}`)
@@ -506,7 +509,8 @@ const showFavorites = async () => {
       <div class="catalog-layout">
         <details class="catalog-sidebar" :open="!mobile">
           <summary>品系分類</summary>
-          <nav class="catalog-category-nav" aria-label="品系分類">
+          <p class="catalog-sidebar-intro">依選育路線快速瀏覽</p>
+          <nav class="catalog-category-nav" aria-label="選育路線">
             <button
               v-for="category in categoryMenu"
               :key="category.id"
@@ -514,7 +518,12 @@ const showFavorites = async () => {
               :aria-current="(catalogGroup || 'all') === category.id ? 'page' : undefined"
               @click="catalogGroup = category.id === 'all' ? '' : category.id"
             >
-              <span class="catalog-category-label">{{ category.label }}</span>
+              <span class="catalog-category-label">
+                {{ category.id === 'featured' ? SHOP_CATEGORY_LABELS.featured : category.label }}
+                <small v-if="category.id === 'featured'" class="catalog-category-subtitle">
+                  {{ category.label }}
+                </small>
+              </span>
               <span class="catalog-category-count">{{ category.count }}</span>
             </button>
           </nav>
@@ -544,10 +553,10 @@ const showFavorites = async () => {
                   class="catalog-search"
                   :value="fil.morph"
                   @change="selectMorph($event.target.value)"
-                  aria-label="選擇品系"
+                  aria-label="精確搜尋品系"
                   :disabled="store.loading && !store.inv.length"
                 >
-                  <option value="">全部品系</option>
+                  <option value="">精確搜尋品系（全部）</option>
                   <option v-for="[morph, count] in morphOptions" :key="morph" :value="morph">
                     {{ morph }}（{{ count }} 隻）
                   </option>
@@ -732,6 +741,28 @@ const showFavorites = async () => {
           class="compare-bar"
           aria-label="收藏與比較工具列"
         >
+          <div v-if="store.compareList.length" class="compare-bar-selection">
+            <span class="compare-bar-label">已選比較 {{ store.compareList.length }} / 3</span>
+            <div class="compare-bar-items">
+              <div v-for="item in compareItems" :key="item.ID" class="compare-bar-item">
+                <img
+                  v-if="item.ImageURL && !failedSelectionPhotos.has(item.ID)"
+                  :src="getCleanUrl(item.ImageURL, 96)"
+                  :alt="''"
+                  loading="lazy"
+                  @error="failedSelectionPhotos.add(item.ID)"
+                />
+                <span>{{ item.ID }}</span>
+                <button
+                  type="button"
+                  :aria-label="`移除 ${item.Morph} 比較項目`"
+                  @click="store.toggleCompare(item.ID)"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          </div>
           <a
             v-if="store.wishlist.length"
             :href="wishlistLink"
@@ -743,6 +774,9 @@ const showFavorites = async () => {
           </a>
           <button v-if="store.compareList.length" type="button" class="primary" @click="goCompare">
             比較 {{ store.compareList.length }} 隻
+          </button>
+          <button v-if="store.compareList.length" type="button" @click="store.clearCompare">
+            清空比較
           </button>
           <button type="button" @click="selectionModal.open()">管理</button>
         </div>
@@ -840,11 +874,6 @@ const showFavorites = async () => {
 .shop-intro__title {
   margin: 0;
   font-family: var(--font-heading-zh), 'Noto Serif TC', serif;
-}
-.shop-intro__copy {
-  font-size: 14px;
-  color: var(--txt-muted);
-  margin: 0;
 }
 .shop-photo-notice {
   font-size: 12px;
@@ -1204,10 +1233,6 @@ a:focus-visible {
   .shop-intro {
     display: block;
   }
-  .shop-intro__copy {
-    margin-top: 6px;
-    font-size: 12px;
-  }
   .shop-photo-notice {
     font-size: 11px;
     gap: 8px;
@@ -1320,6 +1345,11 @@ a:focus-visible {
   word-break: normal;
   line-height: 1.45;
 }
+.catalog-category-subtitle {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+}
 .catalog-category-nav button[aria-current] {
   background: var(--card-bg);
   color: var(--txt);
@@ -1339,8 +1369,13 @@ a:focus-visible {
 }
 .catalog-page .grid.photo-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 18px;
+}
+.catalog-page .catalog-sidebar-intro {
+  margin: 4px 0 10px;
+  color: var(--txt-muted);
+  font-size: 12px;
 }
 .catalog-page .shop-intro {
   margin-bottom: 0;
@@ -1557,10 +1592,102 @@ a:focus-visible {
   .catalog-page .notice-icon {
     display: none;
   }
+  .catalog-page .grid.photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px 12px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .catalog-page .catalog-toolbar :is(button, select) {
     transition: none;
+  }
+}
+.catalog-page .compare-bar {
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  box-shadow: 0 10px 32px rgb(18 14 9 / 15%);
+}
+.compare-bar-selection {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.compare-bar-label {
+  color: var(--txt-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.compare-bar-items {
+  display: flex;
+  gap: 6px;
+}
+.compare-bar-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 5px 3px 3px;
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.compare-bar-item img {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.compare-bar-item > span {
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare-bar-item > button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--txt-muted);
+  font-size: 18px;
+  line-height: 1;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .compare-bar-item > button:hover {
+    color: var(--pri);
+    background: color-mix(in srgb, var(--pri) 8%, transparent);
+  }
+}
+@media (max-width: 767px) {
+  .catalog-page .compare-bar {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--mobile-nav-height, 62px) + 8px);
+    width: auto;
+    max-width: none;
+    transform: none;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .compare-bar-selection {
+    width: 100%;
+  }
+  .compare-bar-items {
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .compare-bar-item {
+    flex: 0 0 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-page .compare-bar {
+    box-shadow: none;
   }
 }
 </style>

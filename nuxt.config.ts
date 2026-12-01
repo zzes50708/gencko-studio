@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
 import {
   SITE_URL,
   SITE_NAME,
@@ -16,6 +17,9 @@ import { threeRendererLifetime } from './utils/three-renderer-lifetime.mjs'
 const offlineRevision = createHash('sha256')
   .update(readFileSync(fileURLToPath(new URL('./public/offline.html', import.meta.url))))
   .digest('hex')
+const localUtilsDir = fileURLToPath(new URL('./utils/', import.meta.url)).replaceAll('\\', '/')
+const projectDir = fileURLToPath(new URL('.', import.meta.url))
+const buildDir = process.env.GENCKO_BUILD_DIR || '.nuxt'
 const gaId = process.env.NUXT_PUBLIC_GA_ID || 'G-93T0C2KMEZ'
 const enableGa =
   (process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview') ||
@@ -26,7 +30,7 @@ export default defineNuxtConfig({
   srcDir: '.',
   dir: { app: 'app' },
   // Optional isolated output for local verification while an editor/dev session exists.
-  buildDir: process.env.GENCKO_BUILD_DIR || '.nuxt',
+  buildDir,
   compatibilityDate: '2024-04-16',
   devtools: { enabled: true },
   // 測試截圖、追蹤與獨立建置不是網站原始碼，避免寫入時觸發整頁重載。
@@ -43,6 +47,8 @@ export default defineNuxtConfig({
 
   // 修正 dev 模式 Vite 無法解析 `#app-manifest`（避免全站掉樣式/只剩文字）
   vite: {
+    // Separate the dependency cache for each isolated dev/build session.
+    cacheDir: resolve(projectDir, buildDir, 'vite-cache'),
     plugins: [tresProductionDevtools(), threeRendererLifetime()],
     build: {
       rollupOptions: { maxParallelFileOps: process.platform === 'win32' ? 1 : undefined }
@@ -321,10 +327,10 @@ export default defineNuxtConfig({
     // 將 HTML 清理套件及解析器一併打包，避免正式環境以 CommonJS 載入 ESM 而回傳 500。
     // Keep Nuxt's Unhead/Hookable versions together instead of flattening v2/v3 dependencies.
     externals: {
-      // Bundle this local ESM helper and its deadline dependency: Nitro dev can otherwise externalize them as an
-      // invalid relative path on Windows (D:\utils instead of the project root).
+      // Keep project utilities in the Nitro bundle. On Windows, externalizing them can
+      // produce relative imports that resolve outside the project in the dev server.
       inline: [
-        /[/\\]utils[/\\](?:public-page-read\.mjs|request-deadline\.js)$/,
+        (id: string) => id.replaceAll('\\', '/').startsWith(localUtilsDir),
         'sanitize-html', 'htmlparser2', 'unhead', '@unhead/vue', 'hookable'
       ]
     },

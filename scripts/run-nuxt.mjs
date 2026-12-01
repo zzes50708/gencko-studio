@@ -24,7 +24,11 @@ if (!supports(process.versions.node)) {
 const entry = command === 'test' ? 'node_modules/vitest/vitest.mjs'
   : command === 'experience' ? 'scripts/verify-experience-local.mjs'
   : command === 'dev-smoke' ? 'scripts/verify-dev-startup.mjs' : 'node_modules/nuxt/bin/nuxt.mjs'
-const args = ['test', 'experience', 'dev-smoke'].includes(command) ? process.argv.slice(3) : [command, ...process.argv.slice(3)]
+const cliArgs = process.argv.slice(3)
+const devDefaults = command === 'dev' && process.platform === 'win32' ? ['--no-fork'] : []
+const args = ['test', 'experience', 'dev-smoke'].includes(command)
+  ? cliArgs
+  : [command, ...devDefaults, ...cliArgs]
 const child = spawn(executable, [resolve(entry), ...args], {
   stdio: 'inherit', windowsHide: true,
   env: { ...process.env, PATH: `${dirname(executable)}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH || ''}` }

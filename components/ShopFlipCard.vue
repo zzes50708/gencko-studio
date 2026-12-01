@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl, getImageSrcset } from '~/utils/image'
 import { formatAnimalSex, formatAnimalPreviewSex } from '~/utils/incubation-sex'
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from '~/utils/featured-animal'
 
 const store = useMainStore()
 
@@ -51,6 +52,7 @@ const uploadedText = computed(() => {
 })
 
 const priceText = computed(() => {
+  if (isFeaturedAnimal(props.item)) return FEATURED_ANIMAL_PRICE_TEXT
   if (store.isExhibitionMode && props.item?.Status !== 'Sold') return store.exhibitionNote
   const p = props.item?.ListingPrice
   if (p === null || p === undefined || p === '') return '未登錄'
@@ -80,7 +82,7 @@ const previewGenes = computed(() => (props.item.Genes || []).slice(0, 2))
 const statusText = computed(
   () =>
     ({
-      ForSale: '販售中',
+      ForSale: '上架中',
       Sold: '已售出',
       Reserved: '已保留',
       Auction: '競標中',
@@ -165,6 +167,9 @@ const informationRows = computed(() => [
         <span v-if="item.Status === 'Auction' && hasAuction" class="status-badge">競標中</span>
         <span v-else-if="item.Status === 'SelfKeep' && showStatusBadge" class="status-badge">
           自留
+        </span>
+        <span v-else-if="isFeaturedAnimal(item)" class="exhibition-note">
+          {{ FEATURED_ANIMAL_PRICE_TEXT }}
         </span>
         <span v-else-if="store.isExhibitionMode && item.Status !== 'Sold'" class="exhibition-note">
           {{ store.exhibitionNote }}

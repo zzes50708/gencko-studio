@@ -33,6 +33,26 @@ describe('選購條件與比較資料', () => {
     expect(getPriceRangeError({ minP: '-1', maxP: '' })).toBe('價格不可小於 0')
     expect(getPriceRangeError({ minP: '0', maxP: '0' })).toBe('')
   })
+  it('有價格區間時只比對公開售價，特選不會被當成 0 元', () => {
+    const base = { Species: '豹紋守宮', Status: 'ForSale' }
+    const items = [
+      { ...base, ID: 'priced', ListingPrice: '1200' },
+      { ...base, ID: 'outside', ListingPrice: 2000 },
+      { ...base, ID: 'featured', Tags: ['特選'], ListingPrice: 1200 },
+      { ...base, ID: 'missing', ListingPrice: null },
+      { ...base, ID: 'blank', ListingPrice: '' },
+      { ...base, ID: 'zero', ListingPrice: 0 }
+    ]
+    const select = (prices = {}) => filterShopItems(items, {
+      species: base.Species,
+      filters: { ...createShopFilters(), ...prices }
+    }).map((item) => item.ID)
+
+    expect(select()).toContain('featured')
+    expect(select({ maxP: '1500' })).toEqual(['priced'])
+    expect(select({ minP: '0' })).toEqual(['outside', 'priced'])
+    expect(select({ minP: '1200', maxP: '1200' })).toEqual(['priced'])
+  })
   it('換物種只移除不適用基因，保留其他條件', () => {
     const filters = { ...createShopFilters(), minP: '2000', genes: ['土匪', '幽靈'] }
     expect(retainSpeciesGenes(filters, { 隱性: ['幽靈'] })).toEqual({ ...filters, genes: ['幽靈'] })

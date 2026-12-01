@@ -1,7 +1,10 @@
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from './featured-animal.js'
+
 export const getAnimalInquiryText = (item, { hidePrice = false } = {}) => {
   const lines = [`Hi Gencko，我想詢問 ${item.Morph || '守宮'}（ID：${item.ID}）`]
   const price = Number(item.ListingPrice)
-  if (!hidePrice && Number.isFinite(price) && price > 0)
+  if (isFeaturedAnimal(item)) lines.push(FEATURED_ANIMAL_PRICE_TEXT)
+  else if (!hidePrice && Number.isFinite(price) && price > 0)
     lines.push(`頁面售價：NT$ ${price.toLocaleString('zh-TW')}`)
   if (item.Status === 'Sold') lines.push('狀態：已售出，詢問個體紀錄')
   lines.push(`https://www.genckobreeding.com/product/${encodeURIComponent(item.ID)}`)

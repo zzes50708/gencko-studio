@@ -1,10 +1,32 @@
 import { describe, it, expect } from 'vitest'
+import { animalGallery, readWithAnimalGallery } from '../utils/animal-gallery.mjs'
 import {
   publicTable,
   publicAnimalFields,
   shouldRefreshCatalog,
   readPublicAnimals
 } from '../utils/site-public-data'
+
+describe('個體相簿', () => {
+  it('保留封面和照片順序，並可顯示只有舊封面的個體', () => {
+    expect(animalGallery('cover.jpg', ['cover.jpg', 'side.jpg', 'front.jpg', 'side.jpg']))
+      .toEqual(['cover.jpg', 'side.jpg', 'front.jpg'])
+    expect(animalGallery('cover.jpg', null)).toEqual(['cover.jpg'])
+  })
+
+  it('公開介面尚未提供相簿欄位時，退回讀取舊欄位', async () => {
+    const selections: string[] = []
+    const legacyRow = { id: 'P-00001', image_url: 'cover.jpg' }
+    const result = await readWithAnimalGallery(async (fields: string) => {
+      selections.push(fields)
+      return fields.endsWith(',images')
+        ? { data: null, error: { code: '42703', message: 'column site_public_animals.images does not exist' } }
+        : { data: [legacyRow], error: null }
+    }, 'id,image_url')
+    expect(selections).toEqual(['id,image_url,images', 'id,image_url'])
+    expect(result).toEqual({ data: [legacyRow], error: null })
+  })
+})
 
 describe('全站公開資料與更新邊界', () => {
   it('只對已宣告的公開目錄提供投影名稱', () => {

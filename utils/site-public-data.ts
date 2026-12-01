@@ -1,3 +1,5 @@
+import { readWithAnimalGallery } from './animal-gallery.mjs'
+
 const publicTables: Record<string, string> = {
   animals: 'site_public_animals',
   articles: 'site_public_articles',
@@ -24,14 +26,12 @@ export async function readPublicAnimals(client: any, signal?: AbortSignal) {
   let cursor: string | null = null
   while (true) {
     if (signal?.aborted) return { data: null, error: new Error('個體讀取逾時') }
-    let query = client
-      .from(publicTable('animals'))
-      .select(publicAnimalFields)
-      .order('id')
-      .limit(200)
-    if (cursor !== null) query = query.gt('id', cursor)
-    if (signal) query = query.abortSignal(signal)
-    const { data, error } = await query
+    const { data, error } = await readWithAnimalGallery((fields: string) => {
+      let query = client.from(publicTable('animals')).select(fields).order('id').limit(200)
+      if (cursor !== null) query = query.gt('id', cursor)
+      if (signal) query = query.abortSignal(signal)
+      return query
+    }, publicAnimalFields)
     if (error) return { data: null, error }
     if (!Array.isArray(data)) return { data: null, error: new Error('個體資料回應不完整') }
     rows.push(...data)

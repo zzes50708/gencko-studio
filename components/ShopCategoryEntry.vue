@@ -17,7 +17,7 @@ const {
 } = await useAsyncData('shop-entry-inventory', async () => {
   const { data, error } = await client
     .from('site_public_animals')
-    .select('id,species,morph,genes,image_url,status')
+    .select('id,species,morph,genes,image_url,status,tags')
     .in('status', ['ForSale', 'Reserved', 'Auction', 'Sold', 'SelfKeep'])
   if (error) throw error
   return (data || []).map((item) => ({
@@ -25,6 +25,7 @@ const {
     Species: item.species,
     Morph: item.morph,
     Genes: item.genes,
+    Tags: item.tags,
     ImageURL: item.image_url,
     Status: item.status
   }))
@@ -73,7 +74,6 @@ useHead({
     <header class="collection-header">
       <p class="collection-eyebrow">THE GECKO COLLECTION</p>
       <h1>依品系選購</h1>
-      <p class="collection-lead">從喜歡的品系開始，找到想進一步認識的個體。</p>
       <NuxtLink no-prefetch :to="catalogLink({ id: 'all' })" class="collection-all">
         瀏覽全部個體
         <span aria-hidden="true">↗</span>
@@ -108,7 +108,8 @@ useHead({
     <div class="collection-grid">
       <NuxtLink
         v-for="category in [...categories].sort(
-          (a, b) => Number(b.count > 0) - Number(a.count > 0)
+          (a, b) => Number(['all', 'featured'].includes(b.id)) - Number(['all', 'featured'].includes(a.id))
+            || Number(b.count > 0) - Number(a.count > 0)
         )"
         :key="species + category.id"
         no-prefetch
@@ -169,13 +170,6 @@ useHead({
   grid-column: 1;
   font-family: var(--font-heading-zh);
 }
-.collection-lead {
-  color: var(--txt-muted);
-  font-size: 15px;
-  line-height: 1.35;
-  margin: 0;
-  grid-column: 1;
-}
 .collection-all {
   display: inline-flex;
   align-items: center;
@@ -184,7 +178,7 @@ useHead({
   margin: 0;
   line-height: 1.2;
   grid-column: 2;
-  grid-row: 1 / 4;
+  grid-row: 1 / 3;
   align-self: center;
   color: var(--txt);
   border-bottom: 1px solid var(--txt);
@@ -329,9 +323,6 @@ useHead({
     grid-row: auto;
     justify-self: start;
     min-height: 44px;
-  }
-  .collection-lead {
-    font-size: 13px;
   }
   .collection-grid {
     gap: 12px;

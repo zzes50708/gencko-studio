@@ -12,6 +12,8 @@ import { formatAnimalSex, formatAnimalPreviewSex, getAnimalSexTone } from '~/uti
 import { getAnimalInquiryLink, getAnimalInquiryText } from '~/utils/animal-inquiry'
 import { auctionState } from '~/utils/auction-presentation'
 import { withRetry } from '~/utils/supabase-retry'
+import { animalGallery, readWithAnimalGallery } from '~/utils/animal-gallery.mjs'
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal, publicAnimalPrice } from '~/utils/featured-animal'
 
 definePageMeta({
   key: (route) => route.fullPath
@@ -29,7 +31,7 @@ const supabase = useSupabaseClient()
 
 const productId = String(route.params.id || '').trim()
 const isHydrated = ref(false)
-const mainPhotoRefs = ref([])
+const mainPhotoRef = ref(null)
 
 // 展場設定於 SSR 先載入到 store，避免個體頁價格「先顯示原價再切成提示」的閃爍
 const { data: ssrSiteSettings } = await useAsyncData('product-site-settings', async () => {
@@ -57,14 +59,11 @@ const {
   try {
     const { data, error } = await withRetry(
       (signal) =>
-        supabase
-          .from('site_public_animals')
-          .select(
-            'id, species, morph, genes, gender_type, gender_value, birthday, listing_price, status, note, image_url, created_at, photo_updated_at'
-          )
-          .eq('id', productId)
-          .abortSignal(signal)
-          .maybeSingle(),
+        readWithAnimalGallery(
+          (fields) => supabase.from('site_public_animals').select(fields)
+            .eq('id', productId).abortSignal(signal).maybeSingle(),
+          'id, species, morph, genes, gender_type, gender_value, birthday, listing_price, status, note, image_url, created_at, photo_updated_at, tags'
+        ),
       { retries: 0, timeoutMs: 8000, label: 'product' }
     )
 
@@ -82,10 +81,12 @@ const {
       GenderType: data.gender_type,
       GenderValue: data.gender_value,
       Birthday: data.birthday,
-      ListingPrice: data.listing_price,
+      ListingPrice: publicAnimalPrice(data),
+      Tags: data.tags,
       Status: data.status,
       Note: data.note,
       ImageURL: data.image_url,
+      Images: data.images,
       CreatedDate: data.created_at,
       PhotoUpdatedAt: data.photo_updated_at || null
     }
@@ -126,7 +127,7 @@ const productModules = computed(() => {
       note: p.Note || ''
     },
     visuals: {
-      list: p.ImageURL ? [p.ImageURL] : []
+      list: animalGallery(p.ImageURL, p.Images)
     },
     health: {
       statement: PURCHASE_POLICY.health
@@ -453,8 +454,8 @@ const toggleWishlist = () => {
 onMounted(() => {
   isHydrated.value = true
   // SSR 圖片可能早於觸控事件綁定失敗，掛載時補查一次。
-  const failedPhoto = mainPhotoRefs.value.find((img) => img.complete && img.naturalWidth === 0)
-  if (failedPhoto) onMainPhotoError(failedPhoto)
+  const photo = mainPhotoRef.value
+  if (photo?.complete && photo.naturalWidth === 0) onMainPhotoError(photo)
   armPhotoDeadline()
   if (currentProduct.value?.ID) {
     const id = currentProduct.value.ID
@@ -490,6 +491,11 @@ const shareLink = async () => {
     manualShareUrl.value = window.location.href
   }
 }
+const selectedPhotoIndex = ref(0)
+const activePhoto = computed(() => {
+  const photos = productModules.value?.visuals.list
+  return photos?.[selectedPhotoIndex.value] || photos?.[0]
+})
 const photoFailed = ref(false)
 const responsivePhoto = ref(true)
 const directPhoto = ref(false)
@@ -497,20 +503,20 @@ let photoDeadline
 const clearPhotoDeadline = () => clearTimeout(photoDeadline)
 const armPhotoDeadline = () => {
   clearPhotoDeadline()
-  const image = mainPhotoRefs.value.find((item) => item.isConnected)
-  if (!image || photoFailed.value || (image.complete && image.naturalWidth > 0)) return
+  const image = mainPhotoRef.value
+  if (!image?.isConnected || photoFailed.value || (image.complete && image.naturalWidth > 0)) return
   photoDeadline = setTimeout(() => onMainPhotoError(image), 8000)
 }
-watch([responsivePhoto, directPhoto, photoFailed], armPhotoDeadline, { flush: 'post' })
+watch([activePhoto, responsivePhoto, directPhoto, photoFailed], armPhotoDeadline, { flush: 'post' })
 onBeforeUnmount(clearPhotoDeadline)
 const onMainPhotoError = (image) => {
-  if (image && !mainPhotoRefs.value.includes(image)) return
-  const hasCandidates = !!getImageSrcset(currentProduct.value?.ImageURL)
-  const origin = getDirectImageUrl(getCleanUrl(currentProduct.value?.ImageURL))
+  if (image && mainPhotoRef.value !== image) return
+  const hasCandidates = !!getImageSrcset(activePhoto.value)
+  const origin = getDirectImageUrl(getCleanUrl(activePhoto.value))
   // 掛載補查及原生 error 可能指向同一個舊候選；不能把它誤判為原尺寸也失敗。
   if (hasCandidates && image?.hasAttribute('srcset') !== responsivePhoto.value) return
   if (responsivePhoto.value && hasCandidates) responsivePhoto.value = false
-  else if (!directPhoto.value && origin && origin !== getCleanUrl(currentProduct.value?.ImageURL))
+  else if (!directPhoto.value && origin && origin !== getCleanUrl(activePhoto.value))
     directPhoto.value = true
   else photoFailed.value = true
 }
@@ -519,6 +525,7 @@ const retryMainPhoto = () => {
   directPhoto.value = false
   photoFailed.value = false
 }
+watch(activePhoto, retryMainPhoto, { flush: 'sync' })
 const failedRelatedPhotos = ref(new Set())
 const markRelatedFailed = (id, event) => {
   if (tryImageOrigin(event.target)) return
@@ -698,25 +705,24 @@ useContentResponse(currentProduct, pending, productError)
             <div v-if="productModules.transaction.status === 'Sold'" class="sold-stamp">
               SOLD OUT
             </div>
-            <div class="prod-img-link" v-if="productModules.visuals.list.length && !photoFailed">
+            <div class="prod-img-link" v-if="activePhoto && !photoFailed">
               <PhotoLens
-                v-for="(img, idx) in productModules.visuals.list"
-                :key="idx"
-                :src="getCleanUrl(img, 1600)"
+                :key="activePhoto"
+                :src="getCleanUrl(activePhoto, 1600)"
                 fit="contain"
               >
                 <img
-                  :key="`${idx}-${responsivePhoto ? 'responsive' : 'original'}-${directPhoto}`"
-                  ref="mainPhotoRefs"
-                  :src="directPhoto ? getDirectImageUrl(getCleanUrl(img)) : getCleanUrl(img)"
-                  :srcset="responsivePhoto ? getImageSrcset(img) : undefined"
+                  :key="`${responsivePhoto ? 'responsive' : 'original'}-${directPhoto}`"
+                  ref="mainPhotoRef"
+                  :src="directPhoto ? getDirectImageUrl(getCleanUrl(activePhoto)) : getCleanUrl(activePhoto)"
+                  :srcset="responsivePhoto ? getImageSrcset(activePhoto) : undefined"
                   sizes="(max-width: 767px) calc(100vw - 24px), 55vw"
                   :alt="`${productModules.identity.morph}（${productModules.identity.id}）`"
                   @error="onMainPhotoError($event.target)"
                   @load="clearPhotoDeadline"
                   class="prod-main-img"
-                  :loading="idx === 0 ? 'eager' : 'lazy'"
-                  :fetchpriority="idx === 0 ? 'high' : 'auto'"
+                  loading="eager"
+                  :fetchpriority="selectedPhotoIndex === 0 ? 'high' : 'auto'"
                   decoding="async"
                 />
               </PhotoLens>
@@ -724,6 +730,18 @@ useContentResponse(currentProduct, pending, productError)
             <div v-else class="product-photo-fallback">
               {{ photoFailed ? '照片載入失敗' : '尚無照片' }}
               <button v-if="photoFailed" type="button" @click="retryMainPhoto">重試照片</button>
+            </div>
+            <div v-if="productModules.visuals.list.length > 1" class="product-gallery-thumbs" role="group" aria-label="個體照片">
+              <button
+                v-for="(photo, index) in productModules.visuals.list"
+                :key="photo"
+                type="button"
+                :aria-label="`顯示第 ${index + 1} 張照片`"
+                :aria-pressed="photo === activePhoto"
+                @click="selectedPhotoIndex = index"
+              >
+                <ArticleImage :src="getCleanUrl(photo, 160)" alt="" loading="lazy" sizes="64px" empty-text="無法載入" />
+              </button>
             </div>
           </div>
           <div class="prod-info-box specimen-information">
@@ -755,7 +773,10 @@ useContentResponse(currentProduct, pending, productError)
                 <span class="status-badge s-nfs">非賣（自留）</span>
               </template>
               <template v-else>
-                <div v-if="store.isExhibitionMode" class="price exhibition-price">
+                <div v-if="isFeaturedAnimal(currentProduct)" class="price">
+                  {{ FEATURED_ANIMAL_PRICE_TEXT }}
+                </div>
+                <div v-else-if="store.isExhibitionMode" class="price exhibition-price">
                   {{ store.exhibitionNote }}
                 </div>
                 <div v-else class="price">
@@ -961,6 +982,7 @@ useContentResponse(currentProduct, pending, productError)
                 </div>
                 <div class="related-price">
                   <span v-if="store.isExhibitionMode" style="color: var(--pri)">展場中</span>
+                  <span v-else-if="isFeaturedAnimal(item)">{{ FEATURED_ANIMAL_PRICE_TEXT }}</span>
                   <span v-else-if="item.Status === 'ForSale'">${{ item.ListingPrice }}</span>
                   <span v-else-if="item.Status === 'Auction'" style="color: var(--pri)">
                     競標中
@@ -1014,6 +1036,34 @@ useContentResponse(currentProduct, pending, productError)
 </template>
 
 <style scoped>
+.product-gallery-thumbs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 2px 4px;
+  overflow-x: auto;
+}
+.product-gallery-thumbs button {
+  flex: 0 0 64px;
+  height: 64px;
+  padding: 3px;
+  border: 2px solid var(--bd);
+  border-radius: 5px;
+  background: var(--card-bg-solid);
+  color: var(--txt);
+  cursor: pointer;
+}
+.product-gallery-thumbs button[aria-pressed='true'] {
+  border-color: var(--pri);
+}
+.product-gallery-thumbs button:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 1px;
+}
+.product-gallery-thumbs button :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .product-root-container {
   padding-bottom: 40px;
 }

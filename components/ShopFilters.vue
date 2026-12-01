@@ -82,7 +82,7 @@ const categoryHelp = {
             :checked="modelValue.stock"
             @change="update('stock', $event.target.checked)"
           />
-          販售中
+          上架中
         </label>
         <label>
           <input

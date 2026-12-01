@@ -1,4 +1,5 @@
 import { seoPrice } from './seo-head'
+import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal } from './featured-animal.js'
 
 const escapeHtml = (value: unknown) =>
   String(value ?? '').replace(
@@ -8,7 +9,7 @@ const escapeHtml = (value: unknown) =>
 
 /** 以既有公開 SSR 目錄提供無 JavaScript 的基本瀏覽，不改寫互動目錄狀態。 */
 export function catalogFallbackHtml(
-  items: { ID: string; Morph: string; Species: string; ListingPrice: unknown }[],
+  items: { ID: string; Morph: string; Species: string; ListingPrice: unknown; Status?: string; Tags?: string[] }[],
   species: string | string[],
   available = true
 ) {
@@ -28,7 +29,10 @@ export function catalogFallbackHtml(
     rows
       .map((item) => {
         const price = seoPrice(item.ListingPrice)
-        return `<li><a href="/product/${escapeHtml(encodeURIComponent(item.ID))}">${escapeHtml(item.Morph)} · ${escapeHtml(item.ID)}</a> — ${price ? `NT$ ${price}` : '售價請向官方確認'}</li>`
+        const priceText = isFeaturedAnimal(item)
+          ? FEATURED_ANIMAL_PRICE_TEXT
+          : price ? `NT$ ${price}` : '售價請向官方確認'
+        return `<li><a href="/product/${escapeHtml(encodeURIComponent(item.ID))}">${escapeHtml(item.Morph)} · ${escapeHtml(item.ID)}</a> — ${priceText}</li>`
       })
       .join('') +
     '</ul></section>'

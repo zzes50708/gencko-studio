@@ -1,4 +1,5 @@
 export const SHOP_CATEGORY_LABELS: Record<string, string> = {
+  featured: '特選個體',
   all: '全部可詢問個體',
   'tangerine-line': '橘化選育',
   'black-night': '黑夜',
