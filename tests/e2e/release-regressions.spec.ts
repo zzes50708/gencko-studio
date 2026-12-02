@@ -374,9 +374,10 @@ test('首次進站尚未執行 JS 時，有一套可用的靜態導覽', async (
     const page = await context.newPage()
     await page.goto('/')
     await expect(page.locator('.hero-static-intro, .hero-shop-link')).toHaveCount(0)
-    await expect(page.locator('.hero-lab-home-link')).toHaveText('首頁')
-    await expect(page.locator('.hero-lab-home-link')).toBeVisible()
-    await expect(page.locator('.hero-lab-home-link')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    const navigation = page.getByRole('navigation', { name: 'Gencko 快速導覽' })
+    await expect(navigation.getByRole('link', { name: '首頁', exact: true })).toHaveAttribute('href', '/home')
+    await expect(navigation.getByRole('link', { name: '選購守宮', exact: true })).toBeVisible()
+    await expect(page.locator('.hero-lab-quick-links, .hero-canvas-shell')).toHaveCount(0)
     const hidden = await page.locator('.hero-lab .sr-only').evaluate((element) => ({
       height: element.getBoundingClientRect().height,
       overflow: getComputedStyle(element).overflow
