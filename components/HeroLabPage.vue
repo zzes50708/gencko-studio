@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
       @scene-unavailable="showStaticHero"
     />
   </div>
-  <div v-if="heroSceneReady" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
+  <div v-if="hero3dEnabled" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
     <HomeDnaMark />
     <div>
       <span>GENCKO STUDIO</span>
@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <NuxtLink
-    v-if="heroSceneReady"
+    v-if="hero3dEnabled"
     no-prefetch
     to="/home"
     class="hero-lab-home-link btn-app btn-app--primary btn-app--sm btn-app--pill"
@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
   >
     首頁
   </NuxtLink>
-  <nav v-if="heroSceneReady" class="hero-lab-quick-links" aria-label="主要服務">
+  <nav v-if="hero3dEnabled" class="hero-lab-quick-links" aria-label="主要服務">
     <NuxtLink no-prefetch to="/shop">選購守宮</NuxtLink>
     <NuxtLink no-prefetch to="/start-here">新手準備</NuxtLink>
     <NuxtLink no-prefetch to="/buying-guide">購買與售後</NuxtLink>

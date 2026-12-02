@@ -608,9 +608,9 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(heroDnaGecko).toMatch(
       /<LazyHeroLogoDisc\s+v-if="hero3dEnabled"[\s\S]*?\/>[\s\S]*?<img\s+v-else\s+class="band-logo-static"/
     )
-    expect(heroDnaGecko).toContain('v-if="sceneReady && !selectedCard"')
+    expect(heroDnaGecko).toContain('v-if="hero3dEnabled && !selectedCard"')
     expect(heroLabPage).not.toContain('hero-lab-scroll-space--static-mobile')
-    expect(heroLabPage).toContain('v-if="heroSceneReady" class="hero-lab-quick-links"')
+    expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-quick-links"')
     expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-scroll-space"')
     expect(heroLabPage).toMatch(/\.hero-lab-scroll-space\s*\{[\s\S]*?height:\s*1500dvh[\s\S]*?\}/)
     expect(heroLabPage).toMatch(

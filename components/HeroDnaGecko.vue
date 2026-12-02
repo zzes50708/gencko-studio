@@ -567,7 +567,7 @@ onBeforeUnmount(() => {
     </div>
 
     <HeroScrollProgress
-      v-if="sceneReady && !selectedCard"
+      v-if="hero3dEnabled && !selectedCard"
       :progress="journeyProgress"
       :segments="journeySegments"
       @scrub="onScrub"
