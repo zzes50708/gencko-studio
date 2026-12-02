@@ -4,6 +4,7 @@ import {
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
+  onErrorCaptured,
   onMounted,
   ref,
   watch
@@ -30,8 +31,25 @@ interface HeroGalleryCard {
 
 const bottomRenderMode = ref<'always' | 'manual'>('always')
 const animationRoot = ref<HTMLElement | null>(null)
-const props = defineProps<{ hero3dEnabled: boolean }>()
-const emit = defineEmits<{ 'scene-unavailable': [] }>()
+const props = defineProps<{
+  hero3dEnabled: boolean
+  availabilityChecked: boolean
+  sceneReady: boolean
+}>()
+const emit = defineEmits<{ 'scene-ready': []; 'scene-unavailable': [] }>()
+
+watch(
+  () => props.hero3dEnabled && !props.sceneReady,
+  (loading, _, onCleanup) => {
+    if (!loading) return
+    const timeout = window.setTimeout(() => emit('scene-unavailable'), 30000)
+    onCleanup(() => window.clearTimeout(timeout))
+  }
+)
+
+onErrorCaptured(() => {
+  if (props.hero3dEnabled && !props.sceneReady) emit('scene-unavailable')
+})
 const compactViewport = ref(false)
 const canvasDpr = computed<[number, number]>(() => (compactViewport.value ? [1, 1] : [1, 1.5]))
 const ambientLightIntensity = computed(() => (compactViewport.value ? 0.5 : 0.36))
@@ -439,11 +457,12 @@ onBeforeUnmount(() => {
   <section
     ref="animationRoot"
     class="hero-composite"
+    :class="{ 'hero-composite--pending': !availabilityChecked, 'hero-composite--ready': sceneReady }"
     tabindex="0"
     :aria-label="hero3dEnabled ? '互動展示，方向鍵切換卡片，Enter 操作' : 'Gencko Studio 品牌介紹'"
     @keydown="onSceneKeydown"
   >
-    <div class="hero-underlay" :aria-hidden="!hero3dEnabled">
+    <div class="hero-underlay" :aria-hidden="!sceneReady">
       <div class="intro-backdrop" aria-hidden="true" />
 
       <div class="intro-copy">
@@ -503,6 +522,7 @@ onBeforeUnmount(() => {
         <DnaGeckoParticles
           ref="particlesRef"
           :animation-root="animationRoot"
+          @scene-ready="emit('scene-ready')"
           @bottom-render-mode="setBottomRenderMode"
           @card-select="selectHeroCard"
           @card-focus="focusedCard = $event"
@@ -541,13 +561,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="hero3dEnabled" class="scroll-cue" aria-hidden="true">
+    <div v-if="sceneReady" class="scroll-cue" aria-hidden="true">
       <span class="scroll-cue__line" />
       <span class="scroll-cue__text">SCROLL</span>
     </div>
 
     <HeroScrollProgress
-      v-if="hero3dEnabled && !selectedCard"
+      v-if="sceneReady && !selectedCard"
       :progress="journeyProgress"
       :segments="journeySegments"
       @scrub="onScrub"
@@ -657,6 +677,10 @@ onBeforeUnmount(() => {
   inset: 0;
 }
 
+.hero-composite:not(.hero-composite--ready) :is(.hero-underlay, .hero-canvas-shell) {
+  visibility: hidden;
+}
+
 .hero-underlay {
   --hero-underlay-overscan-x: 0px;
   --hero-underlay-overscan-y: 0px;
@@ -721,6 +745,12 @@ onBeforeUnmount(() => {
     url('/images/guide/hero-gecko.webp') center top / 100% auto no-repeat,
     #07080a;
   color: #f7efe4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-composite--pending .hero-mobile-fallback {
+    display: none;
+  }
 }
 
 .hero-mobile-fallback__content {

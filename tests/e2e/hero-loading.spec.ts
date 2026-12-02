@@ -1,5 +1,31 @@
 import { test, expect } from './fixtures/public-test'
 
+for (const width of [390, 1440]) {
+  test(`${width}px cold entry keeps the 3D stage while scripts load`, async ({ page }) => {
+    test.setTimeout(90000)
+    await page.setViewportSize({ width, height: 900 })
+    let resumeScripts!: () => void
+    const pendingScripts = new Promise<void>((resolve) => { resumeScripts = resolve })
+    await page.route('**/*', async (route) => {
+      if (route.request().resourceType() === 'script') await pendingScripts
+      await route.fallback()
+    })
+    try {
+      await page.goto('/', { waitUntil: 'commit' })
+      await expect(page.locator('.hero-composite--pending .hero-mobile-fallback')).toBeAttached()
+      await expect(page.locator('.hero-mobile-fallback')).toBeHidden()
+      await expect(page.locator('.hero-underlay')).toBeHidden()
+    } finally {
+      resumeScripts()
+    }
+
+    await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({
+      timeout: 60000
+    })
+    await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
+  })
+}
+
 test('離開旅程會取消尚未完成的後段模型請求', async ({ page }) => {
   let release: (() => void) | undefined
   const failed: string[] = []

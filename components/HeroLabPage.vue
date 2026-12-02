@@ -4,6 +4,13 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import HomeDnaMark from '~/components/home/HomeDnaMark.vue'
 const hero3dEnabled = ref(false)
+const heroAvailabilityChecked = ref(false)
+const heroSceneReady = ref(false)
+
+function showStaticHero() {
+  heroSceneReady.value = false
+  hero3dEnabled.value = false
+}
 
 const route = useRoute()
 
@@ -95,7 +102,13 @@ useHead(() => {
       { property: 'og:url', content: canonicalUrl },
       ...(!isCanonicalRoute ? [{ name: 'robots', content: 'noindex, follow' }] : [])
     ],
-    link: [{ rel: 'canonical', href: canonicalUrl }]
+    link: [{ rel: 'canonical', href: canonicalUrl }],
+    noscript: [
+      {
+        innerHTML:
+          '<style>.hero-composite--pending .hero-mobile-fallback{display:grid!important}</style>'
+      }
+    ]
   }
 })
 
@@ -125,6 +138,7 @@ onMounted(() => {
   const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth)
   document.documentElement.style.setProperty('--hero-native-scrollbar-width', `${scrollbarWidth}px`)
   hero3dEnabled.value = supportsHeroWebGL()
+  heroAvailabilityChecked.value = true
   scheduleInitialScrollReset()
   window.addEventListener('pageshow', onHeroPageShow)
   window.addEventListener(HERO_MANUAL_SCRUB_EVENT, clearScheduledScrollResets)
@@ -165,9 +179,15 @@ onBeforeUnmount(() => {
       <h1>Gencko Studio 守宮選育工作室</h1>
       <p>豹紋守宮與肥尾守宮選購、基因工具、飼養知識與特寵醫院查詢。</p>
     </div>
-    <HeroDnaGecko :hero3d-enabled="hero3dEnabled" @scene-unavailable="hero3dEnabled = false" />
+    <HeroDnaGecko
+      :hero3d-enabled="hero3dEnabled"
+      :availability-checked="heroAvailabilityChecked"
+      :scene-ready="heroSceneReady"
+      @scene-ready="heroSceneReady = true"
+      @scene-unavailable="showStaticHero"
+    />
   </div>
-  <div v-if="hero3dEnabled" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
+  <div v-if="heroSceneReady" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
     <HomeDnaMark />
     <div>
       <span>GENCKO STUDIO</span>
@@ -175,7 +195,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <NuxtLink
-    v-if="hero3dEnabled"
+    v-if="heroSceneReady"
     no-prefetch
     to="/home"
     class="hero-lab-home-link btn-app btn-app--primary btn-app--sm btn-app--pill"
@@ -183,7 +203,7 @@ onBeforeUnmount(() => {
   >
     首頁
   </NuxtLink>
-  <nav v-if="hero3dEnabled" class="hero-lab-quick-links" aria-label="主要服務">
+  <nav v-if="heroSceneReady" class="hero-lab-quick-links" aria-label="主要服務">
     <NuxtLink no-prefetch to="/shop">選購守宮</NuxtLink>
     <NuxtLink no-prefetch to="/start-here">新手準備</NuxtLink>
     <NuxtLink no-prefetch to="/buying-guide">購買與售後</NuxtLink>

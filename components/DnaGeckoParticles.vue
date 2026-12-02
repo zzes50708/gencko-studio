@@ -20,6 +20,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 const props = defineProps<{ animationRoot?: HTMLElement | null }>()
 
 const emit = defineEmits<{
+  'scene-ready': []
   'bottom-render-mode': [mode: 'always' | 'manual']
   'card-focus': [card: HeroCard | null]
   'card-hitbox': [hitbox: HeroCardHitbox | null]
@@ -7007,6 +7008,8 @@ function initEnvMap() {
   finalePrewarmFrames = 0
 }
 
+let firstFrameRequest: number | undefined
+
 onBeforeRender(({ elapsed, delta }) => {
   if (!heroViewportVisible || (typeof document !== 'undefined' && document.hidden)) {
     setBottomRenderMode('manual')
@@ -7768,6 +7771,11 @@ onBeforeRender(({ elapsed, delta }) => {
     wakeBottomRender()
   }
 
+  if (firstFrameRequest === undefined) {
+    // Reveal after Tres has submitted its first frame with the scene styles above.
+    firstFrameRequest = requestAnimationFrame(() => emit('scene-ready'))
+  }
+
   // 除錯 HUD：網址加 ?debug=1 才顯示即時數值，讓真機截一張圖就能定位捲動/進度問題。
   if (
     import.meta.dev &&
@@ -8113,6 +8121,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  if (firstFrameRequest !== undefined) cancelAnimationFrame(firstFrameRequest)
   modelSceneDisposed = true
   modelLoadingManager.abort()
   sceneScanActive = false
