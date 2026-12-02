@@ -103,7 +103,10 @@
     "fontless": {
       "esbuild": "0.28.2"
     },
-    "cross-spawn": "7.1.0"
+    "cross-spawn": "7.1.0",
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.0.0"
+    }
   },
   "lint-staged": {
     "*.{js,ts,vue,json,css,md}": "prettier --write"
