@@ -2,8 +2,8 @@
 import { reviewedArticleSummary } from '~/utils/reviewed-article-summary'
 import { GECKO_TAXONS } from '~/utils/seo-schemas'
 import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useHead, useAsyncData, useSupabaseClient } from '#imports'
+import { useRouter } from 'vue-router'
+import { useHead, useLazyAsyncData, useRoute, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
@@ -13,11 +13,6 @@ import { reviewedArticleContent } from '~/utils/reviewed-article-content'
 import { readOptionalGeneNames } from '~/utils/optional-gene-names'
 import { withRetry } from '~/utils/supabase-retry'
 import { articleIsVisible, articleStatuses } from '~/utils/article-visibility'
-
-// 🌟 強制每個不同 URL 建立獨立元件實例，防止 CSR 元件複用導致 useAsyncData 不重新抓取
-definePageMeta({
-  key: (route) => route.fullPath
-})
 
 const route = useRoute()
 const router = useRouter()
@@ -31,16 +26,16 @@ watch(
       !progressTracked &&
       Number.isFinite(progress) &&
       progress >= 90 &&
-      store.readingArticle?.ID === articleId
+      store.readingArticle?.ID === articleId.value
     ) {
       progressTracked = true
-      track('article_scroll_90', { surface: 'articles', item_id: String(articleId) })
+      track('article_scroll_90', { surface: 'articles', item_id: articleId.value })
     }
   }
 )
 const supabase = useSupabaseClient()
 const articlePreview = useArticlePreview()
-const articleId = route.params.id
+const articleId = computed(() => String(route.params.id || '').trim())
 const content = ref(null)
 const outline = ref([])
 const selectedChapter = ref('')
@@ -77,9 +72,10 @@ onBeforeUnmount(() => {
   chapterObserver?.disconnect()
 })
 const goToChapter = async (id) => {
+  const currentId = articleId.value
   selectedChapter.value = id
   await nextTick()
-  if (chapterDisposed) return
+  if (chapterDisposed || articleId.value !== currentId) return
   cancelAnimationFrame(chapterFrame)
   chapterFrame = requestAnimationFrame(() => {
     chapterFrame = requestAnimationFrame(() => {
@@ -108,73 +104,87 @@ const goToChapter = async (id) => {
 
 // [SEO] 為了在伺服器端渲染 (SSR) 期間就能拿到該文章資料以產生正確的 Meta，
 // 我們使用 useAsyncData 獨立向 Supabase 請求單篇文章資料。
-const {
-  data: readingArticle,
-  pending,
-  error: articleError,
-  refresh: retryArticle
-} = await useAsyncData(`article-${articleId}`, async () => {
-  // 若 Store 已經有了，可以直接用 (CSR 場景)
-  if (store.articlesList && store.articlesList.length > 0) {
-    const found = store.articlesList.find((a) => a.ID === articleId)
-    if (found?.Content && articleIsVisible(found.Status, articlePreview))
-      return {
-        ...found,
-        Content: autoLinkGenes(
-          reviewedArticleContent(articleId, found.Content),
-          store.genePages.map((g) => g.Name)
-        )
-      }
-  }
-
-  // 若 Store 沒有 (SSR 場景或直接進入內頁)，則直接去資料庫撈
-  const read = (table) =>
-    withRetry(
-      (signal) =>
-        supabase
-          .from(table)
-          .select(
-            'id,title,category,summary,content,image_url,author,status,publish_date,keywords,faq,updated_at'
+const articleRequest = useLazyAsyncData(
+  () => `article-${articleId.value}`,
+  async () => {
+    const id = articleId.value
+    // 若 Store 已經有了，可以直接用 (CSR 場景)
+    if (store.articlesList && store.articlesList.length > 0) {
+      const found = store.articlesList.find((a) => a.ID === id)
+      if (found?.Content && articleIsVisible(found.Status, articlePreview))
+        return {
+          ...found,
+          Content: autoLinkGenes(
+            reviewedArticleContent(id, found.Content),
+            store.genePages.map((g) => g.Name)
           )
-          .eq('id', articleId)
-          .in('status', articleStatuses(articlePreview))
-          .abortSignal(signal)
-          .maybeSingle(),
-      { retries: 0, timeoutMs: 8000, label: 'article' }
-    )
-  let result = await read(articlePreview ? 'articles' : 'site_public_articles')
-  // 草稿保密後，本機匿名讀取不繞過權限；已發布內容仍可正常閱讀。
-  if (articlePreview && result.error?.code === '42501') result = await read('site_public_articles')
-  const { data, error } = result
+        }
+    }
 
-  if (error) throw new Error('文章暫時無法載入，請稍後重試。')
-  if (!data || !articleIsVisible(data.status, articlePreview)) return null
+    // 若 Store 沒有 (SSR 場景或直接進入內頁)，則直接去資料庫撈
+    const read = (table) =>
+      withRetry(
+        (signal) =>
+          supabase
+            .from(table)
+            .select(
+              'id,title,category,summary,content,image_url,author,status,publish_date,keywords,faq,updated_at'
+            )
+            .eq('id', id)
+            .in('status', articleStatuses(articlePreview))
+            .abortSignal(signal)
+            .maybeSingle(),
+        { retries: 0, timeoutMs: 8000, label: 'article' }
+      )
+    let result = await read(articlePreview ? 'articles' : 'site_public_articles')
+    // 草稿保密後，本機匿名讀取不繞過權限；已發布內容仍可正常閱讀。
+    if (articlePreview && result.error?.code === '42501')
+      result = await read('site_public_articles')
+    const { data, error } = result
 
-  // 自動把內文中的基因名連到 /genes/<name>（GEO topic cluster）
-  let geneNames = []
-  if (store.genePages && store.genePages.length > 0) {
-    geneNames = store.genePages.map((g) => g.Name).filter(Boolean)
-  } else {
-    geneNames = await readOptionalGeneNames(supabase)
+    if (error) throw new Error('文章暫時無法載入，請稍後重試。')
+    if (!data || !articleIsVisible(data.status, articlePreview)) return null
+
+    // 自動把內文中的基因名連到 /genes/<name>（GEO topic cluster）
+    let geneNames = []
+    if (store.genePages && store.genePages.length > 0) {
+      geneNames = store.genePages.map((g) => g.Name).filter(Boolean)
+    } else {
+      geneNames = await readOptionalGeneNames(supabase)
+    }
+    const linkedContent = autoLinkGenes(reviewedArticleContent(id, data.content), geneNames)
+
+    return {
+      ID: data.id,
+      Status: data.status,
+      Title: data.title,
+      Category: data.category,
+      Summary: reviewedArticleSummary(data.id, data.summary),
+      Content: linkedContent,
+      ImageURL: data.image_url,
+      Author: data.author || 'Gencko Studio',
+      PublishDate: data.publish_date || data.created_at,
+      UpdatedAt: data.updated_at || null,
+      Keywords: data.keywords || '',
+      // 後台填 faq JSONB 後自動產生 FAQPage JSON-LD（AEO snippet 命中關鍵）
+      // 格式：[{"q":"問題","a":"答案"}, ...]
+      Faq: Array.isArray(data.faq) ? data.faq : []
+    }
   }
-  const linkedContent = autoLinkGenes(reviewedArticleContent(articleId, data.content), geneNames)
+)
+const { data: articleData, pending, error: articleError, refresh: retryArticle } = articleRequest
+const readingArticle = computed(() =>
+  articleData.value?.ID === articleId.value ? articleData.value : null
+)
 
-  return {
-    ID: data.id,
-    Status: data.status,
-    Title: data.title,
-    Category: data.category,
-    Summary: reviewedArticleSummary(data.id, data.summary),
-    Content: linkedContent,
-    ImageURL: data.image_url,
-    Author: data.author || 'Gencko Studio',
-    PublishDate: data.publish_date || data.created_at,
-    UpdatedAt: data.updated_at || null,
-    Keywords: data.keywords || '',
-    // 後台填 faq JSONB 後自動產生 FAQPage JSON-LD（AEO snippet 命中關鍵）
-    // 格式：[{"q":"問題","a":"答案"}, ...]
-    Faq: Array.isArray(data.faq) ? data.faq : []
-  }
+watch(articleId, () => {
+  progressTracked = false
+  store.readingProgress = 0
+  selectedChapter.value = ''
+  outline.value = []
+  cancelAnimationFrame(chapterFrame)
+  chapterFrame = 0
+  chapterObserver?.disconnect()
 })
 
 // 重試成功後同步閱讀狀態並重新建立目錄。
@@ -200,7 +210,7 @@ if (articlePreview)
   watch(
     () => store.currentUser?.auctionAdmin,
     () => {
-      readingArticle.value = null
+      articleData.value = null
       void retryArticle()
     }
   )
@@ -211,9 +221,9 @@ watch(
   (rows) => {
     if (!store.articlesLoaded || store.articlesError || pending.value || !readingArticle.value)
       return
-    const latest = rows.find((article) => article.ID === articleId)
+    const latest = rows.find((article) => article.ID === articleId.value)
     if (!latest) {
-      readingArticle.value = null
+      articleData.value = null
       return
     }
     if (
@@ -367,7 +377,7 @@ const siteData = computed(() => {
     desc: articleError.value ? '請檢查連線後再試一次。' : '找不到此文章',
     keywords: '',
     img: 'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85',
-    url: `https://www.genckobreeding.com/articles/${articleId}`,
+    url: `https://www.genckobreeding.com/articles/${encodeURIComponent(articleId.value)}`,
     section: '',
     isoDate: '',
     authorName: '',
@@ -437,7 +447,7 @@ const relatedArticles = computed(() => {
   return scored.slice(0, 4)
 })
 
-useContentResponse(readingArticle, pending, articleError)
+useContentResponse(readingArticle, pending, articleError, articleRequest)
 useHead(() => ({
   meta:
     readingArticle.value?.Status === 'Draft'

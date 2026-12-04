@@ -2,7 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { waitForPrintReady } from '~/utils/print-readiness'
 import { useRoute } from 'vue-router'
-import { useHead, useAsyncData, useSupabaseClient } from '#imports'
+import { useHead, useLazyAsyncData, useSupabaseClient } from '#imports'
 import { getCleanUrl } from '~/utils/image'
 import { formatAnimalSex } from '~/utils/incubation-sex'
 
@@ -14,17 +14,13 @@ const identityId = String(route.params.id || '')
   .toUpperCase()
 
 //[SEO] 透過 SSR 抓取電子身分證資料，確保分享連結能直接預覽
-const {
-  data: item,
-  pending,
-  error,
-  refresh
-} = await useAsyncData(`identity-${identityId}`, async () => {
+const identityRequest = useLazyAsyncData(`identity-${identityId}`, async (_nuxt, { signal }) => {
   if (!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(identityId)) return null
   const { data, error: fetchError } = await supabase
     .from('site_public_animals')
     .select('id,morph,gender_type,gender_value,birthday,species,image_url')
     .eq('id', identityId)
+    .abortSignal(signal)
     .maybeSingle()
 
   if (fetchError) throw new Error('資料暫時無法載入，請重新嘗試')
@@ -41,7 +37,8 @@ const {
   }
 })
 
-useContentResponse(item, pending, error)
+const { data: item, pending, error, refresh } = identityRequest
+useContentResponse(item, pending, error, identityRequest)
 
 // 圖片來源先正規化，讓代理失敗時仍能直接載入原始來源
 const getIdentityImageSource = (url) => {

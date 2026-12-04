@@ -1,7 +1,14 @@
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { computed, ref, onMounted, onServerPrefetch, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { useHead, useAsyncData, useSupabaseClient, useState, setResponseStatus } from '#imports'
+import {
+  useHead,
+  useLazyAsyncData,
+  useRequestEvent,
+  useSupabaseClient,
+  useState,
+  setResponseStatus
+} from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
@@ -30,8 +37,6 @@ import { loadPromoImage } from '~/utils/auction-promo'
 import { getLineMessageLink } from '~/utils/animal-inquiry'
 import { formatAuctionSex } from '~/utils/incubation-sex'
 
-definePageMeta({ key: (route) => route.fullPath })
-
 const route = useRoute()
 const store = useMainStore()
 const track = useAnalytics()
@@ -46,12 +51,7 @@ watch(
 )
 
 //[SEO] 為了在伺服器端渲染 (SSR) 期間就能拿到該商品資料以產生正確的 Meta
-const {
-  data: currentAuction,
-  pending,
-  error: auctionLoadError,
-  refresh: retryAuction
-} = await useAsyncData(`auction-${auctionId}`, async () => {
+const auctionRequest = useLazyAsyncData(`auction-${auctionId}`, async (_nuxt, { signal }) => {
   if (store.auctionList && store.auctionList.length > 0) {
     const found = store.auctionList.find((a) => a.id === auctionId)
     if (found) return found
@@ -61,6 +61,7 @@ const {
     .from('auctions')
     .select('*')
     .eq('id', auctionId)
+    .abortSignal(signal)
     .maybeSingle()
 
   if (error) throw error
@@ -68,26 +69,36 @@ const {
 
   return data
 })
+const {
+  data: currentAuction,
+  pending,
+  error: auctionLoadError,
+  refresh: retryAuction
+} = auctionRequest
 
 const displayGender = computed(() => formatAuctionSex(currentAuction.value?.gender))
 
 // SSR 直接讀取最高一筆公開出價，分享預覽不依賴瀏覽器再補讀。
-const { data: initialBid, error: initialBidError } = await useAsyncData(
-  `auction-highest-${auctionId}`,
-  async () => {
-    if (!currentAuction.value) return []
-    const { data, error } = await supabase
-      .from('auction_bids')
-      .select('id, auction_id, user_name, amount, bid_time')
-      .eq('auction_id', auctionId)
-      .order('amount', { ascending: false })
-      .limit(1)
-    if (error) throw error
-    return data || []
-  }
-)
-if (import.meta.server)
-  setResponseStatus(auctionLoadError.value ? 503 : currentAuction.value ? 200 : 404)
+const { data: initialBid } = useLazyAsyncData(`auction-highest-${auctionId}`, async () => {
+  if (import.meta.client) return null
+  await auctionRequest
+  if (!currentAuction.value) return null
+  const { data, error } = await supabase
+    .from('auction_bids')
+    .select('id, auction_id, user_name, amount, bid_time')
+    .eq('auction_id', auctionId)
+    .order('amount', { ascending: false })
+    .limit(1)
+  if (error) throw error
+  return data || []
+})
+const requestEvent = useRequestEvent()
+if (requestEvent) {
+  onServerPrefetch(async () => {
+    await auctionRequest
+    setResponseStatus(requestEvent, auctionLoadError.value ? 503 : currentAuction.value ? 200 : 404)
+  })
+}
 const photos = computed(() => auctionPhotos(currentAuction.value?.images))
 const photoIndex = ref(0)
 const photoEl = ref(null)
@@ -154,6 +165,7 @@ let auctionChannel = null
 
 const isPlacingBid = ref(false)
 const bidsReady = ref(false)
+const bidSummaryKnown = computed(() => bidsReady.value || Array.isArray(initialBid.value))
 
 const currentBids = computed(() => {
   return [...realBids.value].sort((a, b) => b.amount - a.amount)
@@ -324,7 +336,7 @@ const loadBids = async (id = auctionId) => {
 }
 const refreshMetadata = async () => {
   if (disposed) return
-  if (metadataBusy || isPlacingBid.value) {
+  if (pending.value || metadataBusy || isPlacingBid.value) {
     metadataRefreshPending = true
     return
   }
@@ -354,6 +366,9 @@ const refreshMetadata = async () => {
     }
   }
 }
+watch(pending, (loading) => {
+  if (!loading && metadataRefreshPending) void refreshMetadata()
+})
 const refreshAuction = async () => {
   await Promise.all([loadBids(), refreshMetadata(), syncClock()])
 }
@@ -491,7 +506,7 @@ const siteData = computed(() => {
   if (currentAuction.value) {
     const a = currentAuction.value
     const summary = auctionShareDetails(a, {
-      known: bidsReady.value || !initialBidError.value,
+      known: bidSummaryKnown.value,
       highest: bidsReady.value
         ? (currentBids.value[0]?.amount ?? null)
         : (initialBid.value?.[0]?.amount ?? null),
@@ -1131,7 +1146,7 @@ const closePromo = () => promoModal.close()
               {{ bidsReady && !currentBids.length ? '起標價：' : '最高出價：' }}
             </span>
             <span class="highest-price">
-              {{ bidsReady || !initialBidError ? formatPrice(highestBidAmount) : '等待出價資料' }}
+              {{ bidSummaryKnown ? formatPrice(highestBidAmount) : '等待出價資料' }}
             </span>
           </div>
           <div class="price-row sub">

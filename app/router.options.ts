@@ -1,6 +1,7 @@
 import type { RouterConfig } from '@nuxt/schema'
 import { useNuxtApp } from '#app'
 import { useArticleListContext } from '~/composables/useArticleListContext'
+import { pageRenderKey } from '~/utils/page-render-key'
 
 // 全站 scrollBehavior（Lenis-aware）
 // 背景：全站以 Lenis 接管捲動，原生 savedPosition 還原不可靠；且 <NuxtPage :page-key>
@@ -85,7 +86,7 @@ export default <RouterConfig>{
       }
 
       // 等頁面內容 render 完成，Lenis 才量得到新高度
-      if (to.path === from.path) {
+      if (pageRenderKey(to) === pageRenderKey(from)) {
         requestAnimationFrame(() => requestAnimationFrame(run))
         return
       }

@@ -1,15 +1,12 @@
 <script setup>
 import { reviewedGeneContent } from '~/utils/reviewed-gene-content'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
-import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { useHead, useAsyncData, useSupabaseClient } from '#imports'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useHead, useLazyAsyncData, useRoute, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { sourceSegments } from '~/utils/source-links'
-
-definePageMeta({ key: (route) => route.fullPath })
 
 const route = useRoute()
 const store = useMainStore()
@@ -20,48 +17,53 @@ onMounted(() => {
   isHydrated.value = true
 })
 
-// 從路由參數取得要顯示的基因名稱，並進行解碼
-const geneName = decodeURIComponent(route.params.id)
+const geneName = computed(() => String(route.params.id || '').trim())
 const zeroGeneNote = computed(() =>
-  geneName === '零' ? '購買或配對前，請確認 Zero 與無紋的個體紀錄及繁殖者採用的遺傳模型。' : ''
+  geneName.value === '零'
+    ? '購買或配對前，請確認 Zero 與無紋的個體紀錄及繁殖者採用的遺傳模型。'
+    : ''
 )
 
 // [SEO] 為了在 SSR 期間取得資料，我們使用 useAsyncData。
 // 若 Store 中已經存在該筆資料，則直接拿來用；否則向資料庫查詢。
-const {
-  data: viewingGene,
-  pending,
-  error: geneError,
-  refresh: refreshGene
-} = await useAsyncData(`gene-${geneName}`, async () => {
-  if (store.genePages && store.genePages.length > 0) {
-    const found = store.genePages.find((g) => g.Name === geneName)
-    if (found) return reviewedGeneContent(found)
+const geneRequest = useLazyAsyncData(
+  () => `gene-${geneName.value}`,
+  async (_nuxt, { signal }) => {
+    const name = geneName.value
+    if (store.genePages && store.genePages.length > 0) {
+      const found = store.genePages.find((g) => g.Name === name)
+      if (found) return reviewedGeneContent(found)
+    }
+
+    const { data, error } = await supabase
+      .from('site_public_genetic_pages')
+      .select('*')
+      .eq('name', name)
+      .abortSignal(signal)
+      .maybeSingle()
+
+    if (error) throw new Error('基因資料暫時無法載入')
+    if (!data) return null
+
+    return reviewedGeneContent({
+      Name: data.name,
+      ImageURL: data.image_url,
+      Warning: data.warning,
+      Brief: data.brief,
+      Detail: data.detail,
+      Source: data.source,
+      // 🌟 新增欄位（後台未填則為 null，JSON-LD 會自動省略對應屬性）
+      EnglishName: data.english_name || null,
+      InheritanceMode: data.inheritance_mode || null,
+      DiscoveryYear: data.discovery_year || null,
+      OriginalBreeder: data.original_breeder || null
+    })
   }
-
-  const { data, error } = await supabase
-    .from('site_public_genetic_pages')
-    .select('*')
-    .eq('name', geneName)
-    .maybeSingle()
-
-  if (error) throw new Error('基因資料暫時無法載入')
-  if (!data) return null
-
-  return reviewedGeneContent({
-    Name: data.name,
-    ImageURL: data.image_url,
-    Warning: data.warning,
-    Brief: data.brief,
-    Detail: data.detail,
-    Source: data.source,
-    // 🌟 新增欄位（後台未填則為 null，JSON-LD 會自動省略對應屬性）
-    EnglishName: data.english_name || null,
-    InheritanceMode: data.inheritance_mode || null,
-    DiscoveryYear: data.discovery_year || null,
-    OriginalBreeder: data.original_breeder || null
-  })
-})
+)
+const { data: geneData, pending, error: geneError, refresh: refreshGene } = geneRequest
+const viewingGene = computed(() =>
+  geneData.value?.Name === geneName.value ? geneData.value : null
+)
 
 // HTML/段落 → 純文字（給 articleBody / wordCount 用）
 const toPlainText = (s) => {
@@ -72,9 +74,11 @@ const toPlainText = (s) => {
     .trim()
 }
 
-// 若是在客戶端且已取得資料，同步回 Store
-if (viewingGene.value && import.meta.client) {
-  store.viewingGene = viewingGene.value
+if (import.meta.client) {
+  watch(viewingGene, (gene) => (store.viewingGene = gene), { immediate: true })
+  onBeforeUnmount(() => {
+    if (store.viewingGene === viewingGene.value) store.viewingGene = null
+  })
 }
 
 const geneWarningText = computed(() => {
@@ -231,7 +235,7 @@ const siteData = computed(() => {
     title: geneError.value ? '基因資料暫時無法載入' : '找不到此基因',
     desc: geneError.value ? '請稍後重試，或返回基因圖鑑。' : '資料庫中找不到該基因條目',
     img: 'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85',
-    url: `https://www.genckobreeding.com/genes/${encodeURIComponent(geneName)}`,
+    url: `https://www.genckobreeding.com/genes/${encodeURIComponent(geneName.value)}`,
     type: 'website',
     script: []
   }
@@ -257,7 +261,7 @@ useHead({
   script: computed(() => siteData.value.script)
 })
 
-useContentResponse(viewingGene, pending, geneError)
+useContentResponse(viewingGene, pending, geneError, geneRequest)
 </script>
 
 <template>

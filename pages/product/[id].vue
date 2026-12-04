@@ -1,9 +1,9 @@
 <script setup>
 import { PURCHASE_POLICY } from '~/utils/customer-guidance'
 import { geneReferenceLink } from '~/utils/gene-reference'
-import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, onServerPrefetch, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useHead, useAsyncData, useSupabaseClient } from '#imports'
+import { useHead, useLazyAsyncData, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl, getImageSrcset, getDirectImageUrl, tryImageOrigin } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
@@ -13,11 +13,11 @@ import { getAnimalInquiryLink, getAnimalInquiryText } from '~/utils/animal-inqui
 import { auctionState } from '~/utils/auction-presentation'
 import { withRetry } from '~/utils/supabase-retry'
 import { animalGallery, readWithAnimalGallery } from '~/utils/animal-gallery.mjs'
-import { FEATURED_ANIMAL_PRICE_TEXT, isFeaturedAnimal, publicAnimalPrice } from '~/utils/featured-animal'
-
-definePageMeta({
-  key: (route) => route.fullPath
-})
+import {
+  FEATURED_ANIMAL_PRICE_TEXT,
+  isFeaturedAnimal,
+  publicAnimalPrice
+} from '~/utils/featured-animal'
 
 const route = useRoute()
 const formatProductPrice = (amount) =>
@@ -34,7 +34,7 @@ const isHydrated = ref(false)
 const mainPhotoRef = ref(null)
 
 // 展場設定於 SSR 先載入到 store，避免個體頁價格「先顯示原價再切成提示」的閃爍
-const { data: ssrSiteSettings } = await useAsyncData('product-site-settings', async () => {
+const siteSettingsRequest = useLazyAsyncData('product-site-settings', async () => {
   try {
     const { data, error } = await withRetry(
       (signal) =>
@@ -47,21 +47,32 @@ const { data: ssrSiteSettings } = await useAsyncData('product-site-settings', as
     return null
   }
 })
-if (ssrSiteSettings.value) store.siteSettings = ssrSiteSettings.value
+const { data: siteSettingsData, pending: siteSettingsPending } = siteSettingsRequest
+const syncSiteSettings = (settings) => {
+  if (settings) store.siteSettings = settings
+}
+if (import.meta.server) {
+  onServerPrefetch(async () => {
+    await siteSettingsRequest
+    syncSiteSettings(siteSettingsData.value)
+  })
+} else {
+  watch(siteSettingsData, syncSiteSettings, { immediate: true })
+}
 
-const {
-  data: currentProduct,
-  pending,
-  error: productError,
-  refresh: retryProduct
-} = await useAsyncData(`product-${productId}`, async () => {
+const productRequest = useLazyAsyncData(`product-${productId}`, async () => {
   if (!productId) return null
   try {
     const { data, error } = await withRetry(
       (signal) =>
         readWithAnimalGallery(
-          (fields) => supabase.from('site_public_animals').select(fields)
-            .eq('id', productId).abortSignal(signal).maybeSingle(),
+          (fields) =>
+            supabase
+              .from('site_public_animals')
+              .select(fields)
+              .eq('id', productId)
+              .abortSignal(signal)
+              .maybeSingle(),
           'id, species, morph, genes, gender_type, gender_value, birthday, listing_price, status, note, image_url, created_at, photo_updated_at, tags'
         ),
       { retries: 0, timeoutMs: 8000, label: 'product' }
@@ -95,6 +106,7 @@ const {
     throw e
   }
 })
+const { data: currentProduct, pending, error: productError, refresh: retryProduct } = productRequest
 
 // 目錄在返回頁面或重新連線後更新時，詳情的售價與售出狀態也同步更新。
 watch(
@@ -457,14 +469,19 @@ onMounted(() => {
   const photo = mainPhotoRef.value
   if (photo?.complete && photo.naturalWidth === 0) onMainPhotoError(photo)
   armPhotoDeadline()
-  if (currentProduct.value?.ID) {
-    const id = currentProduct.value.ID
+})
+
+watch(
+  () => (isHydrated.value ? currentProduct.value?.ID : null),
+  (id) => {
+    if (!id) return
     store.history = [id, ...(store.history || []).filter((x) => x !== id)].slice(0, 50)
     try {
       localStorage.setItem('gencko_history', JSON.stringify(store.history))
     } catch (e) {}
-  }
-})
+  },
+  { flush: 'post' }
+)
 
 const shareStatus = ref('')
 const manualShareUrl = ref('')
@@ -637,7 +654,7 @@ const generatePromo = async () => {
 
 const closePromo = () => promoModal.close()
 
-useContentResponse(currentProduct, pending, productError)
+useContentResponse(currentProduct, pending, productError, productRequest)
 </script>
 
 <template>
@@ -648,7 +665,7 @@ useContentResponse(currentProduct, pending, productError)
         <span>DETAIL / CARE / INQUIRE</span>
       </div>
       <div
-        v-if="isHydrated && pending"
+        v-if="isHydrated && (pending || siteSettingsPending)"
         class="detail-read-state"
         style="text-align: center; color: #888"
       >
@@ -706,15 +723,15 @@ useContentResponse(currentProduct, pending, productError)
               SOLD OUT
             </div>
             <div class="prod-img-link" v-if="activePhoto && !photoFailed">
-              <PhotoLens
-                :key="activePhoto"
-                :src="getCleanUrl(activePhoto, 1600)"
-                fit="contain"
-              >
+              <PhotoLens :key="activePhoto" :src="getCleanUrl(activePhoto, 1600)" fit="contain">
                 <img
                   :key="`${responsivePhoto ? 'responsive' : 'original'}-${directPhoto}`"
                   ref="mainPhotoRef"
-                  :src="directPhoto ? getDirectImageUrl(getCleanUrl(activePhoto)) : getCleanUrl(activePhoto)"
+                  :src="
+                    directPhoto
+                      ? getDirectImageUrl(getCleanUrl(activePhoto))
+                      : getCleanUrl(activePhoto)
+                  "
                   :srcset="responsivePhoto ? getImageSrcset(activePhoto) : undefined"
                   sizes="(max-width: 767px) calc(100vw - 24px), 55vw"
                   :alt="`${productModules.identity.morph}（${productModules.identity.id}）`"
@@ -731,7 +748,12 @@ useContentResponse(currentProduct, pending, productError)
               {{ photoFailed ? '照片載入失敗' : '尚無照片' }}
               <button v-if="photoFailed" type="button" @click="retryMainPhoto">重試照片</button>
             </div>
-            <div v-if="productModules.visuals.list.length > 1" class="product-gallery-thumbs" role="group" aria-label="個體照片">
+            <div
+              v-if="productModules.visuals.list.length > 1"
+              class="product-gallery-thumbs"
+              role="group"
+              aria-label="個體照片"
+            >
               <button
                 v-for="(photo, index) in productModules.visuals.list"
                 :key="photo"
@@ -740,7 +762,13 @@ useContentResponse(currentProduct, pending, productError)
                 :aria-pressed="photo === activePhoto"
                 @click="selectedPhotoIndex = index"
               >
-                <ArticleImage :src="getCleanUrl(photo, 160)" alt="" loading="lazy" sizes="64px" empty-text="無法載入" />
+                <ArticleImage
+                  :src="getCleanUrl(photo, 160)"
+                  alt=""
+                  loading="lazy"
+                  sizes="64px"
+                  empty-text="無法載入"
+                />
               </button>
             </div>
           </div>

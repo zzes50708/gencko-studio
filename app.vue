@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useHead, useNuxtApp, useLoadingIndicator } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getRouteTab } from '~/utils/route-tab'
+import { pageRenderKey } from '~/utils/page-render-key'
 import { getWishlistInquiryLink } from '~/utils/animal-inquiry'
 import { useOnline } from '@vueuse/core'
 import { parseHospitalFavorites } from '~/utils/hospitalFavorites'
@@ -29,7 +30,6 @@ watch(
   }
 )
 const router = useRouter()
-const pageKey = (pageRoute) => pageRoute.path
 // 淡出中的舊頁面已停止響應，不能再接收觸控或鍵盤輸入。
 const pageTransition = {
   name: 'page',
@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
       -->
       <NuxtErrorBoundary>
         <!-- 避免 query 變動（例如選購切換物種/篩選）就整頁卸載重掛，造成「噸級閃爍」 -->
-        <NuxtPage :page-key="pageKey" :transition="activePageTransition" />
+        <NuxtPage :page-key="pageRenderKey" :transition="activePageTransition" />
 
         <template #error="{ error, clearError }">
           <div

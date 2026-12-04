@@ -207,12 +207,9 @@ const hospWishlistItems = computed(() => {
   )
 })
 
-// 從 store 取得最近瀏覽紀錄 (反轉陣列確保最新在最前)
+// 商品頁將最新紀錄加到陣列開頭，保留原順序。
 const historyItems = computed(() => {
-  return store.history
-    .map((id) => store.inv.find((item) => item.ID === id))
-    .filter(Boolean)
-    .reverse()
+  return store.history.map((id) => store.inv.find((item) => item.ID === id)).filter(Boolean)
 })
 
 // --- 收藏操作邏輯 ---

@@ -469,8 +469,10 @@ describe('Phase 1 共用互動元件 contract', () => {
 
   it('Gene 詳情缺資料不觸發 406，loading 分支具備 hydration gate', () => {
     expect(genesDetail).toMatch(
-      /\.from\('site_public_genetic_pages'\)[\s\S]*?\.eq\('name', geneName\)[\s\S]*?\.maybeSingle\(\)/
+      /\.from\('site_public_genetic_pages'\)[\s\S]*?\.eq\('name', name\)[\s\S]*?\.maybeSingle\(\)/
     )
+    expect(genesDetail).toMatch(/useLazyAsyncData\(\(\) => `gene-\$\{geneName\.value\}`/)
+    expect(genesDetail).toContain('geneData.value?.Name === geneName.value')
     expect(genesDetail).toMatch(/const isHydrated = ref\(false\)/)
     expect(genesDetail).toContain('v-if="isHydrated && pending"')
     expect(genesDetail).toMatch(
@@ -598,7 +600,7 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(heroLabPage).toContain("getContext('webgl2')")
     expect(heroLabPage).toContain("matchMedia('(prefers-reduced-motion: reduce)')")
     expect(heroLabPage).toContain(':hero3d-enabled="hero3dEnabled"')
-    expect(heroDnaGecko).toContain("@webglcontextlost.capture=\"emit('scene-unavailable')\"")
+    expect(heroDnaGecko).toContain('@webglcontextlost.capture="emit(\'scene-unavailable\')"')
     expect(heroDnaGecko).toMatch(
       /<div\s+v-if="hero3dEnabled"\s+class="hero-canvas-shell"[\s\S]*?<LazyTresCanvas[\s\S]*?<\/LazyTresCanvas>/
     )
