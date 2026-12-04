@@ -60,3 +60,14 @@ test-results/
 
 # 本機版本保險備份，不上傳或部署
 .local-backups/
+
+/.scratch/
+
+# Local Serena configuration and cache
+/.serena/
+
+# Generated design audit evidence
+/design-plans/layout-audit-2026-10-27/
+/design-plans/layout-consistency-2026-10-06/
+/design-plans/layout-fixed-2026-10-27/
+/design-plans/ux-node-02-evidence/
