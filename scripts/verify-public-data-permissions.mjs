@@ -59,7 +59,7 @@ try {
       id text primary key, source text, species text, morph text, genes jsonb, gender_type text,
       gender_value text, birthday date, listing_price numeric, status text, is_breeder boolean,
       is_hot boolean, image_url text, note text, created_at timestamptz, tags jsonb,
-      photo_updated_at timestamptz, cost_price numeric, buyer_name text
+      photo_updated_at timestamptz, images jsonb, cost_price numeric, buyer_name text
     );
     create table public.articles(id text primary key,title text,category text,summary text,content text,
       image_url text,author text,status text,publish_date date,keywords text,faq jsonb);
@@ -83,7 +83,8 @@ try {
     '20261104063633_remove_unused_admin_access.sql',
     '20261111100210_shop_collection_management.sql',
     '20261112023636_shop_collection_breeder_cover_only.sql',
-    '20261112031437_shared_pet_only_collection.sql'
+    '20261112031437_shared_pet_only_collection.sql',
+    '20261201100411_public_featured_animal_price_and_gallery.sql'
   ]) await control.query(readMigration(file))
   for (const [name, uid] of Object.entries(ids)) {
     await control.query('insert into auth.users values ($1,$2)', [uid, { auction_admin: name !== 'member' }])
@@ -93,6 +94,10 @@ try {
     await control.query(`insert into public.animals(id,species,morph,status,image_url,cost_price,buyer_name)
       values($1,'豹紋守宮','隔離測試',$2,'/logo.png',100,'PRIVATE_FIXTURE')`, [id, status])
   }
+  await control.query(
+    'update public.animals set tags = $1::jsonb, images = $2::jsonb, listing_price = 1200 where id in (\'SALE\', \'SOLD\')',
+    [JSON.stringify(['特選']), JSON.stringify(['/logo.png', '/second-photo.webp'])]
+  )
   await control.query("insert into public.articles(id,title,content,status) values ('PUBLIC','公開測試','<p>fixture</p>','Published'),('DRAFT','草稿測試','PRIVATE_FIXTURE','Draft')")
   const anon = await connect('anon')
   const member = await connect('authenticated', ids.member)
@@ -105,6 +110,11 @@ try {
     const result = await anon.query('select * from public.site_public_animals order by id')
     assert.deepEqual(result.rows.map((row) => row.id), ['AUCTION','BREEDER','SALE','SOLD'])
     assert.ok(!result.fields.some((field) => ['cost_price','buyer_name'].includes(field.name)))
+    const featuredSale = result.rows.find((row) => row.id === 'SALE')
+    const featuredSold = result.rows.find((row) => row.id === 'SOLD')
+    assert.equal(featuredSale.listing_price, null)
+    assert.deepEqual(featuredSale.images, ['/logo.png', '/second-photo.webp'])
+    assert.equal(Number(featuredSold.listing_price), 1200)
     assert.deepEqual((await anon.query('select id from public.site_public_articles')).rows, [{ id: 'PUBLIC' }])
   })
   await check('匿名及一般會員無法讀原表或寫入公開投影', async () => {
