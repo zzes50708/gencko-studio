@@ -375,7 +375,7 @@ describe('Phase 1 共用互動元件 contract', () => {
       /\.from\('site_public_animals'\)[\s\S]*?\.eq\('id', productId\)[\s\S]*?\.maybeSingle\(\)/
     )
     expect(productDetail).toMatch(/const isHydrated = ref\(false\)/)
-    expect(productDetail).toContain('v-if="isHydrated && pending"')
+    expect(productDetail).toContain('v-if="isHydrated && (pending || siteSettingsPending)"')
     expect(productDetail).not.toContain(':to="`/identity/${productModules.identity.id}`"')
     expect(productDetail).not.toContain('點擊圖片可查看專屬電子身分證')
     for (const className of ['btn-share', 'btn-promo', 'btn-close-promo']) {
@@ -471,7 +471,7 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(genesDetail).toMatch(
       /\.from\('site_public_genetic_pages'\)[\s\S]*?\.eq\('name', name\)[\s\S]*?\.maybeSingle\(\)/
     )
-    expect(genesDetail).toMatch(/useLazyAsyncData\(\(\) => `gene-\$\{geneName\.value\}`/)
+    expect(genesDetail).toMatch(/useLazyAsyncData\(\s*\(\) => `gene-\$\{geneName\.value\}`/)
     expect(genesDetail).toContain('geneData.value?.Name === geneName.value')
     expect(genesDetail).toMatch(/const isHydrated = ref\(false\)/)
     expect(genesDetail).toContain('v-if="isHydrated && pending"')
