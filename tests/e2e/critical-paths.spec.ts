@@ -1,4 +1,3 @@
-import { expectTouchHeroFallback } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -41,11 +40,13 @@ test.describe('首頁 / 全站基礎結構', () => {
 
 test.describe('Hero Lab / 流暢度回歸', () => {
   test('Hero Lab 首頁在支援 WebGL 的桌面和手機都能操作旅程', async ({ page, isMobile }) => {
+    test.setTimeout(90000)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
+    await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
+    await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
     const progress = page.locator('#hero-lab-progress')
     if (isMobile) {
-      await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
-      await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.4))
       await expect.poll(async () => Number(await progress.inputValue())).toBeGreaterThan(0.25)
       return
@@ -57,16 +58,16 @@ test.describe('Hero Lab / 流暢度回歸', () => {
     await expect(progress).toHaveAttribute('aria-valuetext', /10%/)
   })
 
-  test('終章可倒回起始，離頁清除旅程狀態', async ({ page, isMobile }) => {
-    if (isMobile) await page.emulateMedia({ reducedMotion: 'reduce' })
+  test('Hero Lab 終章可倒回起始，離頁清除旅程狀態', async ({ page, isMobile }) => {
+    test.setTimeout(90000)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
+    await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
     if (isMobile) {
-      await expectTouchHeroFallback(page)
       await page
-        .getByRole('navigation', { name: 'Gencko 快速導覽' })
-        .getByRole('link', { name: '選購守宮', exact: true })
-        .click()
-      await expect(page).toHaveURL(/\/shop$/)
+        .getByRole('navigation', { name: '手機底部導覽' })
+        .getByRole('link', { name: '首頁', exact: true })
+        .tap()
     } else {
       const progress = page.locator('#hero-lab-progress')
       await expect(progress).toBeVisible()
@@ -75,8 +76,8 @@ test.describe('Hero Lab / 流暢度回歸', () => {
       await progress.press('Home')
       await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
       await page.getByRole('link', { name: '前往首頁', exact: true }).click()
-      await expect(page).toHaveURL(/\/home$/)
     }
+    await expect(page).toHaveURL(/\/home$/)
     await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
     expect(await page.evaluate(() => document.body.classList.contains('hero-lab-active'))).toBe(
       false

@@ -55,9 +55,10 @@ test('Hero Lab 原生觸控推進與底部首頁入口清理', async ({ browser,
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await expectTouchHeroFallback(page)
+  await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
+  await swipe(page, context)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50)
   await page.locator('.bottom-nav a[href="/home"]').click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)

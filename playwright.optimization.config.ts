@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /(?:optimization-acceptance|image-origin-fallback|runtime-stability|hero-loading|hero-interactions|hero-mobile-journey|data-read-resilience)\.spec\.ts/,
+  testMatch: /(?:optimization-acceptance|image-origin-fallback|runtime-stability|hero-interactions|data-read-resilience)\.spec\.ts/,
   workers: 1,
   timeout: 45000,
   expect: { timeout: 10000 },

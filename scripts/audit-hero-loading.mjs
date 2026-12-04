@@ -4,7 +4,9 @@ import { installPublicSnapshot } from './public-snapshot-routes.mjs'
 
 const root = process.env.AUDIT_URL
 if (!root || new URL(root).hostname !== '127.0.0.1') throw new Error('Local preview required')
-const snapshot = JSON.parse(readFileSync(process.env.GENCKO_PUBLIC_SNAPSHOT, 'utf8')).tables
+const snapshot = process.env.GENCKO_PUBLIC_SNAPSHOT
+  ? JSON.parse(readFileSync(process.env.GENCKO_PUBLIC_SNAPSHOT, 'utf8')).tables
+  : null
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL === 'chrome' ? 'chrome' : undefined, args: ['--enable-unsafe-swiftshader'] })
 const results = []
 const label = process.env.GENCKO_RESULT_LABEL || 'hero-loading'
@@ -12,7 +14,7 @@ mkdirSync('output/hero-loading', { recursive: true })
 try {
   for (const device of [{ width:390,touch:true }, { width:1024,touch:true }, { width:1440,touch:false }]) {
     const context = await browser.newContext({ baseURL:root, viewport:{width:device.width,height:900},
-      hasTouch:device.touch,isMobile:device.touch,serviceWorkers:'block', reducedMotion:'reduce' })
+      hasTouch:device.touch,isMobile:device.touch,serviceWorkers:'block', reducedMotion:'no-preference' })
     await installPublicSnapshot(context,snapshot)
     const page = await context.newPage(), scripts = [], pending = [], errors = []
     page.on('pageerror',e=>errors.push(e.message))
@@ -65,10 +67,8 @@ try {
       return app && !app.isHydrating
     },null,{timeout:35000})
     const hydratedMs=Date.now()-start
-    if(!device.touch) {
-      await page.locator('.hero-canvas').waitFor({state:'attached',timeout:30000})
-      await page.waitForFunction(()=>window.__heroFirstFrame!==null,null,{timeout:30000})
-    }
+    await page.locator('.hero-composite--ready canvas.hero-canvas').waitFor({state:'visible',timeout:60000})
+    await page.waitForFunction(()=>window.__heroFirstFrame!==null,null,{timeout:60000})
     await page.waitForTimeout(2000)
     await Promise.allSettled(pending)
     const metrics=await page.evaluate(()=>({ lcpMs:window.__heroLcp,lcpElement:window.__heroLcpDetails,cls:window.__heroCls,firstFrameMs:window.__heroFirstFrame,

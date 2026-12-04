@@ -1,28 +1,48 @@
 import { test, expect } from './fixtures/public-test'
 
-for (const width of [390, 1440]) {
-  test(`${width}px cold entry keeps the 3D stage while scripts load`, async ({ page }) => {
-    test.setTimeout(90000)
-    await page.setViewportSize({ width, height: 900 })
-    let resumeScripts!: () => void
-    const pendingScripts = new Promise<void>((resolve) => { resumeScripts = resolve })
-    await page.route('**/*', async (route) => {
-      if (route.request().resourceType() === 'script') await pendingScripts
-      await route.fallback()
+for (const { width, touch } of [
+  { width: 390, touch: true },
+  { width: 1024, touch: true },
+  { width: 1440, touch: false }
+]) {
+  test.describe(`${width}px ${touch ? 'touch' : 'desktop'}`, () => {
+    test.use({
+      viewport: { width, height: 900 },
+      isMobile: touch,
+      hasTouch: touch,
+      deviceScaleFactor: touch ? 3 : 1,
+      reducedMotion: 'no-preference'
     })
-    try {
-      await page.goto('/', { waitUntil: 'commit' })
-      await expect(page.locator('.hero-composite--pending .hero-mobile-fallback')).toBeAttached()
-      await expect(page.locator('.hero-mobile-fallback')).toBeHidden()
-      await expect(page.locator('.hero-underlay')).toBeHidden()
-    } finally {
-      resumeScripts()
-    }
 
-    await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({
-      timeout: 60000
+    test('cold entry reveals 3D without flashing the static fallback', async ({ page }) => {
+      test.setTimeout(90000)
+      let resumeScripts!: () => void
+      const pendingScripts = new Promise<void>((resolve) => { resumeScripts = resolve })
+      await page.route('**/*', async (route) => {
+        if (route.request().resourceType() === 'script') await pendingScripts
+        await route.fallback()
+      })
+      try {
+        await page.goto('/', { waitUntil: 'commit' })
+        await expect(page.locator('.hero-composite--pending .hero-mobile-fallback')).toBeAttached()
+        await expect(page.locator('.hero-mobile-fallback')).toBeHidden()
+        await expect(page.locator('.hero-underlay')).toBeHidden()
+      } finally {
+        resumeScripts()
+      }
+
+      const canvas = page.locator('.hero-composite--ready canvas.hero-canvas')
+      await expect(canvas).toBeVisible({ timeout: 60000 })
+      await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
+      if (touch) {
+        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+        await expect
+          .poll(() => canvas.evaluate((element: HTMLCanvasElement) =>
+            Math.abs(element.width - element.clientWidth)
+          ))
+          .toBeLessThanOrEqual(1)
+      }
     })
-    await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
   })
 }
 
