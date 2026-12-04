@@ -38,17 +38,15 @@
 
 在實作任何 UI 元件、特效（特別是上述的 3D 特效與現代 UI）時，請你務必嚴格遵守「優雅降級（Graceful Degradation）」原則。你必須清楚區分「有滑鼠的設備（Desktop）」與「觸控設備（Mobile）」，並套用以下限制：
 
-### 🚫 手機端/觸控設備「絕對禁止」事項 (Mobile Restrictions)
+### 📱 手機端與觸控設備的 3D 品質 (Mobile 3D Quality)
 
 當設備寬度低於 `md` (768px)，或是沒有精確游標 (`pointer: coarse` / no hover) 時：
 
-1. **禁止綁定滑鼠事件**：絕對不可在手機端註冊或執行 `@mousemove`, `@mouseenter`, `@mouseleave` 等監聽器，這會嚴重消耗手機效能。
+1. **保留必要的 3D**：允許載入 Hero 3D 與必要的 WebGL 場景。手機與觸控裝置應限制 DPR、減少粒子數，並視場景使用低階模型、簡化材質或停用高負載特效。保留必要的觸控與捲動操作。
 
-2. **禁止 Hover 作為唯一觸發條件**：手機沒有 Hover，任何需要 Hover 才能顯示的重要資訊必須「預設展開」或改為「點擊展開」。
+2. **關閉裝飾性游標互動**：手機端不註冊 `@mousemove`、`@mouseenter`、`@mouseleave` 等滑鼠追蹤監聽器，也不啟用游標視差、裝飾性 Tilt 或 Hover 發光。重要資訊預設可見，或可透過點擊展開。
 
-3. **禁止 3D 視差與游標追蹤**：禁止在手機端執行「3D 翻轉 (Tilt)」、「游標追蹤發光 (Spotlight/Glow)」等特效。
-
-4. **禁止高耗能背景**：禁止在手機端渲染大量的 Canvas 粒子、3D 模型、流星特效 (Meteors) 或複雜的 WebGL。請降級為靜態背景、CSS 漸層或單純的 SVG / 靜態 WebP。
+3. **靜態備援條件**：僅在裝置無法使用所需的 WebGL，或啟用 `prefers-reduced-motion: reduce` 時，切換到可操作的靜態備援。裝置寬度與游標能力用於選擇渲染品質。
 
 ### ✨ 電腦端「允許」的特效 (Desktop Capabilities)
 
@@ -64,9 +62,9 @@
 
 1. **CSS 判定**：請善用 CSS Media Queries (`@media (hover: hover)`) 或 Tailwind 的 `md:` 來控制特效區塊的顯示與隱藏。
 
-2. **JS/邏輯判定**：當動畫依賴 JS 渲染 3D 時，請務必先使用 `@vueuse/core` 的 `useMediaQuery('(hover: hover) and (pointer: fine)')`。只有在支援滑鼠的設備上，才允許掛載 `<canvas>` 或執行 WebGL 渲染迴圈。
+2. **JS/邏輯判定**：使用 `@vueuse/core` 的 `useMediaQuery` 判定裝置寬度與游標能力，套用場景品質與游標互動限制。掛載 3D 場景前，另外確認所需的 WebGL 可用且未啟用 `prefers-reduced-motion: reduce`。
 
-3. **手機端替代方案**：對於手機端，請使用輕量級的「滾動進入 (Scroll Reveal)」或是單純的 CSS 過渡 (Transition) 作為動畫替代方案。
+3. **非必要特效的替代方案**：手機端的裝飾性動畫可採用輕量的滾動進入或 CSS 過渡，並遵守系統的減少動態效果設定。
 
 ## Agent skills
 
