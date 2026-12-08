@@ -103,9 +103,9 @@
     "fontless": {
       "esbuild": "0.28.2"
     },
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.1",
     "@mapbox/node-pre-gyp": {
-      "tar": "8.0.0"
+      "tar": "8.0.2"
     }
   },
   "lint-staged": {
