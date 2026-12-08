@@ -24,7 +24,7 @@ for (const item of [
 ]) {
   test(`${item.path} 失敗可返回列表且重試按鈕可觸控`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 850 })
-    await page.goto('/stories')
+    await page.goto('/certificates')
     await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
     await page.route(`**/rest/v1/${item.table}?**`, (r) =>
       r.fulfill({ status: 400, json: { message: 'temporary failure' } })
@@ -40,14 +40,14 @@ for (const item of [
     await expect(error.getByRole('button', { name: item.back, exact: true })).toBeVisible()
     expect((await error.locator('button').first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await error.getByRole('button', { name: item.back, exact: true }).click()
-    await expect(page).toHaveURL(/\/stories$/)
+    await expect(page).toHaveURL(/\/certificates$/)
   })
 }
 
 test('手機爬櫃選單鍵盤焦點限制、Escape 還原及解鎖', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).click()
+  await page.getByRole('button', { name: '開始配置', exact: true }).click()
   await page.waitForFunction(
     () => !!(document.querySelector('.cabinet-select-trigger') as any)?.__vueParentComponent
   )

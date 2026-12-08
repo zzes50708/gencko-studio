@@ -14,6 +14,7 @@ import { recentArticles } from '~/utils/recent-articles'
 import { getWebPage, GECKO_TAXONS } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { seoDate } from '~/utils/seo-head'
+import { STUDIO_EVIDENCE_PATH } from '~/utils/site-constants'
 
 const store = useMainStore()
 const heroGeckoUrl = '/images/home-gecko.webp'
@@ -217,7 +218,7 @@ watch(
             <span>BREEDING · CARE · GENETICS</span>
           </div>
           <NuxtLink no-prefetch to="/" class="home-journey-link">
-            品牌介紹
+            品牌動畫
             <span aria-hidden="true">↗</span>
           </NuxtLink>
         </div>
@@ -299,14 +300,9 @@ watch(
               {{ showcasePaused ? '繼續個體展示' : '暫停個體展示' }}
             </span>
           </button>
-          <NuxtLink
-            no-prefetch
-            to="/shop"
-            class="sec-more"
-            style="text-decoration: none"
-            aria-label="查看更多熱門商品"
-          >
-            查看商店 &rarr;
+          <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--secondary btn-app--sm">
+            查看商店
+            <span aria-hidden="true">→</span>
           </NuxtLink>
         </div>
       </div>
@@ -428,9 +424,9 @@ watch(
           <h3>認識工作室</h3>
           <span class="home-trust__link">查看動畫 →</span>
         </NuxtLink>
-        <NuxtLink no-prefetch to="/why-gencko" class="home-trust__card">
+        <NuxtLink no-prefetch :to="STUDIO_EVIDENCE_PATH" class="home-trust__card">
           <span class="home-trust__index">02</span>
-          <h3>品牌與服務</h3>
+          <h3>品牌證據與服務</h3>
           <span class="home-trust__link">了解更多 →</span>
         </NuxtLink>
         <NuxtLink no-prefetch to="/buying-guide" class="home-trust__card">
@@ -905,7 +901,6 @@ watch(
 
 /* 🌟 Mobile App-like Optimizations */
 @media (max-width: 768px) {
-  /* 僅限手機：熱門精選移到最上方，取代 Hero 標題（Hero 主標隱藏、熱門精選標題隱藏） */
   .home-page-wrapper {
     display: flex;
     flex-direction: column;
@@ -949,16 +944,6 @@ watch(
     padding-inline: 10px;
     font-size: 0.9rem;
     text-align: center;
-  }
-
-  /* 僅限手機：熱門精選 header 整排移除（不顯示標題/查看更多，也不佔高度） */
-  .home-hot-picks .hot-picks-head {
-    display: none;
-  }
-
-  /* 僅限手機：縮減（按鈕/內容）與熱門精選卡片的距離 */
-  .hot-picks-head {
-    margin-bottom: 0;
   }
 
   .home-hot-picks .hot-marquee-mask {

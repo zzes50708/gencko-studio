@@ -1,8 +1,8 @@
 ﻿<script setup>
 import { computed, ref, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { useRoute } from 'vue-router'
-import { DESKTOP_NAV_GROUPS, getNavigationGroup } from '~/utils/site-navigation'
+import { DESKTOP_NAV_GROUPS, HOME_NAV_LINK, PROFILE_NAV_LINK, getNavigationGroup, isNavigationLinkActive } from '~/utils/site-navigation'
 import { useMainStore } from '~/stores/useMainStore' // ?? 撘 store
 
 const props = defineProps({
@@ -22,47 +22,32 @@ const navFocused = ref(false)
 const navIsHidden = computed(() => props.navHidden && !navFocused.value)
 const clickedMenu = ref(null)
 const canHover = useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')
-const dismissedMenu = ref(null)
+const desktopNav = ref(null)
 const activeGroup = computed(() => getNavigationGroup(route.path))
 
 const toggleMenu = (key) => {
   if (clickedMenu.value === key && openMenu.value === key) {
-    openMenu.value = null
-    clickedMenu.value = null
-    dismissedMenu.value = key
-  } else {
-    openMenu.value = key
-    clickedMenu.value = key
-    dismissedMenu.value = null
+    closeMenu()
+    return
   }
+  openMenu.value = key
+  clickedMenu.value = key
 }
 
 const closeMenu = () => {
   openMenu.value = null
   clickedMenu.value = null
-  dismissedMenu.value = null
-}
-
-const closeMenuForNavigation = () => {
-  dismissedMenu.value = dismissedMenu.value || openMenu.value || activeGroup.value
-  openMenu.value = null
-}
-
-const clearDismissedMenu = (key) => {
-  if (dismissedMenu.value === key) dismissedMenu.value = null
 }
 
 const dismissMenu = (event) => {
-  dismissedMenu.value = event.target.closest('.nav-item-dt')?.dataset.navKey || openMenu.value
-  openMenu.value = null
-  clickedMenu.value = null
+  if (!openMenu.value) return
+  const trigger = desktopNav.value?.querySelector(`[data-nav-key="${openMenu.value}"] .nav-disclosure`)
+  if (event.currentTarget.contains(document.activeElement)) trigger?.focus()
+  closeMenu()
 }
 
-const handleFocusOut = (event) => {
-  if (!event.currentTarget.contains(event.relatedTarget)) openMenu.value = null
-}
-
-watch(() => route.path, closeMenuForNavigation)
+watch(() => route.fullPath, closeMenu)
+onClickOutside(desktopNav, closeMenu)
 
 // 既有品牌圖的本機縮圖，避免導覽列依賴外部圖片代理。
 const navLogoUrl = '/pwa/nav-logo.webp'
@@ -81,7 +66,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
         <!-- Logo -->
         <NuxtLink
           no-prefetch
-          to="/"
+          :to="HOME_NAV_LINK.to"
           class="nav-left"
           @click="$emit('scroll-top')"
           style="
@@ -117,7 +102,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
         </NuxtLink>
 
         <!-- Desktop Menu -->
-        <div class="dt-nav" @keydown.esc="dismissMenu">
+        <div ref="desktopNav" class="dt-nav" @keydown.esc="dismissMenu">
           <div
             v-for="group in DESKTOP_NAV_GROUPS"
             :key="group.key"
@@ -125,34 +110,12 @@ const navLogoUrl = '/pwa/nav-logo.webp'
             class="nav-item-dt"
             :class="{
               active: activeGroup === group.key,
-              open: openMenu === group.key,
-              dismissed: dismissedMenu === group.key
+              open: openMenu === group.key
             }"
-            @focusout="handleFocusOut"
-            v-on="
-              canHover
-                ? {
-                    mouseenter: () => {
-                      openMenu = group.key
-                      dismissedMenu = null
-                    },
-                    mouseleave: () => {
-                      closeMenu()
-                      clearDismissedMenu(group.key)
-                    }
-                  }
-                : {}
-            "
+            @focusout="!$event.currentTarget.contains($event.relatedTarget) && closeMenu()"
+            @mouseenter="canHover && !clickedMenu && (openMenu = group.key)"
+            @mouseleave="canHover && !clickedMenu && !$event.currentTarget.contains($event.currentTarget.ownerDocument.activeElement) && closeMenu()"
           >
-            <NuxtLink
-              no-prefetch
-              :to="group.to"
-              class="nav-item-dt-link"
-              @focus="openMenu = group.key"
-              @click="dismissMenu"
-            >
-              {{ group.label }}
-            </NuxtLink>
             <button
               type="button"
               class="nav-disclosure"
@@ -161,6 +124,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
               :aria-label="`${group.label}選單`"
               @click="toggleMenu(group.key)"
             >
+              {{ group.label }}
               <span aria-hidden="true">▾</span>
             </button>
             <div
@@ -173,7 +137,8 @@ const navLogoUrl = '/pwa/nav-logo.webp'
                 v-for="link in group.links"
                 :key="link.to"
                 :to="link.to"
-                @click="dismissMenu"
+                :aria-current="isNavigationLinkActive(route.path, link.to) ? 'page' : undefined"
+                @click="closeMenu"
               >
                 <span>{{ link.label }}</span>
                 <span class="nav-menu-arrow" aria-hidden="true">↗</span>
@@ -186,14 +151,14 @@ const navLogoUrl = '/pwa/nav-logo.webp'
         <div class="nav-right">
           <NuxtLink
             no-prefetch
-            to="/home"
+            :to="HOME_NAV_LINK.to"
             class="btn-app btn-app--ghost btn-app--sm btn-app--pill home-btn"
             :class="{ active: activeGroup === 'home' }"
             :aria-current="activeGroup === 'home' ? 'page' : undefined"
             style="text-decoration: none; display: flex; align-items: center"
             title="首頁"
           >
-            首頁
+            {{ HOME_NAV_LINK.label }}
           </NuxtLink>
 
           <button
@@ -223,14 +188,14 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 
           <NuxtLink
             no-prefetch
-            to="/profile"
+            :to="PROFILE_NAV_LINK.to"
             class="btn-app btn-app--ghost btn-app--sm btn-app--pill member-btn"
             :class="{ active: activeGroup === 'profile' }"
             :aria-current="activeGroup === 'profile' ? 'page' : undefined"
             style="text-decoration: none; display: flex; align-items: center"
             title="會員"
           >
-            會員
+            {{ PROFILE_NAV_LINK.label }}
           </NuxtLink>
 
           <!-- ?? ? ClientOnly 閫?捱隡箸??刻??汗?冽?摮?銝?渡? Mismatch -->
@@ -332,28 +297,17 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 .nav-item-dt.active {
   border-bottom: 3px solid var(--pri);
 }
-.nav-item-dt-link {
-  color: inherit;
-  text-decoration: none;
+.nav-disclosure {
   display: inline-flex;
   align-items: center;
-  height: 100%;
-}
-.nav-item-dt-link:visited {
-  color: inherit;
-}
-
-/* Dropdown */
-.nav-disclosure {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: var(--control-min-height);
-  min-height: var(--control-min-height);
+  gap: 6px;
+  min-height: 44px;
   padding: 0;
-  color: inherit;
   border: 0;
   background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
   cursor: pointer;
 }
 .nav-disclosure span {
@@ -363,7 +317,6 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   transform: rotate(180deg);
 }
 .nav-disclosure:focus-visible,
-.nav-item-dt-link:focus-visible,
 .dt-dropdown a:focus-visible {
   outline: 2px solid var(--pri);
   outline-offset: 2px;
@@ -747,15 +700,11 @@ const navLogoUrl = '/pwa/nav-logo.webp'
     display: none;
   }
 }
-.nav-item-dt-link {
-  min-height: 44px;
-}
 @media (min-width: 768px) and (pointer: coarse) {
   .nav-item-dt {
     padding-inline: 4px;
   }
   .nav-disclosure {
-    width: 44px;
     min-width: 44px;
   }
 }

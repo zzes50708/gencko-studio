@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,11 +16,12 @@ const store = useMainStore()
 const route = useRoute()
 const router = useRouter()
 const track = useAnalytics()
+const { catalogReturn, returnToCatalog } = useCatalogReturn()
 
 // 清空比較並回選購（合併為方法，避免行內多語句被 prettier 拆掉分號而解析失敗）
 const clearAndGoShop = () => {
   store.clearCompare()
-  router.push('/shop')
+  returnToCatalog()
 }
 onMounted(() => {
   store.restoreCompare()
@@ -79,7 +81,7 @@ const cmpBreadcrumbLd = {
     {
       '@type': 'ListItem',
       position: 2,
-      name: '線上選購',
+      name: SITE_NAV_LABELS['/shop'],
       item: 'https://www.genckobreeding.com/shop'
     },
     { '@type': 'ListItem', position: 3, name: '個體比較', item: cmpUrl }
@@ -290,7 +292,12 @@ const removeItem = (id) => {
       </div>
       <div v-if="ids.length > 0" class="compare-header__actions">
         <span class="compare-count">已選擇 {{ ids.length }} / 3 隻</span>
-        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--ghost btn-app--sm back-btn">
+        <NuxtLink
+          no-prefetch
+          :to="catalogReturn"
+          class="btn-app btn-app--ghost btn-app--sm back-btn"
+          @click.capture="returnToCatalog"
+        >
           返回商城
         </NuxtLink>
         <button
@@ -331,7 +338,12 @@ const removeItem = (id) => {
       <p class="empty-compare__index" aria-hidden="true">00 / 03</p>
       <h2 id="empty-title">尚未選擇任何個體</h2>
       <p>回到商城加入最多三隻個體，就能在這裡直接比較基因與價格。</p>
-      <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--primary btn-app--md">
+      <NuxtLink
+        no-prefetch
+        :to="catalogReturn"
+        class="btn-app btn-app--primary btn-app--md"
+        @click.capture="returnToCatalog"
+      >
         前往選購
       </NuxtLink>
     </section>

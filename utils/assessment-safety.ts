@@ -20,7 +20,7 @@ export function readinessConclusion(
       max: 100,
       grade: '待準備',
       title: '請先補齊關鍵準備',
-      desc: `目前有 ${criticalCount} 項關鍵條件尚未到位，請先處理下方嚴重問題，再決定是否迎接守宮。分數僅供學習參考。`
+      desc: `目前有 ${criticalCount} 項關鍵條件尚未到位，請先補齊，再決定是否迎接守宮。分數僅供學習參考。`
     }
   return (
     results.find((result) => score >= result.min && score <= result.max) ||

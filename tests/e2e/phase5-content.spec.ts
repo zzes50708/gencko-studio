@@ -81,10 +81,12 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
   test('新手 Hub 串接認識、照護、評估、健康與 FAQ', async ({ page }) => {
     await page.goto('/start-here')
 
-    const hub = page.getByTestId('newcomer-roadmap')
+    const hub = page.getByRole('main')
     await expect(hub).toBeVisible()
-    for (const href of ['/guide', '/care', '/qs', '/health', '/faq']) {
-      await expect(hub.locator(`a[href="${href}"]`)).toBeVisible()
+    await expect(hub.locator('#guide-species')).toBeVisible()
+    await expect(hub.locator('a[href="#guide-species"]')).toHaveCount(0)
+    for (const href of ['/care', '/qs', '/health', '/hospital']) {
+      await expect(hub.locator(`a[href="${href}"]`).first()).toBeVisible()
     }
 
     await page.setViewportSize({ width: 390, height: 844 })
@@ -148,21 +150,23 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
 
   test('購買流程與品牌信任形成可返回的決策鏈', async ({ page }) => {
     await page.goto('/buying-guide')
-    const flow = page.getByTestId('purchase-decision-path')
+    const flow = page.getByRole('navigation', { name: '購買相關資源' })
     await expect(flow).toBeVisible()
-    await expect(flow.locator('a[href="/why-gencko"]')).toBeVisible()
+    await expect(flow.locator('a[href="/about#studio-evidence"]')).toBeVisible()
     await expect(flow.locator('a[href="/faq?category=purchase"]')).toBeVisible()
-    await expect(flow.locator('a[href="/shop"]')).toBeVisible()
+    await expect(
+      page.getByRole('list', { name: '購買流程步驟' }).locator('a[href="/shop"]')
+    ).toBeVisible()
 
     await page.goto('/why-gencko')
-    const trust = page.getByTestId('trust-evidence-map')
+    const trust = page.getByRole('region', { name: '品牌證據與服務' })
     await expect(trust).toBeVisible()
-    await expect(trust.locator('a[href="/buying-guide"]').first()).toBeVisible()
-    await expect(trust.locator('a[href="/care"]').first()).toBeVisible()
-    await expect(trust.locator('a[href="/hospital"]').first()).toBeVisible()
+    await expect(trust.locator('a[href="/buying-guide#unboxing"]')).toBeVisible()
+    await expect(trust.locator('a[href="/certificates"]')).toBeVisible()
+    await expect(trust.getByRole('link', { name: '聯絡官方 LINE' })).toBeVisible()
   })
 
-  test('照護、介紹、案例與會員頁保有明確下一步', async ({ page }) => {
+  test('照護、介紹與會員頁保有明確下一步', async ({ page }) => {
     await page.goto('/care')
     const careMap = page.getByTestId('care-decision-map')
     await expect(careMap.locator('a[href="/health"]')).toBeVisible()
@@ -170,10 +174,8 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
     await expect(careMap.locator('a[href="/articles"]')).toBeVisible()
 
     await page.goto('/guide')
-    await expect(page.getByTestId('guide-orientation-map')).toBeVisible()
+    await expect(page.getByRole('table', { name: '豹紋守宮與肥尾守宮差異' })).toBeVisible()
 
-    await page.goto('/stories')
-    await expect(page.getByTestId('stories-holding-page')).toContainText('內容整理中')
 
     await page.goto('/profile')
     const dashboard = page.getByTestId('member-dashboard')
@@ -192,7 +194,7 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
     )
     expect(new Set(decisionY).size).toBe(2)
 
-    const indexButtons = page.locator('.care-reading-index-links button')
+    const indexButtons = page.getByRole('navigation', { name: '飼養章節導覽' }).getByRole('link')
     await expect(indexButtons).toHaveCount(4)
     const indexY = await indexButtons.evaluateAll((buttons) =>
       buttons.map((button) => Math.round(button.getBoundingClientRect().top))

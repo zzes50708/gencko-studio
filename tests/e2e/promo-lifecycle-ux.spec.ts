@@ -9,7 +9,7 @@ test('圖卡生成限制重複呼叫，切頁後圖片失敗不打斷新頁', as
     })
   )
   await page.route('**/rest/v1/site_settings**', (r) => r.fulfill({ json: null }))
-  await page.goto('/stories')
+  await page.goto('/certificates')
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
   await page.evaluate(() =>
     (document.querySelector('#__nuxt') as any).__vue_app__.config.globalProperties.$router.push(
@@ -39,7 +39,7 @@ test('圖卡生成限制重複呼叫，切頁後圖片失敗不打斷新頁', as
     const count = images.length
     await (
       document.querySelector('#__nuxt') as any
-    ).__vue_app__.config.globalProperties.$router.push('/stories')
+    ).__vue_app__.config.globalProperties.$router.push('/certificates')
     images.forEach((image) => image.onerror(new Error('圖片失敗')))
     await Promise.all([a, b])
     window.Image = OriginalImage
@@ -47,5 +47,5 @@ test('圖卡生成限制重複呼叫，切頁後圖片失敗不打斷新頁', as
     return { count, alerts }
   })
   expect(result).toEqual({ count: 1, alerts: 0 })
-  await expect(page).toHaveURL(/\/stories$/)
+  await expect(page).toHaveURL(/\/certificates$/)
 })

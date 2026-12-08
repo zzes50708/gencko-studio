@@ -35,6 +35,7 @@ test('品牌介紹原生滑動、導覽鍵盤隔離與離頁捲動恢復', async
   await page.locator('.bottom-nav button').filter({ hasText: '工具' }).focus()
   await page.keyboard.press('ArrowDown')
   expect(await scene()).toBe(0)
+  await page.locator('.stage').scrollIntoViewIfNeeded()
   await page.locator('.stage').click({ position: { x: 30, y: 300 } })
   await swipe(page, context)
   await expect.poll(scene).toBeGreaterThan(0)
@@ -46,7 +47,32 @@ test('品牌介紹原生滑動、導覽鍵盤隔離與離頁捲動恢復', async
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
   await context.close()
 })
-test('Hero Lab 原生觸控推進與底部首頁入口清理', async ({ browser, baseURL }) => {
+test('手機品牌證據與場景依序顯示，頁面可直接捲動', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 850 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce'
+  })
+  try {
+    const page = await context.newPage()
+    await page.goto('/about')
+    await expect(page.locator('.about-loader')).toBeHidden()
+    const evidence = page.getByRole('region', { name: '品牌證據與服務' })
+    await expect(evidence.getByRole('heading', { level: 1 })).toBeInViewport()
+    await expect(page.getByRole('link', { name: '查看品牌證據' })).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe('hidden')
+    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+    const stage = page.locator('.stage')
+    await stage.scrollIntoViewIfNeeded()
+    await expect(stage).toBeInViewport()
+  } finally {
+    await context.close()
+  }
+})
+
+test('Hero Lab 原生觸控推進與首頁入口清理', async ({ browser, baseURL }) => {
   test.setTimeout(90000)
   const context = await browser.newContext({
     baseURL,
@@ -59,7 +85,7 @@ test('Hero Lab 原生觸控推進與底部首頁入口清理', async ({ browser,
   await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
   await swipe(page, context)
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50)
-  await page.locator('.bottom-nav a[href="/home"]').click()
+  await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
   expect(await page.evaluate(() => document.body.classList.contains('hero-lab-active'))).toBe(false)
@@ -104,8 +130,8 @@ test('Hero Lab 替代入口返回清除根頁樣式', async ({ page, isMobile })
   await page.goto('/hero-lab')
   if (isMobile) await expectTouchHeroFallback(page)
   else await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
-  if (isMobile) await page.getByRole('navigation', { name: '手機底部導覽' }).getByRole('link', { name: '首頁', exact: true }).click()
-  else await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+  await page.getByRole('link', { name: '前往首頁', exact: true }).click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
   expect(

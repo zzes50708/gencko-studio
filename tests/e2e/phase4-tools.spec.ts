@@ -105,19 +105,7 @@ test.describe('Phase 4 專業工具資訊架構', () => {
     await page.goto('/health')
     await ready(page)
 
-    const healthNav = page.getByRole('navigation', { name: '健康工具導覽' })
-    const navLinks = healthNav.getByRole('link')
-    await expect(navLinks).toHaveCount(2)
-    const linkBoxes = await navLinks.evaluateAll((links) =>
-      links.map((link) => {
-        const rect = link.getBoundingClientRect()
-        return { top: Math.round(rect.top), right: rect.right }
-      })
-    )
-    expect(linkBoxes[0].top).toBe(linkBoxes[1].top)
-    expect(linkBoxes.every(({ right }) => right <= 390)).toBe(true)
-
-    await page.locator('.h-entry-card--urgent').click()
+    await page.getByRole('button', { name: '開始緊急快篩', exact: true }).click()
     const progress = page.getByRole('progressbar', { name: '問卷作答進度' })
     await expect(progress).toHaveAttribute('aria-valuenow', '0')
 

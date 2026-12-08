@@ -20,7 +20,7 @@ for (const [label, draft] of [
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto('/merch')
-    await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+    await page.getByRole('button', { name: '開始配置', exact: true }).tap()
     await expect(page.getByRole('button', { name: '層數', exact: true })).toContainText(
       label === '超出範圍設定' ? '8' : '4'
     )
@@ -40,7 +40,7 @@ test('版本更新重新載入後恢復配置，不自動生成手機模型', as
   })
   const page = await context.newPage()
   await page.goto('/merch')
-  const launch = page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })
+  const launch = page.getByRole('button', { name: '開始配置', exact: true })
   await launch.tap()
   await page.getByRole('button', { name: '層數', exact: true }).tap()
   await page

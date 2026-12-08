@@ -15,11 +15,11 @@ test('手機未開啟時不下載工作區與 3D 程式', async ({ browser, base
   })
   await page.goto('/merch')
   await expect(
-    page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })
+    page.getByRole('button', { name: '開始配置', exact: true })
   ).toBeVisible()
   await page.waitForTimeout(300)
   expect(requests).toHaveLength(0)
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '層數', exact: true }).tap()
   const rows = page.getByRole('dialog', { name: '層數', exact: true })
@@ -46,7 +46,7 @@ test('關閉手機模型會釋放幾何資源，重新開啟保留配置', async
   })
   const page = await context.newPage()
   await page.goto('/merch')
-  const launcher = page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })
+  const launcher = page.getByRole('button', { name: '開始配置', exact: true })
   await launcher.tap()
   await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
@@ -90,7 +90,7 @@ test('GPU context 遺失後可在同一配置重試', async ({ browser, baseURL 
   })
   const page = await context.newPage()
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await page.getByRole('button', { name: '層數', exact: true }).tap()
   await page
     .getByRole('dialog', { name: '層數', exact: true })

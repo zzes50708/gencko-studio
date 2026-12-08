@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MOBILE_NAV_ITEMS, getNavigationGroup } from '~/utils/site-navigation'
+import { MOBILE_NAV_ITEMS, getNavigationGroup, isNavigationLinkActive } from '~/utils/site-navigation'
 import { useMainStore } from '~/stores/useMainStore'
 import { useMediaQuery } from '@vueuse/core'
 
@@ -21,7 +21,7 @@ const currentItem = computed(() => navItems.find((item) => item.key === activeSh
 
 const isActive = (key) =>
   activeGroup.value === key ||
-  (key === 'more' && ['brand', 'profile', 'hero'].includes(activeGroup.value))
+  (key === 'more' && (activeGroup.value === 'brand' || activeGroup.value === 'profile'))
 
 const setTriggerRef = (key, el) => {
   if (el) triggerRefs.set(key, el)
@@ -159,7 +159,7 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
                   v-for="link in section.links"
                   :key="link.to"
                   :to="link.to"
-                  :aria-current="route.path === link.to ? 'page' : undefined"
+                  :aria-current="isNavigationLinkActive(route.path, link.to) ? 'page' : undefined"
                   class="sheet-item"
                   @click.prevent="navigateFromSheet(link.to)"
                 >

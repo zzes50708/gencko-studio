@@ -108,6 +108,9 @@ describe('AI 公開來源導覽', () => {
     expect(text).toContain('Gencko Breeding Studio')
     expect(text).not.toMatch(/捷客|創辦人|完整純文字知識庫|後續將/)
     expect(text).toContain(`${SITE_URL}/buying-guide`)
+    expect(text).toContain(`${SITE_URL}/about#studio-evidence`)
+    expect(text).toContain(`${SITE_URL}/start-here#guide-species`)
+    expect(text).not.toMatch(/\/stories\b|\/why-gencko\b|\/guide\b/)
     expect(text).toContain('不是已確認的性別')
   })
   it('問答文字版與網站 FAQ 同源，不另維護一份答案', () => {

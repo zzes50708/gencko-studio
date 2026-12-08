@@ -156,7 +156,7 @@ test('手機分享配置優先於舊草稿，還原後仍須確認生成', async
     })
   })
   await page.goto('/merch#' + hash)
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await expect(page.getByRole('button', { name: '層數', exact: true })).toContainText('6')
   await expect(page.getByRole('button', { name: '每層抽數', exact: true })).toContainText('3')
   await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()

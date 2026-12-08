@@ -176,6 +176,8 @@ test('短文章不顯示多餘章節操作，真正不存在的文章仍可返�
   })
   await page.locator('.article-entry[href="/articles/ART-011"]').click()
   await expect(page.locator('.reader-header h1')).toHaveText('短篇閱讀驗證')
+  await expect(page.locator('.reader-summary, .article-hero-image')).toHaveCount(0)
+  await expect(page.locator('.reader-content')).toContainText('測試用內容')
   await expect(page.locator('.reader-outline')).toHaveCount(0)
   await page.unrouteAll()
   await page.goto('/articles/ART-UX-NOT-FOUND')

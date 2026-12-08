@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { FOOTER_NAV_GROUPS } from '~/utils/site-navigation'
+import { FOOTER_NAV_GROUPS, HOME_NAV_LINK, isNavigationLinkActive } from '~/utils/site-navigation'
 import { SOCIAL_LINKS } from '~/utils/site-constants'
+
+const route = useRoute()
 </script>
 
 <template>
   <footer class="site-footer">
     <div class="footer-inner">
       <div class="footer-brand">
-        <NuxtLink no-prefetch to="/" class="brand-name">GENCKO</NuxtLink>
+        <NuxtLink no-prefetch :to="HOME_NAV_LINK.to" class="brand-name">GENCKO</NuxtLink>
         <p>專業豹紋守宮選育工作室</p>
         <div class="social-links" aria-label="Gencko 社群與客服">
           <a :href="SOCIAL_LINKS.line" target="_blank" rel="noopener noreferrer">LINE</a>
@@ -18,8 +20,14 @@ import { SOCIAL_LINKS } from '~/utils/site-constants'
 
       <nav class="footer-navigation" aria-label="頁尾導覽">
         <section v-for="group in FOOTER_NAV_GROUPS" :key="group.label" class="footer-group">
-          <h2>{{ group.label }}</h2>
-          <NuxtLink no-prefetch v-for="link in group.links" :key="link.to" :to="link.to">
+          <h2 v-if="group.label !== HOME_NAV_LINK.label">{{ group.label }}</h2>
+          <NuxtLink
+            v-for="link in group.links"
+            :key="link.to"
+            :to="link.to"
+            :aria-current="isNavigationLinkActive(route.path, link.to) ? 'page' : undefined"
+            no-prefetch
+          >
             {{ link.label }}
           </NuxtLink>
         </section>
@@ -98,23 +106,26 @@ import { SOCIAL_LINKS } from '~/utils/site-constants'
 }
 .footer-navigation {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(20px, 4vw, 52px);
 }
 .footer-group {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: 0;
 }
 .footer-group h2 {
-  margin: 0 0 12px;
+  margin: 0 0 4px;
   color: var(--txt);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
 .footer-group a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--txt-muted);
   font-size: 0.76rem;
   font-weight: 400;
@@ -123,10 +134,10 @@ import { SOCIAL_LINKS } from '~/utils/site-constants'
 }
 .brand-name,
 .social-links a,
-.footer-group h2,
-.footer-group a {
+.footer-group h2 {
   white-space: nowrap;
 }
+.footer-group a[aria-current='page'],
 .footer-group a:hover,
 .social-links a:hover {
   color: var(--pri);

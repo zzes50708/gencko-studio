@@ -13,7 +13,7 @@ for (const width of [320, 390])
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto('/merch')
-    const launch = page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })
+    const launch = page.getByRole('button', { name: '開始配置', exact: true })
     await expect(launch).toBeVisible()
     await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
     await launch.tap()
@@ -73,10 +73,16 @@ for (const width of [320, 390])
 test('電腦維持頁內模型與即時更新', async ({ page }) => {
   test.setTimeout(60000)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/merch')
-  await expect(page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })).toHaveCount(
-    0
+  test.skip(
+    await page.evaluate(() => !matchMedia('(hover: hover) and (pointer: fine)').matches),
+    '此案例只驗證精確游標環境下的頁內配置。'
   )
+  await page.goto('/merch')
+  await expect(page.getByRole('button', { name: '開始配置', exact: true })).toHaveCount(0)
+  const configure = page.getByRole('link', { name: '開始配置', exact: true })
+  await expect(configure).toHaveAttribute('href', '#cabinet-configurator')
+  await configure.press('Enter')
+  await expect(page.locator('#cabinet-configurator')).toBeFocused()
   await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
     timeout: 30000
@@ -90,3 +96,30 @@ test('電腦維持頁內模型與即時更新', async ({ page }) => {
   })
   await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toHaveCount(0)
 })
+
+for (const width of [320, 1440]) {
+  test(`${width}px 首屏兩個入口及需求表單可直接使用`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 })
+    await page.goto('/merch')
+    const hero = page.locator('.cabinet-hero')
+    await expect(hero).toContainText('規劃中・尚未開始販售')
+    const actions = hero.locator('a, button')
+    await expect(actions).toHaveText(['開始配置', '整理需求'])
+    for (const action of await actions.all()) {
+      expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await expect(action).toBeInViewport()
+    }
+    await hero.getByRole('link', { name: '整理需求', exact: true }).press('Enter')
+    await expect(page).toHaveURL(/\/merch#cabinet-inquiry$/)
+    await expect(page.locator('#cabinet-inquiry')).toBeFocused()
+    await page.getByLabel('物種與數量').fill('豹紋守宮 3 隻')
+    await expect(page.getByLabel('需求摘要')).toHaveValue(/豹紋守宮 3 隻/)
+    await expect(page.getByRole('button', { name: '複製需求摘要' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /開啟 Gencko LINE/ })).toHaveAttribute(
+      'href',
+      /line\.me/
+    )
+    await expect(page.getByRole('heading', { name: '加購配件參考' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}

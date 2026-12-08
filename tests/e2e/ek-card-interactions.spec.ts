@@ -177,19 +177,10 @@ test('觸控介面保持平面，閱讀入口預設可見', async ({ browser, ba
   await context.close()
 })
 
-test('品牌服務卡把展示與真實入口連在一起', async ({ page }) => {
+test('品牌證據的證書入口可用鍵盤操作', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await open(page, '/why-gencko')
-  const card = page.locator('.overview-card').first()
-  await expect(card.locator('.hover-action')).toContainText('查看個體證書')
-  await card.focus()
-  await expect
-    .poll(() =>
-      card
-        .locator('.hover-action')
-        .evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el, '::before').transform).a)
-    )
-    .toBeGreaterThan(0.99)
-  await expect(card).toHaveAttribute('href', '/certificates')
-  await card.screenshot({ path: 'output/ek-cards/brand-hover.png', animations: 'disabled' })
+  await open(page, '/about#studio-evidence')
+  const certificate = page.getByRole('link', { name: '查詢個體證書' })
+  await certificate.press('Enter')
+  await expect(page).toHaveURL(/\/certificates$/)
 })

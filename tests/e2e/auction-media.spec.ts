@@ -52,7 +52,7 @@ async function fixture(page: any, options: any = {}) {
       return route.fulfill({ status: 404, body: '', headers: { 'cache-control': 'no-store' } })
     return route.fulfill({ contentType: 'image/png', body: png })
   })
-  await page.goto('/stories', { waitUntil: 'domcontentloaded' })
+  await page.goto('/certificates', { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(
     () =>
       !!(

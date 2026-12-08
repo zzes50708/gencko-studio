@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { computed, ref, watch } from 'vue'
@@ -130,7 +131,7 @@ const genesBreadcrumbLd = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '守宮基因圖鑑', item: genesUrl }
+    { '@type': 'ListItem', position: 2, name: SITE_NAV_LABELS['/genes'], item: genesUrl }
   ]
 }
 

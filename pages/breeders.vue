@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { formatAnimalSex } from '~/utils/incubation-sex'
 import { computed, onMounted, ref } from 'vue'
@@ -140,7 +141,7 @@ const breedersBreadcrumbLd = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '種群展示', item: breedersUrl }
+    { '@type': 'ListItem', position: 2, name: SITE_NAV_LABELS['/breeders'], item: breedersUrl }
   ]
 }
 

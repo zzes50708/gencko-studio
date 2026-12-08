@@ -513,12 +513,6 @@
   .connection-status {
     top: calc(env(safe-area-inset-top, 0px) + 8px);
   }
-  body.hero-lab-active .bottom-nav {
-    display: flex !important;
-  }
-  body.hero-lab-active .hero-lab-home-link {
-    display: none !important;
-  }
 }
 
 @media (max-width: 767px) {
@@ -527,13 +521,6 @@
   }
   #main-content .calc-reverse-parents-panel {
     z-index: 11000;
-  }
-}
-
-@media (max-width: 767px) {
-  body.hero-lab-active .hero-lab {
-    height: calc(100dvh - var(--mobile-nav-height));
-    bottom: var(--mobile-nav-height);
   }
 }
 

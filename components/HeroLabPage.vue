@@ -1,16 +1,41 @@
 <script setup lang="ts">
 import { useHead } from '#imports'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onErrorCaptured, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import HomeDnaMark from '~/components/home/HomeDnaMark.vue'
-const hero3dEnabled = ref(false)
-const heroAvailabilityChecked = ref(false)
-const heroSceneReady = ref(false)
 
-function showStaticHero() {
-  heroSceneReady.value = false
-  hero3dEnabled.value = false
+const HeroDnaGecko = defineAsyncComponent(() => import('~/components/HeroDnaGecko.vue'))
+
+const hero3dEnabled = ref(false)
+const heroSceneReady = ref(false)
+const heroUnavailable = ref(false)
+let heroLoadTimer: number | undefined
+let reducedMotion: MediaQueryList | undefined
+
+function clearHeroLoadTimer() {
+  window.clearTimeout(heroLoadTimer)
+  heroLoadTimer = undefined
 }
+
+function showHeroUnavailable() {
+  clearHeroLoadTimer()
+  hero3dEnabled.value = false
+  heroSceneReady.value = false
+  heroUnavailable.value = true
+}
+
+function revealHeroScene() {
+  if (!hero3dEnabled.value) return
+  clearHeroLoadTimer()
+  heroSceneReady.value = true
+}
+
+onErrorCaptured(() => {
+  if (hero3dEnabled.value) {
+    showHeroUnavailable()
+    return false
+  }
+})
 
 const route = useRoute()
 
@@ -81,8 +106,6 @@ function onHeroPageShow(event: PageTransitionEvent) {
 }
 
 function supportsHeroWebGL() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-
   try {
     const context = document.createElement('canvas').getContext('webgl2')
     context?.getExtension('WEBGL_lose_context')?.loseContext()
@@ -90,6 +113,18 @@ function supportsHeroWebGL() {
   } catch {
     return false
   }
+}
+
+function startHero() {
+  clearHeroLoadTimer()
+  if (reducedMotion?.matches || !supportsHeroWebGL()) {
+    showHeroUnavailable()
+    return
+  }
+  heroUnavailable.value = false
+  hero3dEnabled.value = true
+  heroLoadTimer = window.setTimeout(showHeroUnavailable, 30000)
+  scheduleInitialScrollReset()
 }
 
 useHead(() => {
@@ -102,13 +137,7 @@ useHead(() => {
       { property: 'og:url', content: canonicalUrl },
       ...(!isCanonicalRoute ? [{ name: 'robots', content: 'noindex, follow' }] : [])
     ],
-    link: [{ rel: 'canonical', href: canonicalUrl }],
-    noscript: [
-      {
-        innerHTML:
-          '<style>.hero-composite--pending .hero-mobile-fallback{display:grid!important}</style>'
-      }
-    ]
+    link: [{ rel: 'canonical', href: canonicalUrl }]
   }
 })
 
@@ -137,9 +166,9 @@ onMounted(() => {
   document.body.style.overscrollBehavior = 'none'
   const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth)
   document.documentElement.style.setProperty('--hero-native-scrollbar-width', `${scrollbarWidth}px`)
-  hero3dEnabled.value = supportsHeroWebGL()
-  heroAvailabilityChecked.value = true
-  scheduleInitialScrollReset()
+  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  reducedMotion.addEventListener?.('change', startHero)
+  startHero()
   window.addEventListener('pageshow', onHeroPageShow)
   window.addEventListener(HERO_MANUAL_SCRUB_EVENT, clearScheduledScrollResets)
 })
@@ -149,6 +178,8 @@ function restoreHeroDocumentState() {
   heroDocumentStateRestored = true
 
   clearScheduledScrollResets()
+  clearHeroLoadTimer()
+  reducedMotion?.removeEventListener?.('change', startHero)
   window.removeEventListener('pageshow', onHeroPageShow)
   window.removeEventListener(HERO_MANUAL_SCRUB_EVENT, clearScheduledScrollResets)
   if (prevScrollRestoration) window.history.scrollRestoration = prevScrollRestoration
@@ -179,61 +210,40 @@ onBeforeUnmount(() => {
       <h1>Gencko Studio 守宮選育工作室</h1>
       <p>豹紋守宮與肥尾守宮選購、基因工具、飼養知識與特寵醫院查詢。</p>
     </div>
+    <NuxtLink
+      no-prefetch
+      to="/home"
+      class="hero-lab-home-link btn-app btn-app--primary btn-app--sm btn-app--pill"
+    >
+      前往首頁
+    </NuxtLink>
     <HeroDnaGecko
-      :hero3d-enabled="hero3dEnabled"
-      :availability-checked="heroAvailabilityChecked"
+      v-if="hero3dEnabled"
       :scene-ready="heroSceneReady"
-      @scene-ready="heroSceneReady = true"
-      @scene-unavailable="showStaticHero"
+      @scene-ready="revealHeroScene"
+      @scene-unavailable="showHeroUnavailable"
     />
-  </div>
-  <div v-if="hero3dEnabled" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
-    <HomeDnaMark />
-    <div>
-      <span>GENCKO STUDIO</span>
-      <small>BREED · SELECT · CARE</small>
+    <div v-if="heroSceneReady" class="hero-lab-brand" aria-label="Gencko 科學選育工作室">
+      <HomeDnaMark />
+      <div>
+        <span>GENCKO STUDIO</span>
+        <small>BREED · SELECT · CARE</small>
+      </div>
     </div>
+    <p v-if="heroUnavailable" class="hero-lab-status" role="status">目前無法播放 3D 品牌動畫。</p>
+    <noscript class="hero-lab-status">播放 3D 品牌動畫需要 JavaScript。</noscript>
   </div>
-  <NuxtLink
-    v-if="hero3dEnabled"
-    no-prefetch
-    to="/home"
-    class="hero-lab-home-link btn-app btn-app--primary btn-app--sm btn-app--pill"
-    aria-label="前往首頁"
-  >
-    首頁
-  </NuxtLink>
-  <nav v-if="hero3dEnabled" class="hero-lab-quick-links" aria-label="主要服務">
-    <NuxtLink no-prefetch to="/shop">選購守宮</NuxtLink>
-    <NuxtLink no-prefetch to="/start-here">新手準備</NuxtLink>
-    <NuxtLink no-prefetch to="/buying-guide">購買與售後</NuxtLink>
-  </nav>
   <div v-if="hero3dEnabled" class="hero-lab-scroll-space" aria-hidden="true" />
 </template>
 
 <style scoped>
-.hero-lab-quick-links {
-  position: fixed;
-  z-index: 3600;
-  inset: auto 16px max(16px, env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.hero-lab-quick-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid #ffffff50;
-  background: #101216e8;
-  color: #fff;
-  text-decoration: none;
-}
-.hero-lab-quick-links a:focus-visible {
-  outline: 3px solid #ffb278;
-  outline-offset: 3px;
+.hero-lab-status {
+  position: absolute;
+  inset-inline: 16px;
+  top: 50%;
+  margin: 0;
+  color: #f7efe4;
+  text-align: center;
 }
 .hero-lab-brand {
   position: fixed;
@@ -308,7 +318,7 @@ onBeforeUnmount(() => {
   position: fixed;
   top: max(18px, calc(env(safe-area-inset-top) + 8px));
   right: max(24px, calc(env(safe-area-inset-right) + 12px));
-  z-index: 3600;
+  z-index: 8000;
   min-height: var(--control-min-height);
   text-decoration: none;
 }
@@ -328,10 +338,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 767px), (hover: none), (pointer: coarse) {
-  .hero-lab-quick-links {
-    display: none;
-  }
-
   .hero-lab {
     height: 100svh;
     height: 100dvh;
@@ -361,14 +367,25 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-:global(body.hero-lab-active footer),
-:global(body.hero-lab-active .marquee-container),
-:global(body.hero-lab-active .sticky-nav),
-:global(body.hero-lab-active .reading-progress-bar) {
+:global(
+  body:has(.hero-lab)
+    :is(
+      footer,
+      .marquee-container,
+      .sticky-nav,
+      .reading-progress-bar,
+      .bottom-nav,
+      .floating-inquire-btn,
+      .nuxt-loading-indicator,
+      .connection-notice,
+      .slow-loading-notice,
+      .skip-to-content
+    )
+) {
   display: none !important;
 }
 
-:global(body.hero-lab-active::before) {
+:global(body:has(.hero-lab)::before) {
   content: none !important;
   background: none !important;
 }
@@ -392,15 +409,5 @@ onBeforeUnmount(() => {
 .hero-lab-home-link:hover {
   background: var(--pri);
   color: #fff;
-}
-@media (min-width: 768px) {
-  :global(body.hero-lab-active .bottom-nav) {
-    display: none !important;
-  }
-}
-@media (max-width: 767px) {
-  .hero-lab-home-link {
-    display: none;
-  }
 }
 </style>

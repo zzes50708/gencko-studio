@@ -341,7 +341,9 @@ export const useMainStore = defineStore('main', () => {
               Warning: g.warning,
               Brief: g.brief,
               Detail: g.detail,
-              Source: g.source
+              Source: g.source,
+              InheritanceMode: g.inheritance_mode,
+              DiscoveryYear: g.discovery_year
             })
           )
         if (table === 'config') marqueeList.value = data.map((c) => ({ text: c.text, url: c.url }))

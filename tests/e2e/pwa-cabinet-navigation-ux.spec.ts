@@ -11,7 +11,7 @@ test('PWA 控制後線上重載仍顯示配置頁，離線才顯示離線頁', a
   const page = await context.newPage()
   await page.goto('/merch')
   await expect(
-    page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })
+    page.getByRole('button', { name: '開始配置', exact: true })
   ).toBeVisible()
   await expect
     .poll(
@@ -21,7 +21,7 @@ test('PWA 控制後線上重載仍顯示配置頁，離線才顯示離線頁', a
     .toBe(true)
   await page.reload()
   await expect(
-    page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true })
+    page.getByRole('button', { name: '開始配置', exact: true })
   ).toBeVisible()
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await context.setOffline(true)

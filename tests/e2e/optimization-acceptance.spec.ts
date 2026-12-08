@@ -9,17 +9,19 @@ async function hydrated(page: Page) {
 }
 
 for (const width of [390, 768, 1440]) {
-  test(`${width}px 新版準備清單與五步購買規則`, async ({ page }) => {
+  test(`${width}px 新版準備清單與購買規則`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/start-here')
     await hydrated(page)
+
     await expect(page.getByText('溫控器', { exact: false }).first()).toBeVisible()
     await expect(page.getByText('溫度計', { exact: false }).first()).toBeVisible()
     await expect(page.locator('input[type="checkbox"], [role="checkbox"]')).toHaveCount(12)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.goto('/buying-guide')
     await hydrated(page)
-    await expect(page.locator('nav[aria-label="購買流程步驟"] a')).toHaveCount(5)
+    const steps = page.getByRole('list', { name: '購買流程步驟' })
+    await expect(steps.getByRole('listitem')).toHaveCount(3)
     await expect(page.getByText(/24 小時/).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
@@ -64,7 +66,7 @@ test('舊計算機連結保留參數並正常轉址', async ({ page }) => {
 test('選到單一急性警訊立即提供醫院入口，不要求完成其餘題目', async ({ page }) => {
   await page.goto('/health')
   await hydrated(page)
-  await page.locator('.h-entry-card').first().click()
+  await page.getByRole('button', { name: '開始緊急快篩', exact: true }).click()
   await page.getByRole('button', { name: '抽搐、痙攣、突然無法翻身', exact: true }).click()
   const notice = page.getByRole('alert')
   await expect(
@@ -74,7 +76,9 @@ test('選到單一急性警訊立即提供醫院入口，不要求完成其餘�
     'href',
     '/hospital'
   )
-  await expect(page.locator('.h-progress-fill')).not.toHaveAttribute('style', /width: 100%/)
+  const progress = page.getByRole('progressbar', { name: '問卷作答進度' })
+  await expect(progress).toBeVisible()
+  await expect.poll(async () => Number(await progress.getAttribute('aria-valuenow'))).toBeLessThan(100)
 })
 
 test('文章封面載入失敗後可重試，作者 Logo 使用站內檔案', async ({ page }) => {
@@ -180,11 +184,7 @@ for (const width of [390, 768]) {
     await page.goto('/')
     await hydrated(page)
     await expect(page.locator('canvas')).toHaveCount(0)
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Gencko 快速導覽', exact: true })
-        .getByRole('link', { name: '選購守宮', exact: true })
-    ).toBeVisible()
+    await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
     await page.goto('/hero-lab')
     await hydrated(page)
     await expect(page.locator('canvas')).toHaveCount(0)

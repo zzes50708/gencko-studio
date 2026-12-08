@@ -151,20 +151,15 @@ test('圖鑑：遺傳類型篩選和搜尋可交叉使用，清除後恢復結�
   await expect(page.locator('.gene-section')).not.toHaveCount(1)
 })
 
-test('長頁：飼養與客製頁章節列可定位並反映閱讀位置', async ({ page }) => {
+test('飼養頁章節列可定位並反映閱讀位置', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const [route, label, chapter, id] of [
-    ['/care', '飼養章節導覽', '繁殖預備', 'breeding'],
-    ['/merch', '客製設備章節導覽', '訂製需求', 'cabinet-inquiry']
-  ]) {
-    await page.goto(route)
-    await ready(page)
-    const nav = page.getByRole('navigation', { name: label })
-    const link = nav.getByRole('link', { name: new RegExp(chapter) })
-    await link.click()
-    await expect(page.locator(`#${id}`)).toBeFocused()
-    await expect(link).toHaveAttribute('aria-current', 'location')
-  }
+  await page.goto('/care')
+  await ready(page)
+  const nav = page.getByRole('navigation', { name: '飼養章節導覽' })
+  const link = nav.getByRole('link', { name: /繁殖預備/ })
+  await link.click()
+  await expect(page.locator('#breeding')).toBeFocused()
+  await expect(link).toHaveAttribute('aria-current', 'location')
 })
 
 test('會員分類可用方向鍵切換，指示線跟隨目前分類', async ({ page }) => {
@@ -186,32 +181,16 @@ test('會員分類可用方向鍵切換，指示線跟隨目前分類', async ({
   await expect(first).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('購買步驟列能直接跳至對應內容，原有聯絡連結仍保留', async ({ page }) => {
+test('購買規定保留跨頁深連結與聯絡方式', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/buying-guide')
   await ready(page)
-  const steps = page.getByRole('navigation', { name: '購買流程步驟' })
-  for (const name of ['挑選', '詢問', '確認']) {
-    const link = steps.getByRole('link', { name, exact: true })
-    await link.click()
-    await page.evaluate(
-      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    )
-    await expect(link).toHaveAttribute('aria-current', 'step')
-  }
-  await steps.getByRole('link', { name: '到家', exact: true }).click()
-  await expect(steps.getByRole('link', { name: '到家', exact: true })).toHaveAttribute(
-    'href',
-    '#purchase-step-04'
-  )
-  const target = page.locator('#purchase-step-04')
-  await expect(steps.getByRole('link', { name: '到家', exact: true })).toHaveAttribute(
-    'aria-current',
-    'step'
-  )
-  await expect(target).toBeFocused()
-  await expect(target).toContainText('到家')
-  await expect.poll(() => target.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(300)
+  const steps = page.getByRole('list', { name: '購買流程步驟' })
+  await expect(steps.getByRole('link', { name: '聯絡官方 LINE' })).toBeVisible()
+  await page.goto('/buying-guide#unboxing')
+  const target = page.locator('#unboxing')
+  await expect(target).toContainText('收件後 24 小時內')
+  await expect(target).toBeInViewport()
 })
 
 test('證書保持靜態照片，列印保留照片', async ({ page }) => {

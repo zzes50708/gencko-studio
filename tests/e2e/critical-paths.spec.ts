@@ -44,7 +44,7 @@ test.describe('Hero Lab / 流暢度回歸', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
     await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
-    await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
+    await expect(page.locator('.hero-lab-status[role="status"]')).toHaveCount(0)
     const progress = page.locator('#hero-lab-progress')
     if (isMobile) {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.4))
@@ -64,10 +64,7 @@ test.describe('Hero Lab / 流暢度回歸', () => {
     await page.goto('/')
     await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
     if (isMobile) {
-      await page
-        .getByRole('navigation', { name: '手機底部導覽' })
-        .getByRole('link', { name: '首頁', exact: true })
-        .tap()
+      await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
     } else {
       const progress = page.locator('#hero-lab-progress')
       await expect(progress).toBeVisible()
@@ -86,8 +83,8 @@ test.describe('Hero Lab / 流暢度回歸', () => {
 })
 
 test.describe('Shop 流程', () => {
-  test('/shop 載入並渲染商品列表 or 空狀態', async ({ page }) => {
-    await page.goto('/shop')
+  test('/shop/all 載入並渲染商品列表 or 空狀態', async ({ page }) => {
+    await page.goto('/shop/all')
     await expect(page).toHaveTitle(/Gencko/)
     // 等待 app.vue 完成 Supabase hydration，再判斷商品或空狀態。
     await page
@@ -103,9 +100,11 @@ test.describe('Shop 流程', () => {
   })
 
   test('篩選側欄只在手機 Drawer 開啟時宣告 modal', async ({ page }) => {
-    await page.goto('/shop')
-    const filterPanel = page.locator('#shop-filter-panel')
-    await expect(filterPanel).not.toHaveAttribute('aria-modal', 'true')
+    await page.goto('/shop/all')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByRole('button', { name: '展開篩選', exact: true }).click()
+    await expect(page.getByRole('region', { name: '設定篩選條件' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '篩選條件' })).toHaveCount(0)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.reload()
@@ -113,8 +112,9 @@ test.describe('Shop 流程', () => {
     await expect(filterTrigger).toBeVisible()
     await filterTrigger.click()
     await expect(filterTrigger).toHaveAttribute('aria-expanded', 'true')
-    await expect(filterPanel).toHaveAttribute('role', 'dialog')
-    await expect(filterPanel).toHaveAttribute('aria-modal', 'true')
+    const drawer = page.getByRole('dialog', { name: '篩選條件', exact: true })
+    await expect(drawer).toBeVisible()
+    expect(await drawer.evaluate((dialog) => dialog.matches(':modal'))).toBe(true)
   })
 })
 
@@ -203,8 +203,9 @@ test.describe('Responsive 驗證矩陣', () => {
     })
   }
 
-  test('390px coarse-touch 核心互動可操作且不依賴 hover', async ({ browser }) => {
+  test('390px coarse-touch 核心互動可操作且不依賴 hover', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
+      baseURL,
       viewport: { width: 390, height: 844 },
       hasTouch: true,
       isMobile: true,
@@ -218,18 +219,19 @@ test.describe('Responsive 驗證矩陣', () => {
     })
 
     await page.goto('/home')
-    const themeToggle = page.getByRole('switch')
+    await page.getByRole('button', { name: '更多', exact: true }).tap()
+    const themeToggle = page.getByRole('button', { name: /切換深色|切換亮色/ })
     const initialTheme = await page.locator('html').getAttribute('class')
     await themeToggle.click()
     await expect.poll(() => page.locator('html').getAttribute('class')).not.toBe(initialTheme)
 
-    await page.goto('/shop')
+    await page.goto('/shop/all')
     await waitForHydration(page)
     await page
       .locator('.photo-grid .flip-card, .shop-empty-state')
       .first()
       .waitFor({ state: 'visible', timeout: 30_000 })
-    await page.locator('.chip-select').selectOption('price_asc')
+    await page.getByLabel('排序方式').selectOption('price_asc')
     await expect(page).toHaveURL(/sort=price_asc/)
     const firstCompare = page.getByRole('button', { name: '加入比較' }).first()
     if (await firstCompare.isVisible()) {

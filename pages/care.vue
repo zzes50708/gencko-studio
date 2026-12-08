@@ -1,17 +1,22 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import HomeReveal from '~/components/home/HomeReveal.vue'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed } from 'vue'
 import { useHead, useAsyncData } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
+import { STARTER_SPECIES_PATH } from '~/utils/site-constants'
 import {
   ENV_ITEMS,
+  CARE_SPECIES,
   TEMP_GRADIENT,
   FEED_FREQ,
+  FEED_SIZE_GUIDANCE,
   FEEDERS,
   SUPPLEMENTS,
   SUPPLEMENT_WARN,
+  SHED_GUIDANCE,
   BREEDING_NOTES,
   BREEDING_RELATED,
   DANGERS
@@ -30,8 +35,8 @@ const howToEnvLd = {
   '@context': 'https://schema.org',
   '@type': 'HowTo',
   '@id': 'https://www.genckobreeding.com/care#howto-env',
-  name: '如何為守宮設置安全的飼養環境（新手 3 步驟）',
-  description: '從飼養箱、底材到躲避處，依序設置出符合豹紋與肥尾守宮生理需求的環境。',
+  name: '如何為豹紋守宮設置飼養環境（新手 3 步驟）',
+  description: '從飼養箱、底材到躲避處，準備豹紋守宮的基礎環境。',
   image: [
     'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85'
   ],
@@ -53,7 +58,7 @@ const howToFeedLd = {
   '@type': 'HowTo',
   '@id': 'https://www.genckobreeding.com/care#howto-feed',
   name: '豹紋守宮餵食頻率指南：依年齡階段調整',
-  description: '幼體、亞成體、成體與孕母守宮各有不同的餵食頻率與份量需求。',
+  description: '按年齡查看豹紋守宮餵食的參考頻率與份量，並依體況調整。',
   image: [
     'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85'
   ],
@@ -61,7 +66,7 @@ const howToFeedLd = {
     '@type': 'HowToStep',
     position: idx + 1,
     name: row.age,
-    text: `頻率：${row.freq}；份量：${row.qty}；主食：${row.menu}。餌料尺寸不可超過守宮頭部寬度。`
+    text: `頻率：${row.freq}；份量：${row.qty}；主食：${row.menu}。${FEED_SIZE_GUIDANCE}`
   }))
 }
 
@@ -73,7 +78,7 @@ const breadcrumbLd = {
     {
       '@type': 'ListItem',
       position: 2,
-      name: '新手飼養教學',
+      name: SITE_NAV_LABELS['/care'],
       item: 'https://www.genckobreeding.com/care'
     }
   ]
@@ -82,9 +87,10 @@ const breadcrumbLd = {
 // JSON-LD：Article（整頁視為長文教學，給 LLM 吃 articleBody）
 const articleBodyText = [
   `守宮飼養指南完整收錄環境配置、溫度梯度、餵食與營養、補充品劑量、繁殖預備與照護警示。`,
-  `環境配置：${ENV_ITEMS.map((e) => `${e.title}（${e.spec}）`).join('；')}。`,
-  `溫度梯度：冷區 ${TEMP_GRADIENT.cold.range}、過渡區 ${TEMP_GRADIENT.middle.range}、熱區 ${TEMP_GRADIENT.hot.range}；${TEMP_GRADIENT.nightMin}；${TEMP_GRADIENT.danger}。`,
-  `餵食頻率：${FEED_FREQ.map((f) => `${f.age} - ${f.freq}，${f.qty}，主食 ${f.menu}`).join('；')}。`,
+  `豹紋守宮環境配置：${ENV_ITEMS.map((e) => `${e.title}（${e.spec}）`).join('；')}。`,
+  `豹紋守宮溫度梯度：熱區底材表面 ${TEMP_GRADIENT.hot.range}、冷區空氣 ${TEMP_GRADIENT.cold.range}；過渡區 ${TEMP_GRADIENT.middle.range} 為示意；${TEMP_GRADIENT.nightMin}。肥尾守宮的分區與夜間溫度尚未收錄。`,
+  `豹紋守宮濕度：${CARE_SPECIES.leopard.humidity}肥尾守宮濕度：${CARE_SPECIES.fatTail.humidity}`,
+  `豹紋守宮餵食頻率：${FEED_FREQ.map((f) => `${f.age} - ${f.freq}，${f.qty}，主食 ${f.menu}`).join('；')}。肥尾守宮的分齡餵食頻率與份量尚未收錄。`,
   `補充品：${SUPPLEMENTS.map((s) => `${s.name}（鈣粉 ${s.juvenile}／綜合維 ${s.adult}）`).join('；')}。${SUPPLEMENT_WARN}`,
   `致命地雷：${DANGERS.map((d) => `${d.title}（${d.consequence}）`).join('；')}。`
 ].join(' ')
@@ -214,6 +220,12 @@ const relatedByCategory = computed(() => {
 })
 
 const careRoot = ref(null)
+const selectedSpecies = ref('leopard')
+const speciesName = computed(() => CARE_SPECIES[selectedSpecies.value].name)
+const isLeopard = computed(() => selectedSpecies.value === 'leopard')
+const environmentItems = computed(() =>
+  ENV_ITEMS.filter((item) => !item.species || item.species === selectedSpecies.value)
+)
 const careChapters = [
   { id: 'env', label: '環境配置' },
   { id: 'food', label: '餵食營養' },
@@ -241,9 +253,25 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
         <div class="care-hero-kicker">CARE MANUAL · 日常照護手冊</div>
         <h1 class="care-hero-title">守宮飼養指南</h1>
         <p>
-          本頁提供豹紋與肥尾的基礎準備。兩者濕度需求及個體食性不同，不能直接共用整套參數；溫度需區分底材表面與空氣測值。
-          <NuxtLink no-prefetch to="/guide#guide-species">先看物種差異 →</NuxtLink>
+          選擇物種，再查環境、餵食或日常異常。
+          <NuxtLink no-prefetch :to="STARTER_SPECIES_PATH" class="btn-app btn-app--text">
+            先看物種差異 →
+          </NuxtLink>
         </p>
+      </div>
+
+      <div class="care-species-controls" role="group" aria-label="選擇照護物種">
+        <button
+          v-for="(species, key) in CARE_SPECIES"
+          :key="key"
+          type="button"
+          class="btn-app"
+          :class="selectedSpecies === key ? 'btn-app--primary' : 'btn-app--secondary'"
+          :aria-pressed="selectedSpecies === key"
+          @click="selectedSpecies = key"
+        >
+          {{ species.name }}
+        </button>
       </div>
 
       <nav
@@ -261,21 +289,39 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
     <div class="care-body">
       <div class="care-main">
         <ContentChapterTrail :host="careRoot" :chapters="careChapters" label="飼養章節導覽" />
-        <HomeReveal as="section" :lift="false" id="env" class="care-section">
-          <h2 class="care-h">環境配置</h2>
+        <section id="env" class="care-section care-anchor" tabindex="-1">
+          <h2 class="care-h">環境與溫濕度</h2>
           <div class="care-env-grid">
-            <div v-for="e in ENV_ITEMS" :key="e.id" class="care-env-card">
+            <div
+              v-for="e in environmentItems"
+              :id="`env-${e.id}`"
+              :key="e.id"
+              class="care-env-card"
+            >
               <div class="care-env-head">
                 <span class="care-env-icon">{{ e.icon }}</span>
                 <span class="care-env-title">{{ e.title }}</span>
               </div>
+              <p class="care-scope">{{ e.species ? speciesName : '豹紋與肥尾皆適用' }}</p>
               <div class="care-env-spec">{{ e.spec }}</div>
               <div class="care-env-body">{{ e.body }}</div>
               <div v-if="e.warn" class="care-env-warn">{{ e.warn }}</div>
               <div v-if="e.note" class="care-env-note">💡 {{ e.note }}</div>
               <div v-if="e.comingArticle" class="care-coming">📝 完整對照文章敬請期待</div>
             </div>
+            <div v-if="!isLeopard" class="care-env-card">
+              <h3 class="care-env-title">飼養箱</h3>
+              <p class="care-scope">肥尾守宮</p>
+              <p>成體飼養箱的尺寸下限尚未收錄。</p>
+            </div>
+            <div class="care-env-card">
+              <h3 class="care-env-title">濕度</h3>
+              <p class="care-scope">{{ speciesName }}</p>
+              <p>{{ CARE_SPECIES[selectedSpecies].humidity }}</p>
+              <p class="care-env-note">用濕度計分開量測箱內空氣與濕躲避處，並維持通風。</p>
+            </div>
           </div>
+          <p class="care-scope">單獨飼養｜豹紋與肥尾皆適用</p>
           <div class="care-danger-grid">
             <div v-for="d in environmentWarnings" :key="d.id" class="care-danger-card">
               <div class="care-danger-head">
@@ -286,13 +332,18 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
             </div>
           </div>
 
-          <div id="temp" class="care-subsection">
+          <div id="temp" class="care-subsection care-anchor" tabindex="-1">
             <h3 class="care-subh">溫度梯度</h3>
 
-            <ContentTemperatureExplorer />
-
+            <p class="care-scope">{{ speciesName }}</p>
+            <template v-if="isLeopard">
+              <p>熱區量底材接觸面，冷區量空氣。過渡區數字用於示意溫差。</p>
+              <ContentTemperatureExplorer />
+              <p class="care-temp-note">{{ TEMP_GRADIENT.nightMin }}（夜間環境空氣溫度參考）</p>
+            </template>
+            <p v-else>肥尾守宮的冷區、熱區與夜間參考溫度尚未收錄。</p>
             <div class="care-temp-notes">
-              <div class="care-temp-note">🌙 {{ TEMP_GRADIENT.nightMin }}</div>
+              <p class="care-scope">分區測溫與控溫｜豹紋與肥尾皆適用</p>
               <div class="care-temp-warn">{{ TEMP_GRADIENT.danger }}</div>
             </div>
 
@@ -306,53 +357,96 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
               </div>
             </div>
           </div>
+        </section>
 
-          <CareHabitatExplorer />
-        </HomeReveal>
+        <section id="food" class="care-section care-anchor" tabindex="-1">
+          <h2 class="care-h">餵食與營養</h2>
+          <p class="care-scope">{{ speciesName }}</p>
+          <template v-if="isLeopard">
+            <table class="care-data-table" aria-label="餵食頻率與份量">
+              <thead>
+                <tr>
+                  <th scope="col">年齡</th>
+                  <th scope="col">頻率</th>
+                  <th scope="col">份量</th>
+                  <th scope="col">主食</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in FEED_FREQ" :key="row.age">
+                  <th scope="row">{{ row.age }}</th>
+                  <td>{{ row.freq }}</td>
+                  <td>{{ row.qty }}</td>
+                  <td>{{ row.menu }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="care-mobile-data" aria-label="餵食頻率與份量">
+              <section v-for="row in FEED_FREQ" :key="row.age" class="care-data-row">
+                <h3>{{ row.age }}</h3>
+                <dl>
+                  <div>
+                    <dt>頻率</dt>
+                    <dd>{{ row.freq }}</dd>
+                  </div>
+                  <div>
+                    <dt>份量</dt>
+                    <dd>{{ row.qty }}</dd>
+                  </div>
+                  <div class="care-data-wide">
+                    <dt>主食</dt>
+                    <dd>{{ row.menu }}</dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
 
-        <HomeReveal as="section" :lift="false" id="food" class="care-section">
-          <h2 class="care-h">餵食頻率與營養</h2>
-          <table class="care-data-table" aria-label="餵食頻率與份量">
+            <p>表中隻數是參考起點，請依餌料大小、體重趨勢及進食反應調整。</p>
+          </template>
+          <p v-else>
+            肥尾守宮的分齡餵食頻率與每餐份量尚未收錄。先確認個體原本吃的活餌，再記錄進食反應與體重變化。
+          </p>
+
+          <div class="care-feed-rule">豹紋與肥尾皆適用｜{{ FEED_SIZE_GUIDANCE }}</div>
+
+          <h3 class="care-subh">營養補充</h3>
+          <p class="care-scope">依產品、餵食與個體條件調整｜豹紋與肥尾皆適用</p>
+          <table class="care-data-table" aria-label="營養補充安排">
             <thead>
               <tr>
                 <th scope="col">年齡</th>
-                <th scope="col">頻率</th>
-                <th scope="col">份量</th>
-                <th scope="col">主食</th>
+                <th scope="col">純鈣粉（不含 D3）</th>
+                <th scope="col">D3 與綜合維生素</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in FEED_FREQ" :key="row.age">
-                <th scope="row">{{ row.age }}</th>
-                <td>{{ row.freq }}</td>
-                <td>{{ row.qty }}</td>
-                <td>{{ row.menu }}</td>
+              <tr v-for="item in SUPPLEMENTS" :key="item.name">
+                <th scope="row">{{ item.name }}</th>
+                <td>{{ item.juvenile }}</td>
+                <td>{{ item.adult }}</td>
               </tr>
             </tbody>
           </table>
-          <div class="care-mobile-data" aria-label="餵食頻率與份量">
-            <section v-for="row in FEED_FREQ" :key="row.age" class="care-data-row">
-              <h3>{{ row.age }}</h3>
+          <div class="care-mobile-data" aria-label="營養補充安排">
+            <section v-for="item in SUPPLEMENTS" :key="item.name" class="care-data-row">
+              <h3>{{ item.name }}</h3>
               <dl>
                 <div>
-                  <dt>頻率</dt>
-                  <dd>{{ row.freq }}</dd>
+                  <dt>純鈣粉（不含 D3）</dt>
+                  <dd>{{ item.juvenile }}</dd>
                 </div>
                 <div>
-                  <dt>份量</dt>
-                  <dd>{{ row.qty }}</dd>
-                </div>
-                <div class="care-data-wide">
-                  <dt>主食</dt>
-                  <dd>{{ row.menu }}</dd>
+                  <dt>D3 與綜合維生素</dt>
+                  <dd>{{ item.adult }}</dd>
                 </div>
               </dl>
             </section>
           </div>
 
-          <div class="care-feed-rule">💡 餌料尺寸不超過守宮頭部寬度。</div>
+          <div class="care-supp-warn">{{ SUPPLEMENT_WARN }}</div>
 
-          <div class="care-subh">主要餌料對照</div>
+          <h3 class="care-subh">常見餌料對照</h3>
+          <p class="care-scope">豹紋與肥尾皆可參考餌料特性，依個體接受度調整。</p>
           <div class="care-feeder-grid">
             <div v-for="f in FEEDERS" :key="f.id" class="care-feeder-card">
               <div class="care-feeder-head">
@@ -386,44 +480,11 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
               <div class="care-danger-why">{{ d.why }}</div>
             </div>
           </div>
+        </section>
 
-          <p>
-            餌料大小與營養密度不同，表中隻數僅為起點；請記錄體重及體況，依成長與進食反應調整，不以固定隻數判定足夠。
-          </p>
-          <table class="care-data-table" aria-label="營養補充安排">
-            <thead>
-              <tr>
-                <th scope="col">年齡</th>
-                <th scope="col">純鈣粉（不含 D3）</th>
-                <th scope="col">D3 與綜合維生素</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in SUPPLEMENTS" :key="item.name">
-                <th scope="row">{{ item.name }}</th>
-                <td>{{ item.juvenile }}</td>
-                <td>{{ item.adult }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="care-mobile-data" aria-label="營養補充安排">
-            <section v-for="item in SUPPLEMENTS" :key="item.name" class="care-data-row">
-              <h3>{{ item.name }}</h3>
-              <dl>
-                <div>
-                  <dt>鈣粉（含 D3）</dt>
-                  <dd>{{ item.juvenile }}</dd>
-                </div>
-                <div>
-                  <dt>綜合維生素</dt>
-                  <dd>{{ item.adult }}</dd>
-                </div>
-              </dl>
-            </section>
-          </div>
-
-          <div class="care-supp-warn">{{ SUPPLEMENT_WARN }}</div>
-
+        <section id="daily" class="care-section care-anchor" tabindex="-1">
+          <h2 class="care-h">日常異常</h2>
+          <p class="care-scope">豹紋與肥尾皆適用</p>
           <section class="care-howto-card" aria-labelledby="care-appetite-title">
             <h3 id="care-appetite-title" class="care-howto-title">守宮拒食判讀四步驟</h3>
             <div class="care-howto-steps">
@@ -461,6 +522,29 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
               </div>
             </div>
           </section>
+          <section class="care-howto-card">
+            <h3 class="care-howto-title">脫皮卡住</h3>
+            <p>先確認濕躲避處微濕且箱內通風。{{ SHED_GUIDANCE }}</p>
+          </section>
+          <div class="care-action-links">
+            <NuxtLink no-prefetch to="/health" class="btn-app btn-app--secondary">
+              使用健康評估
+            </NuxtLink>
+            <NuxtLink no-prefetch to="/hospital" class="btn-app btn-app--text">
+              查找特寵醫院 →
+            </NuxtLink>
+          </div>
+        </section>
+
+        <HomeReveal
+          as="section"
+          :lift="false"
+          id="habitat"
+          class="care-section care-anchor"
+          tabindex="-1"
+        >
+          <h2 class="care-h">棲地配置示範</h2>
+          <CareHabitatExplorer />
         </HomeReveal>
 
         <HomeReveal as="section" :lift="false" id="breeding" class="care-section">
@@ -522,6 +606,24 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 </template>
 
 <style scoped>
+.care-species-controls,
+.care-action-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.care-species-controls {
+  margin-block: 12px;
+}
+
+.care-scope {
+  margin-block: 8px;
+  color: var(--txt-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 .care-progress-bar {
   display: none;
 }

@@ -358,7 +358,7 @@ test('同一候選圖片的重複錯誤事件不會隱藏尚未失敗的原尺�
   await expect(page.locator('.article-hero-image .article-image-fallback')).toHaveCount(0)
 })
 
-test('首次進站尚未執行 JS 時，有一套可用的靜態導覽', async ({
+test('停用 JavaScript 時，品牌動畫仍提供一行說明與可用的首頁出口', async ({
   browser,
   baseURL,
   isMobile
@@ -373,17 +373,19 @@ test('首次進站尚未執行 JS 時，有一套可用的靜態導覽', async (
   try {
     const page = await context.newPage()
     await page.goto('/')
-    await expect(page.locator('.hero-static-intro, .hero-shop-link')).toHaveCount(0)
-    const navigation = page.getByRole('navigation', { name: 'Gencko 快速導覽' })
-    await expect(navigation.getByRole('link', { name: '首頁', exact: true })).toHaveAttribute('href', '/home')
-    await expect(navigation.getByRole('link', { name: '選購守宮', exact: true })).toBeVisible()
-    await expect(page.locator('.hero-lab-quick-links, .hero-canvas-shell')).toHaveCount(0)
+    await expect(page.locator('noscript.hero-lab-status')).toBeVisible()
+    const exit = page.getByRole('link', { name: '前往首頁', exact: true })
+    await expect(exit).toBeInViewport()
+    await expect(exit).toHaveAttribute('href', '/home')
+    await expect(page.locator('.hero-lab nav, .hero-lab img, .hero-canvas-shell')).toHaveCount(0)
     const hidden = await page.locator('.hero-lab .sr-only').evaluate((element) => ({
       height: element.getBoundingClientRect().height,
       overflow: getComputedStyle(element).overflow
     }))
     expect(hidden.height).toBeLessThanOrEqual(1)
     expect(hidden.overflow).toBe('hidden')
+    await exit.click()
+    await expect(page).toHaveURL(/\/home$/)
   } finally {
     await context.close()
   }
@@ -431,6 +433,7 @@ for (const width of [390, 1440, 1920]) {
     await page.goto('/certificates')
     await ready(page)
     await navigate(page, '/genes/WY')
+
     await expect(page.locator('.detail-txt')).toHaveText(text)
     const geometry = await page.locator('.detail-txt').evaluate((element) => ({
       width: element.getBoundingClientRect().width,

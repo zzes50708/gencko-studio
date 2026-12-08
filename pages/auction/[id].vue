@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { computed, ref, onMounted, onServerPrefetch, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -581,7 +582,7 @@ const siteData = computed(() => {
         {
           '@type': 'ListItem',
           position: 2,
-          name: '守宮競標',
+          name: SITE_NAV_LABELS['/auction'],
           item: 'https://www.genckobreeding.com/auction'
         },
         { '@type': 'ListItem', position: 3, name: baseTitle, item: url }

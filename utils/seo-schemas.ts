@@ -1,3 +1,5 @@
+import { SITE_NAV_LABELS } from './site-navigation'
+
 /**
  * SEO / Schema.org JSON-LD 共用 helper
  *
@@ -110,29 +112,10 @@ export const getBrand = (): JsonLd => ({
  * 想替全站新頁面標準化麵包屑，只要在這加路徑即可。
  */
 export const ROUTE_LABELS: Record<string, string> = {
-  '/': '首頁',
-  '/about': '關於我們',
-  '/articles': '飼養知識專欄',
-  '/genes': '守宮基因圖鑑',
-  '/shop': '線上選購',
+  ...SITE_NAV_LABELS,
+  '/shop/all': '個體清單',
   '/product': '商品個體',
-  '/calculator': '基因計算',
-  '/care': '新手飼養教學',
-  '/health': '健康評估',
-  '/qs': '飼養評估',
-  '/hospital': '特寵醫院查詢',
-  '/auction': '守宮競標',
-  '/merch': '客製化爬蟲設備',
-  '/breeders': '種群展示',
-  '/compare': '個體比較',
-  '/faq': '常見問題 FAQ',
-  '/home': '首頁',
-  '/guide': '守宮介紹',
-  '/certificates': '個體證書',
-  '/start-here': '新手入門',
-  '/buying-guide': '購買流程',
-  '/why-gencko': '選擇我們',
-  '/stories': '客戶案例'
+  '/compare': '個體比較'
 }
 
 /**
@@ -143,10 +126,10 @@ export const ROUTE_LABELS: Record<string, string> = {
  *
  * @example
  *   getBreadcrumbForPath('/articles')
- *   // → [{name:'首頁',url:'/home'}, {name:'飼養知識專欄',url:'/articles'}]
+ *   // → [{name:'首頁',url:'/home'}, {name:'知識文章',url:'/articles'}]
  */
 export const getBreadcrumbForPath = (path: string, lastLabel?: string): BreadcrumbItem[] => {
-  if (!path || path === '/') return [{ name: 'Hero Lab', url: '/' }]
+  if (!path || path === '/') return [{ name: ROUTE_LABELS['/'], url: '/' }]
   if (path.split(/[?#]/)[0].replace(/\/$/, '') === '/home') return [{ name: '首頁', url: '/home' }]
 
   const segs = path.split('?')[0].split('#')[0].split('/').filter(Boolean)

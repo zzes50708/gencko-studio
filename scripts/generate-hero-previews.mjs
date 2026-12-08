@@ -11,7 +11,7 @@ const ffmpeg = process.env.HERO_CAPTURE_FFMPEG
 if (!ffmpeg) throw new Error('請設定 HERO_CAPTURE_FFMPEG 編碼器路徑')
 const output = 'public/previews/20260911-ui'
 const work = `.tmp/hero-previews-${Date.now()}`
-const routes = ['care', 'articles', 'why-gencko', 'breeders', 'shop', 'genes', 'calculator', 'hospital']
+const routes = ['care', 'articles', 'about', 'breeders', 'shop', 'genes', 'calculator', 'hospital']
 await mkdir(output, { recursive: true })
 await mkdir(work, { recursive: true })
 const browser = await chromium.launch({ headless: true })
@@ -22,7 +22,8 @@ try {
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    await page.goto(`${baseURL}/${slug}`, { waitUntil: 'domcontentloaded' })
+    const route = slug === 'about' ? '/about#studio-evidence' : `/${slug}`
+    await page.goto(`${baseURL}${route}`, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => Boolean(document.querySelector('#__nuxt')?.__vue_app__))
     await page.addStyleTag({ content: '[id*="nuxt-devtools"], .bottom-nav, .scroll-to-top { display:none!important } * { scroll-behavior:auto!important }' })
     await page.evaluate(async () => {
@@ -49,7 +50,7 @@ try {
     if (errors.length) throw new Error(`${slug}: ${errors.join('; ')}`)
     await context.close()
     await run(ffmpeg, ['-y', '-framerate', '12', '-i', `${frames}/%03d.png`, '-vf', 'fps=24', '-an', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${output}/${slug}.mp4`], { windowsHide: true })
-    manifest.push({ index, route: `/${slug}`, width: 1280, height: 720, video: `${slug}.mp4`, poster: `${slug}.webp`, errors })
+    manifest.push({ index, route, width: 1280, height: 720, video: `${slug}.mp4`, poster: `${slug}.webp`, errors })
     console.log(`已擷取新版 ${slug}`)
   }
 } finally { await browser.close() }

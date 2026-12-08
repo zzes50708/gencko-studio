@@ -1,11 +1,4 @@
-export type NavigationGroupKey =
-  | 'hero'
-  | 'home'
-  | 'explore'
-  | 'learn'
-  | 'tools'
-  | 'brand'
-  | 'profile'
+export type NavigationGroupKey = 'home' | 'explore' | 'learn' | 'tools' | 'brand' | 'profile'
 
 export interface NavigationLink {
   label: string
@@ -17,137 +10,100 @@ export interface NavigationSection {
   links: NavigationLink[]
 }
 
-export interface NavigationGroup extends NavigationLink {
-  key: Exclude<NavigationGroupKey, 'hero' | 'home' | 'profile'>
-  links: NavigationLink[]
+interface NavigationGroup extends NavigationSection {
+  key: Exclude<NavigationGroupKey, 'home' | 'profile'>
 }
 
-const exploreLinks: NavigationLink[] = [
-  { label: '選購守宮', to: '/shop' },
-  { label: '線上競標', to: '/auction' },
-  { label: '種群展示', to: '/breeders' },
-  { label: '客製設備', to: '/merch' }
-]
+export const HOME_NAV_LINK = { label: '首頁', to: '/home' }
+export const PROFILE_NAV_LINK = { label: '我的專區', to: '/profile' }
 
-const learnLinks: NavigationLink[] = [
-  { label: '新手入門', to: '/start-here' },
-  { label: '守宮介紹', to: '/guide' },
-  { label: '飼養指南', to: '/care' },
-  { label: '健康評估', to: '/health' },
-  { label: '特寵醫院', to: '/hospital' },
-  { label: '飼養評估', to: '/qs' },
-  { label: '常見問題', to: '/faq' },
-  { label: '文章列表', to: '/articles' }
-]
+const explore = {
+  key: 'explore',
+  label: '選購',
+  links: [
+    { label: '依品系選購', to: '/shop' },
+    { label: '線上競標', to: '/auction' },
+    { label: '購買與售後', to: '/buying-guide' }
+  ]
+} satisfies NavigationGroup
 
-const toolLinks: NavigationLink[] = [
-  { label: '基因圖鑑', to: '/genes' },
-  { label: '基因計算', to: '/calculator' },
-  { label: '特寵醫院', to: '/hospital' }
-]
+const learn = {
+  key: 'learn',
+  label: '飼養知識',
+  links: [
+    { label: '新手入門', to: '/start-here' },
+    { label: '日常照護', to: '/care' },
+    { label: '知識文章', to: '/articles' },
+    { label: '常見問題', to: '/faq' }
+  ]
+} satisfies NavigationGroup
 
-const brandLinks: NavigationLink[] = [
-  { label: '選擇我們', to: '/why-gencko' },
-  { label: '購買流程', to: '/buying-guide' },
-  { label: '個體證書', to: '/certificates' },
-  { label: '關於我們', to: '/about' }
-]
+const tools = {
+  key: 'tools',
+  label: '工具',
+  links: [
+    { label: '飼養準備度自評', to: '/qs' },
+    { label: '個體健康評估', to: '/health' },
+    { label: '特寵醫院', to: '/hospital' },
+    { label: '基因圖鑑', to: '/genes' },
+    { label: '基因計算', to: '/calculator' }
+  ]
+} satisfies NavigationGroup
 
-export const DESKTOP_NAV_GROUPS: NavigationGroup[] = [
-  { key: 'explore', label: '探索選購', to: '/shop', links: exploreLinks },
-  { key: 'learn', label: '新手必看', to: '/start-here', links: learnLinks },
-  { key: 'tools', label: '工具與醫療', to: '/genes', links: toolLinks },
-  { key: 'brand', label: '品牌服務', to: '/why-gencko', links: brandLinks }
-]
+const brand = {
+  key: 'brand',
+  label: '工作室',
+  links: [
+    { label: '品牌動畫', to: '/' },
+    { label: '關於工作室', to: '/about' },
+    { label: '核心種群', to: '/breeders' },
+    { label: '個體證書', to: '/certificates' },
+    { label: '設備配置預覽', to: '/merch' }
+  ]
+} satisfies NavigationGroup
+
+const member = { label: '會員', links: [PROFILE_NAV_LINK] }
+
+export const DESKTOP_NAV_GROUPS = [explore, learn, tools, brand]
 
 export const MOBILE_NAV_ITEMS = [
-  { key: 'home', label: '首頁', to: '/home', sections: [] },
-  {
-    key: 'explore',
-    label: '選購',
-    to: '/shop',
-    sections: [
-      { label: '選購', links: exploreLinks },
-      {
-        label: '買前必讀',
-        links: [
-          { label: '選擇我們', to: '/why-gencko' },
-          { label: '購買流程', to: '/buying-guide' }
-        ]
-      }
-    ] satisfies NavigationSection[]
-  },
-  {
-    key: 'learn',
-    label: '知識',
-    to: '/start-here',
-    sections: [{ label: '新手必看', links: learnLinks }]
-  },
-  {
-    key: 'tools',
-    label: '工具',
-    to: '/genes',
-    sections: [{ label: '工具與醫療', links: toolLinks }]
-  },
-  {
-    key: 'more',
-    label: '更多',
-    to: '/profile',
-    sections: [
-      { label: '會員', links: [{ label: '會員專區', to: '/profile' }] },
-      {
-        label: 'GENCKO',
-        links: [...brandLinks, { label: '品牌展示', to: '/' }]
-      }
-    ] satisfies NavigationSection[]
-  }
+  { key: 'home', ...HOME_NAV_LINK, sections: [] },
+  { key: 'explore', label: '選購', sections: [explore] },
+  { key: 'learn', label: '知識', sections: [learn] },
+  { key: 'tools', label: '工具', sections: [tools] },
+  { key: 'more', label: '更多', sections: [brand, member] }
 ] as const
 
 export const FOOTER_NAV_GROUPS = [
-  { label: '探索選購', links: exploreLinks },
-  { label: '新手知識', links: learnLinks },
-  { label: '工具與醫療', links: toolLinks },
-  {
-    label: '品牌服務',
-    links: [...brandLinks, { label: '會員專區', to: '/profile' }]
-  }
+  { label: '首頁', links: [HOME_NAV_LINK] },
+  ...DESKTOP_NAV_GROUPS,
+  member
 ] satisfies NavigationSection[]
 
-const matchesRoute = (path: string, route: string) => path === route || path.startsWith(`${route}/`)
+export const SITE_NAV_LABELS: Record<string, string> = Object.fromEntries(
+  FOOTER_NAV_GROUPS.flatMap(({ links }) => links.map(({ to, label }) => [to, label]))
+)
 
-export const getNavigationGroup = (path: string): NavigationGroupKey => {
-  const cleanPath = path.split('?')[0].split('#')[0]
-  if (cleanPath === '/' || matchesRoute(cleanPath, '/hero-lab')) return 'hero'
-  if (cleanPath === '/home') return 'home'
-  if (matchesRoute(cleanPath, '/profile')) return 'profile'
+const getRouteRoot = (path: string) => '/' + (path.split(/[/?#]/)[1] || '')
+const sectionRoots: Record<string, string> = {
+  '/hero-lab': '/',
+  '/product': '/shop',
+  '/compare': '/shop',
+  '/identity': '/certificates',
+  '/line-login-return': '/profile'
+}
 
-  if (
-    ['/shop', '/product', '/compare', '/auction', '/breeders', '/merch'].some((route) =>
-      matchesRoute(cleanPath, route)
-    )
-  ) {
-    return 'explore'
-  }
+const getNavigationRoot = (path: string): string => {
+  const root = getRouteRoot(path)
+  return sectionRoots[root] ?? root
+}
 
-  if (
-    ['/start-here', '/guide', '/care', '/health', '/qs', '/faq', '/articles'].some((route) =>
-      matchesRoute(cleanPath, route)
-    )
-  ) {
-    return 'learn'
-  }
+export const isNavigationLinkActive = (path: string, to: string): boolean =>
+  getNavigationRoot(path) === to
 
-  if (['/genes', '/calculator', '/hospital'].some((route) => matchesRoute(cleanPath, route))) {
-    return 'tools'
-  }
-
-  if (
-    ['/why-gencko', '/buying-guide', '/certificates', '/identity', '/about', '/stories'].some(
-      (route) => matchesRoute(cleanPath, route)
-    )
-  ) {
-    return 'brand'
-  }
-
-  return 'home'
+export const getNavigationGroup = (path: string): NavigationGroupKey | undefined => {
+  const root = getNavigationRoot(path)
+  if (root === HOME_NAV_LINK.to) return 'home'
+  if (root === PROFILE_NAV_LINK.to) return 'profile'
+  return DESKTOP_NAV_GROUPS.find(({ links }) => links.some(({ to }) => to === root))?.key
 }

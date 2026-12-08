@@ -1,7 +1,14 @@
-import { PURCHASE_POLICY } from './customer-guidance'
+import { PURCHASE_POLICY, purchaseRuleHref } from './customer-guidance'
+import { FEED_SIZE_GUIDANCE, SHED_GUIDANCE } from './care'
+import { STARTER_SPECIES_PATH } from './site-constants'
 // --- 常見問題資料（三分類） ---
 
-export const FAQ_CATEGORIES = [
+export const FAQ_CATEGORIES: {
+  id: string
+  title: string
+  subtitle: string
+  questions: { title: string; ans: string; guideLink?: string }[]
+}[] = [
   // ════════════════════════════════════════
   // 🦎 守宮知識（新手飼養、健康、基因）
   // ════════════════════════════════════════
@@ -12,7 +19,7 @@ export const FAQ_CATEGORIES = [
     questions: [
       {
         title: '守宮是什麼？',
-        ans: '守宮是壁虎的一類，屬於肉食性蜥蜴。寵物市場最常見的是「豹紋守宮」與「肥尾守宮」。牠們體型小、養在布置好的飼養箱裡即可，不用遛，是新手最容易入門的爬蟲之一。\n\n📖 <a href="/guide">守宮完整入門 →</a>'
+        ans: `守宮是壁虎的一類，屬於肉食性蜥蜴。寵物市場常見豹紋守宮與肥尾守宮，兩種都需要適合的飼養環境與長期照護。\n\n<a href="${STARTER_SPECIES_PATH}">比較豹紋守宮與肥尾守宮 →</a>`
       },
       {
         title: '守宮好養嗎？新手適合養嗎？',
@@ -28,19 +35,19 @@ export const FAQ_CATEGORIES = [
       },
       {
         title: '飼養箱需要多大？溫度要設定幾度？',
-        ans: '成體豹紋守宮至少需要 40×30×20 公分（長×寬×高）的飼養空間，越大越好。\n溫度設定：\n● 熱區：30–32°C（底部加熱墊+溫控器）\n● 冷區：26–28°C\n讓守宮能自由選擇體溫調節區域。整體環境濕度維持 30–40%，並在環境內設置濕區（濕度 70–80%）協助脫皮。\n\n📖 <a href="/articles/ART-003">為何數據震盪比數值偏差更具風險 →</a>'
+        ans: '依物種與個體大小準備飼養箱，保留冷熱區與濕躲避處。測溫時分開記錄熱區底材接觸面與冷區空氣。\n\n<a href="/care#env" class="btn-app btn-app--text">查看箱體與濕度 →</a> ・ <a href="/care#temp" class="btn-app btn-app--text">查看溫度梯度 →</a>'
       },
       {
         title: '守宮底材怎麼選？哪些不能用？',
-        ans: '推薦底材：廚房紙巾（新手首選）、椰纖土、大顆赤玉土（粒徑 1cm 以上）。\n絕對禁止：任何細沙（包含爬蟲沙、生態沙）、碎木屑、松木屑——守宮進食時容易誤吞，導致腸道阻塞，嚴重可致死。\n\n📖 <a href="/articles/ART-003">環境佈置與穩定性完整指南 →</a>'
+        ans: '豹紋與肥尾守宮都可先用紙巾，方便清潔與觀察排泄。避免容易隨餌料誤吞的細碎底材，例如細沙。\n\n<a href="/care#env" class="btn-app btn-app--text">查看底材與環境配置 →</a>'
       },
       {
         title: '豹紋守宮吃什麼？多久餵一次？',
-        ans: '豹紋守宮為食蟲性動物，主食為蟋蟀、杜比亞蟑螂。昆蟲大小不超過守宮頭部寬度。\n餵食頻率：\n● 幼體（0~6 個月）：每日 1~2 隻\n● 亞成體（6~12 個月）：每日 1 隻\n● 成體（1 年以上）：每週 1~2 次，每次 1~2 隻\n表中數量僅為起點，需依餌料大小、個體體況與體重趨勢調整。純鈣、含 D3 鈣粉與綜合維生素不可共用固定頻率，須依產品濃度與 UVB 等條件安排。\n\n📖 <a href="/articles/ART-004">單一餌料到底可不可以？深入解析 →</a> ・ <a href="/care">查看飼養指南 →</a>'
+        ans: `豹紋守宮可用蟋蟀、杜比亞蟑螂作主食。${FEED_SIZE_GUIDANCE}餵食頻率和份量依年齡、體況及體重趨勢調整。\n\n<a href="/care#food" class="btn-app btn-app--text">查看分齡餵食表與營養補充 →</a>`
       },
       {
         title: '守宮多久脫一次皮？脫皮卡住怎麼辦？',
-        ans: '蛻皮頻率隨年齡、成長與體況改變。提供乾淨、微濕的濕躲避處，保留通風與乾燥區。不要用工具剝除、硬拉或自行處理眼周。腳趾或尾尖緊勒、變色、腫脹、破皮，或持續閉眼時，請及早聯絡爬蟲獸醫。\n\n<a href="/articles/ART-006">卡皮照護文章 →</a> ・ <a href="/hospital">尋找醫院 →</a>'
+        ans: `蛻皮頻率隨年齡、成長與體況改變。提供乾淨、微濕的濕躲避處，保留通風與乾燥區。${SHED_GUIDANCE}\n\n<a href="/care#env" class="btn-app btn-app--text">查看濕躲避處配置 →</a> ・ <a href="/hospital">尋找醫院 →</a>`
       },
       {
         title: '守宮突然不吃東西正常嗎？',
@@ -52,7 +59,7 @@ export const FAQ_CATEGORIES = [
       },
       {
         title: '豹紋守宮和肥尾守宮有什麼差別？',
-        ans: '兩者都是受歡迎的地棲守宮，差別如下：\n【豹紋守宮】品系最豐富，個性較活潑。\n【肥尾守宮】個性更為溫馴膽小，需要更高的環境濕度（約50~60%），品系選擇相對較少。\n兩者飼養難度相近，新手皆可入門。\n\n📖 <a href="/shop">查看目前在售個體 →</a>'
+        ans: `兩者都是地棲守宮。豹紋守宮的品系較多，肥尾守宮需要更留意環境濕度與餌料適應。\n\n<a href="${STARTER_SPECIES_PATH}">比較兩種守宮 →</a>`
       },
       {
         title: '什麼是白化？顯性和隱性基因有什麼差別？',
@@ -68,7 +75,7 @@ export const FAQ_CATEGORIES = [
       },
       {
         title: '代謝性骨病（MBD）是什麼？怎麼預防？',
-        ans: '代謝性骨病（MBD）可能出現後肢顫抖、下顎或骨骼變軟、食慾下降等症狀。長期鈣質或維生素 D₃ 補充不足，可能增加發生風險。\n建議依年齡與餵食頻率補充鈣粉及綜合維生素；若已出現疑似症狀，請儘快諮詢特寵獸醫。\n\n📖 <a href="/articles/ART-004">餌料營養與鈣質補充完整指南 →</a> ・ <a href="/care">查看補充頻率 →</a>'
+        ans: '代謝性骨病（MBD）可能出現後肢顫抖、下顎或骨骼變軟、食慾下降等症狀。長期鈣質或維生素 D₃ 補充不足，可能增加發生風險。依個體狀況、產品標示與 UVB 條件安排補充；若出現疑似症狀，請儘快諮詢特寵獸醫。\n\n<a href="/care#food" class="btn-app btn-app--text">查看營養補充條件 →</a>'
       }
     ]
   },
@@ -126,35 +133,43 @@ export const FAQ_CATEGORIES = [
     questions: [
       {
         title: '購買前的須知與權益？（必讀）',
-        ans: 'Gencko 工作室會在確認個體進食、排便與整體狀態穩定後才上架及出貨；若到貨後發現出貨前未察覺的異常，將依實際狀況提供完整售後協助。\n購買視同同意以下事項：\n1. 開箱請全程錄影。\n2. 購買前請做足功課，本社群與官方皆可無償教學。'
+        ans: '附上個體 ID 向官方 LINE 詢問目前狀態、進食與排便紀錄，再確認付款和交接安排。',
+        guideLink: purchaseRuleHref('pre-shipment')
       },
       {
         title: '運送方式與包裝安全嗎？',
-        ans: PURCHASE_POLICY.shipping + '\n包裝依季節與交付安排確認，請提前確認可收件時間。'
+        ans: PURCHASE_POLICY.shipping,
+        guideLink: purchaseRuleHref('delivery')
       },
       {
         title: '運送風險與退款機制為何？',
-        ans: PURCHASE_POLICY.preparation + '\n' + PURCHASE_POLICY.transport
+        ans: `若個體運送中死亡或斷尾，請保留開箱影片並於${PURCHASE_POLICY.reportDeadline}透過官方 LINE 回報。`,
+        guideLink: purchaseRuleHref('transport-issues')
       },
       {
         title: '收到後發現個體有缺陷怎麼辦？',
-        ans: PURCHASE_POLICY.defects + '\n' + PURCHASE_POLICY.preparation
+        ans: `發現事前未告知的缺陷，請保留開箱影片並於${PURCHASE_POLICY.reportDeadline}回報，以供確認退款條件。`,
+        guideLink: purchaseRuleHref('defects')
       },
       {
         title: '選育個體長大後顏色不如預期？',
-        ans: PURCHASE_POLICY.color + '\n若在意未來表現，可考慮已發色成體，並於購買前索取最新影像。'
+        ans: PURCHASE_POLICY.color,
+        guideLink: purchaseRuleHref('color')
       },
       {
         title: '性別判斷準確率如何？',
-        ans: '亞成體與成體會依可辨識的外觀特徵判斷性別。幼體則依孵化溫度標示「公溫」、「母溫」或「公母各半」，仍不保證性別；購買前請確認個體頁面的標示。'
+        ans: '亞成體與成體依可辨識特徵判斷。幼體的孵化溫度僅供參考，仍不保證性別。',
+        guideLink: purchaseRuleHref('pre-shipment')
       },
       {
         title: '可以先付訂金保留個體嗎？',
-        ans: PURCHASE_POLICY.reservation
+        ans: PURCHASE_POLICY.reservation,
+        guideLink: purchaseRuleHref('reservation')
       },
       {
         title: 'Gencko Studio 有實體店面嗎？',
-        ans: '目前我們沒有實體店面，採線上預約面交或宅配方式出售。\n面交地點以新北三重為主，外縣市請透過 LINE 官方帳號或官網私訊詢問。'
+        ans: '目前沒有實體店面。可預約面交或宅配，面交以新北三重為主。',
+        guideLink: purchaseRuleHref('delivery')
       }
     ]
   }

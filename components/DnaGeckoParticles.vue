@@ -2,6 +2,7 @@
 import { nextTick, shallowRef, onMounted, onUnmounted } from 'vue'
 import { useLoop, useTresContext } from '@tresjs/core'
 import * as THREE from 'three'
+import { STUDIO_EVIDENCE_PATH } from '~/utils/site-constants'
 import {
   HERO_PREVIEW_VIDEO_ATLAS,
   HERO_PREVIEW_POSTER_ATLAS,
@@ -3376,7 +3377,7 @@ const HERO_CARDS: HeroCard[] = [
     color: '#d69a52',
     accent: '#69aa94',
     atlasIndex: 2,
-    to: '/why-gencko',
+    to: STUDIO_EVIDENCE_PATH,
     year: '2026',
     kind: 'TRUST / STANDARD',
     description: '公開個體紀錄、飼養標準與售後原則，讓每一次選購都能建立在透明資訊與長期照護上。'

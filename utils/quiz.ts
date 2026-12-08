@@ -1,3 +1,6 @@
+import { purchaseRuleHref } from './customer-guidance'
+import { STARTER_SPECIES_PATH, STUDIO_EVIDENCE_PATH } from './site-constants'
+
 // --- 飼養前自我評估問卷資料 v2 ---
 // 結構：6 維度 × 3 題 = 18 題
 //   評分維度（計入總分）：time / mind / env / knowledge / budget
@@ -20,22 +23,46 @@ export const QUIZ_DIMENSIONS = {
   goal: { label: '飼養目標', icon: '🎯', weight: 0 } // 不計分
 }
 
+const carePlanning = { text: '確認照護與就醫準備', href: '/start-here#starter-paths' }
+const equipment = { text: '查看設備與試運轉', href: '/start-here#starter-checklist' }
+const speciesComparison = { text: '比較兩種守宮的照護需求', href: STARTER_SPECIES_PATH }
+const purchasePreparation = {
+  text: '確認購買前應查的個體資料',
+  href: purchaseRuleHref('pre-shipment')
+}
+
+export const QUIZ_READINESS_ACTIONS: Record<string, { text: string; href: string }> = {
+  t1: carePlanning,
+  t2: { text: '查看飼養準備三步', href: '/start-here' },
+  t3: carePlanning,
+  m1: { text: '查看活餌與餵食方式', href: '/care#food' },
+  m2: speciesComparison,
+  m3: speciesComparison,
+  e1: { text: '查看分區測溫與控溫', href: '/care#temp' },
+  e2: equipment,
+  e3: { text: '查看環境與溫濕度', href: '/care#env' },
+  k1: { text: '查看日常異常與處理入口', href: '/care#daily' },
+  k2: { text: '查看日常異常與處理入口', href: '/care#daily' },
+  k3: { text: '查看購買前可查的工作室紀錄', href: STUDIO_EVIDENCE_PATH },
+  b1: equipment,
+  b2: carePlanning,
+  b3: { text: '查找特寵醫院與電話', href: '/hospital' }
+}
+
 // 路線標籤（goal 維度題目的選項用 trackTag 標記）
 export const QUIZ_TRACKS = {
   viewer: {
     label: '觀賞型',
     icon: '🔍',
     desc: '純粹喜歡守宮的外型與靜謐感，享受日常觀察。',
-    links: [
-      { text: '品系圖鑑', href: '/genes' },
-      { text: '飼養教學文章', href: '/articles' }
-    ]
+    links: [purchasePreparation, { text: '品系圖鑑', href: '/genes' }, speciesComparison]
   },
   breeder: {
     label: '繁殖型',
     icon: '🧬',
     desc: '想學習基因組合、嘗試繁殖出自己的 morph。',
     links: [
+      equipment,
       { text: '基因計算機', href: '/calculator' },
       { text: '品系圖鑑', href: '/genes' }
     ]
@@ -45,18 +72,16 @@ export const QUIZ_TRACKS = {
     icon: '📚',
     desc: '想長期收藏多隻、不同品系的個體。',
     links: [
+      purchasePreparation,
       { text: '品系圖鑑', href: '/genes' },
-      { text: '飼養教學文章', href: '/articles' }
+      { text: '查看工作室個體紀錄', href: STUDIO_EVIDENCE_PATH }
     ]
   },
   newbie: {
     label: '嘗鮮型',
     icon: '⚠️',
     desc: '可能是跟風或一時興起，建議先確實補課再決定。',
-    links: [
-      { text: '健康評估', href: '/health' },
-      { text: '飼養教學文章', href: '/articles' }
-    ]
+    links: [speciesComparison, { text: '查看環境與溫濕度', href: '/care#env' }]
   }
 }
 

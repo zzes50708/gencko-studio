@@ -16,7 +16,7 @@ async function state(page: any) {
 }
 async function ready(page: any) {
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
   await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {

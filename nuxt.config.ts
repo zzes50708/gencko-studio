@@ -9,7 +9,9 @@ import {
   SITE_DESCRIPTION,
   SITE_SLOGAN,
   WEBSITE_AT_ID,
-  ORG_AT_ID
+  ORG_AT_ID,
+  STARTER_SPECIES_PATH,
+  STUDIO_EVIDENCE_PATH
 } from './utils/site-constants'
 import { serializeJsonLd } from './utils/structured-data'
 import { tresProductionDevtools } from './utils/tres-production-devtools.mjs'
@@ -255,10 +257,13 @@ export default defineNuxtConfig({
   sitemap: {
     sources: ['/api/_sitemap-urls'],
     exclude: [
+      '/guide',
+      '/why-gencko',
+      /^\/merch\/.+/,
+      '/stories',
       '/shop/curate',
       '/hero-lab',
       '/compare',
-      '/stories',
       '/profile',
       '/auction-management',
       '/line-login-return',
@@ -344,6 +349,8 @@ export default defineNuxtConfig({
   // Supabase / wsrv.nl 圖床 / GitHub Raw / jsDelivr）。
   // 保留必要內嵌相容性並禁止 eval；較嚴格內嵌政策先以 Report-Only 驗證。
   routeRules: {
+    '/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } },
+    '/why-gencko': { redirect: { to: STUDIO_EVIDENCE_PATH, statusCode: 301 } },
     '/shop/curate': {
       headers: {
         'Cache-Control': 'private, no-store',

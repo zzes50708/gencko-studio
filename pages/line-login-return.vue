@@ -157,7 +157,13 @@ async function copy() {
     >
       重新取得接續碼
     </button>
-    <NuxtLink v-if="failed || phase === 'expired'" to="/profile">前往我的專區重新登入</NuxtLink>
+    <NuxtLink
+      v-if="failed || phase === 'expired'"
+      to="/profile"
+      class="btn-app btn-app--primary btn-app--md line-return__relogin"
+    >
+      前往我的專區重新登入
+    </NuxtLink>
   </section>
 </template>
 
@@ -181,14 +187,11 @@ async function copy() {
   color: #68645e;
   font-size: 0.9rem;
 }
-.line-return a {
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
+.line-return__relogin {
+  max-width: 100%;
   margin-top: 0.5rem;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .line-return__code {
   display: block;

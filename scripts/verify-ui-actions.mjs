@@ -48,7 +48,7 @@ for(const width of (process.argv.includes('--desktop') ? [1440] : [1440,390,320]
       await expect(tab).toHaveClass(/active/)
     }
     await capture('profile-bids')
-    for(const route of ['/why-gencko','/buying-guide','/calculator','/genes','/health']) {
+    for(const route of ['/about#studio-evidence','/buying-guide','/calculator','/genes','/health']) {
       await visit(route)
       await capture(route.slice(1))
     }

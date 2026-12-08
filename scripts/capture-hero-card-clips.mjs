@@ -11,7 +11,7 @@ const viewport = { width: 480, height: 270 }
 const routes = [
   '/care',
   '/articles',
-  '/why-gencko',
+  '/about#studio-evidence',
   '/breeders',
   '/shop',
   '/genes',

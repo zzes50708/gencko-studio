@@ -5,7 +5,7 @@ test('手機橫向爬櫃所有選單完整呈現，不需捲動', async ({ page 
   test.setTimeout(60000)
   await page.setViewportSize({ width: 740, height: 320 })
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await page.waitForFunction(
     () => !!(document.querySelector('.cabinet-select-trigger') as any)?.__vueParentComponent
   )
@@ -28,7 +28,7 @@ test('手機橫向爬櫃所有選單完整呈現，不需捲動', async ({ page 
 
 test('手機導覽在低可視高度下仍能關閉並前往其他頁', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 320 })
-  await page.goto('/stories')
+  await page.goto('/certificates')
   await page.locator('.bottom-nav button').filter({ hasText: '工具' }).tap()
   const dialog = page.getByRole('dialog', { name: '工具導覽選單' })
   await expect(dialog).toBeVisible()

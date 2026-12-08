@@ -15,7 +15,7 @@ test('競標送出不重複，失敗後可以重新出價', async ({ page }) => 
     r.fulfill({ json: r.request().url().includes('id=eq.') ? auction : [auction] })
   )
   await page.route('**/rest/v1/auction_bids**', (r) => r.fulfill({ json: [] }))
-  await page.goto('/stories')
+  await page.goto('/certificates')
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
   await page.evaluate(async () => {
     const app = (document.querySelector('#__nuxt') as any).__vue_app__

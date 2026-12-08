@@ -3,68 +3,60 @@ import {
   DESKTOP_NAV_GROUPS,
   FOOTER_NAV_GROUPS,
   MOBILE_NAV_ITEMS,
-  getNavigationGroup
+  getNavigationGroup,
+  isNavigationLinkActive
 } from '../utils/site-navigation'
 import { PUBLIC_SITEMAP_ROUTES } from '../utils/site-seo'
 import { getBreadcrumbForPath } from '../utils/seo-schemas'
 
-const paths = (items) => items.flatMap((item) => item.links?.map((link) => link.to) ?? [item.to])
+const expectedGroups = [
+  ['選購', ['依品系選購 /shop', '線上競標 /auction', '購買與售後 /buying-guide']],
+  ['飼養知識', ['新手入門 /start-here', '日常照護 /care', '知識文章 /articles', '常見問題 /faq']],
+  ['工具', ['飼養準備度自評 /qs', '個體健康評估 /health', '特寵醫院 /hospital', '基因圖鑑 /genes', '基因計算 /calculator']],
+  ['工作室', ['品牌動畫 /', '關於工作室 /about', '核心種群 /breeders', '個體證書 /certificates', '設備配置預覽 /merch']]
+]
+const describeSections = sections => sections.map(({ label, links }) => [
+  label, links.map(({ label, to }) => label + ' ' + to)
+])
 
-describe('B2 全站資訊架構', () => {
-  it('桌機維持四個核准群組與既有預設入口', () => {
-    expect(DESKTOP_NAV_GROUPS.map(({ key, label, to }) => ({ key, label, to }))).toEqual([
-      { key: 'explore', label: '探索選購', to: '/shop' },
-      { key: 'learn', label: '新手必看', to: '/start-here' },
-      { key: 'tools', label: '工具與醫療', to: '/genes' },
-      { key: 'brand', label: '品牌服務', to: '/why-gencko' }
+describe('全站導覽', () => {
+  it('桌面、手機與頁尾共用核准目的地，每個位置只出現一次', () => {
+    expect(describeSections(DESKTOP_NAV_GROUPS)).toEqual(expectedGroups)
+    expect(DESKTOP_NAV_GROUPS.every(group => !('to' in group))).toBe(true)
+    expect(MOBILE_NAV_ITEMS.map(({ label }) => label)).toEqual(['首頁', '選購', '知識', '工具', '更多'])
+    expect(MOBILE_NAV_ITEMS[0].to).toBe('/home')
+    expect(describeSections(MOBILE_NAV_ITEMS.flatMap(({ sections }) => sections))).toEqual([
+      ...expectedGroups, ['會員', ['我的專區 /profile']]
+    ])
+    expect(describeSections(FOOTER_NAV_GROUPS)).toEqual([
+      ['首頁', ['首頁 /home']], ...expectedGroups, ['會員', ['我的專區 /profile']]
     ])
   })
 
-  it('手機底部導覽整合五個入口與會員品牌頁', () => {
-    expect(MOBILE_NAV_ITEMS.map(({ key, label, to }) => ({ key, label, to }))).toEqual([
-      { key: 'home', label: '首頁', to: '/home' },
-      { key: 'explore', label: '選購', to: '/shop' },
-      { key: 'learn', label: '知識', to: '/start-here' },
-      { key: 'tools', label: '工具', to: '/genes' },
-      { key: 'more', label: '更多', to: '/profile' }
-    ])
-    const mobilePaths = MOBILE_NAV_ITEMS.flatMap((item) =>
-      item.sections.flatMap((section) => section.links.map((link) => link.to))
-    )
-    expect(mobilePaths).toEqual(expect.arrayContaining(['/profile', '/about', '/']))
-    expect(mobilePaths).not.toContain('/stories')
+  it.each([
+    ['/', 'brand', '/'],
+    ['/hero-lab', 'brand', '/'],
+    ['/home', 'home', '/home'],
+    ['/shop/all?sp=肥尾守宮', 'explore', '/shop'],
+    ['/product/GECKO-1', 'explore', '/shop'],
+    ['/compare', 'explore', '/shop'],
+    ['/buying-guide#unboxing', 'explore', '/buying-guide'],
+    ['/articles/ART-1', 'learn', '/articles'],
+    ['/health', 'tools', '/health'],
+    ['/qs', 'tools', '/qs'],
+    ['/hospital', 'tools', '/hospital'],
+    ['/genes/WY', 'tools', '/genes'],
+    ['/identity/S-53518', 'brand', '/certificates'],
+    ['/merch', 'brand', '/merch'],
+    ['/profile', 'profile', '/profile']
+  ])('%s 啟用對應群組與唯一連結', (path, group, target) => {
+    expect(getNavigationGroup(path)).toBe(group)
+    const links = FOOTER_NAV_GROUPS.flatMap(({ links }) => links)
+    expect(links.filter(({ to }) => isNavigationLinkActive(path, to)).map(({ to }) => to)).toEqual([target])
   })
 
-  it('依核准語意判定目前群組，並保留 Hero Lab 與商業首頁的分工', () => {
-    expect(getNavigationGroup('/')).toBe('hero')
-    expect(getNavigationGroup('/hero-lab')).toBe('hero')
-    expect(getNavigationGroup('/home')).toBe('home')
-    expect(getNavigationGroup('/product/GECKO-1')).toBe('explore')
-    expect(getNavigationGroup('/health')).toBe('learn')
-    expect(getNavigationGroup('/qs')).toBe('learn')
-    expect(getNavigationGroup('/calculator')).toBe('tools')
-    expect(getNavigationGroup('/about')).toBe('brand')
-    expect(getNavigationGroup('/certificates')).toBe('brand')
-    expect(getNavigationGroup('/identity/S-53518')).toBe('brand')
-    expect(DESKTOP_NAV_GROUPS.find((group) => group.key === 'brand').links).toContainEqual({
-      label: '個體證書',
-      to: '/certificates'
-    })
-    expect(getNavigationGroup('/profile')).toBe('profile')
-  })
-
-  it('Footer 僅連向現有頁面，不產生未核准的 terms/contact 路由', () => {
-    const footerPaths = paths(FOOTER_NAV_GROUPS)
-    expect(FOOTER_NAV_GROUPS.map((group) => group.label)).toEqual([
-      '探索選購',
-      '新手知識',
-      '工具與醫療',
-      '品牌服務'
-    ])
-    expect(footerPaths).not.toContain('/terms')
-    expect(footerPaths).not.toContain('/contact')
-    expect(footerPaths).toContain('/about')
-    expect(footerPaths).toContain('/profile')
+  it('不存在的路由不會標示首頁為使用中', () => {
+    expect(getNavigationGroup('/stories')).toBeUndefined()
   })
 })
 
@@ -72,11 +64,10 @@ describe('B2 sitemap 與 indexing 契約', () => {
   it('納入核准 Hub，排除狀態頁與 placeholder', () => {
     const sitemapPaths = PUBLIC_SITEMAP_ROUTES.map((route) => route.loc)
     expect(sitemapPaths).toEqual(
-      expect.arrayContaining(['/home', '/start-here', '/buying-guide', '/why-gencko'])
+      expect.arrayContaining(['/home', '/start-here', '/buying-guide', '/about'])
     )
-    expect(sitemapPaths).not.toEqual(
-      expect.arrayContaining(['/hero-lab', '/compare', '/stories', '/profile'])
-    )
+    for (const path of ['/hero-lab', '/compare', '/stories', '/profile', '/why-gencko', '/guide'])
+      expect(sitemapPaths).not.toContain(path)
   })
 
   it('商業首頁優先於 Hero Lab，但兩者都保留公開索引', () => {
@@ -87,6 +78,6 @@ describe('B2 sitemap 與 indexing 契約', () => {
 
   it('內容頁 Breadcrumb 回商業首頁，Hero Lab 則維持自己的根路徑', () => {
     expect(getBreadcrumbForPath('/care')[0]).toEqual({ name: '首頁', url: '/home' })
-    expect(getBreadcrumbForPath('/')[0]).toEqual({ name: 'Hero Lab', url: '/' })
+    expect(getBreadcrumbForPath('/')[0]).toEqual({ name: '品牌動畫', url: '/' })
   })
 })

@@ -1,15 +1,44 @@
 import { test, expect } from '@playwright/test'
-test('舊周邊詳情導向現行訂製頁', async ({ page }) => {
-  test.setTimeout(45000)
+test('舊設備詳情以 301 導向設備預覽，並保留兩個操作入口', async ({ page, request }) => {
+  const redirect = await request.get('/merch/legacy-item', { maxRedirects: 0 })
+  expect(redirect.status()).toBe(301)
+  expect(redirect.headers().location).toBe('/merch')
   await page.goto('/merch/legacy-item')
   await expect(page).toHaveURL(/\/merch$/)
-  await expect(page.locator('.cabinet-workspace')).toBeVisible({ timeout: 30000 })
+  const hero = page.locator('.cabinet-hero')
+  await expect(hero.getByText('開始配置', { exact: true })).toBeVisible()
+  await expect(hero.getByRole('link', { name: '整理需求', exact: true })).toHaveAttribute('href', '#cabinet-inquiry')
 })
+test('桌面群組可由鍵盤操作，個體清單啟用對應連結', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/shop/all?sp=肥尾守宮')
+  await page.waitForFunction(() =>
+    (document.querySelector('#__nuxt') as any)?.__vue_app__?.config.globalProperties.$nuxt?.isHydrating === false
+  )
+  const nav = page.locator('.sticky-nav')
+  await expect(nav.locator('.nav-left')).toHaveAttribute('href', '/home')
+  await expect(page.locator('.site-footer .brand-name')).toHaveAttribute('href', '/home')
+  const trigger = nav.getByRole('button', { name: '選購選單', exact: true })
+  const menu = nav.locator('#nav-menu-explore')
+  await expect(nav.getByRole('link', { name: '選購', exact: true })).toHaveCount(0)
+  await trigger.focus()
+  await trigger.press('Enter')
+  const catalog = menu.getByRole('link', { name: '依品系選購', exact: true })
+  await expect(catalog).toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('link').locator('span:not([aria-hidden])')).toHaveText(['依品系選購', '線上競標', '購買與售後'])
+  await page.keyboard.press('Tab')
+  await expect(catalog).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(menu).toBeHidden()
+})
+
 test('Het 按鈕提供選取與取消狀態', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
   await page.goto('/calculator')
   await page.waitForFunction(
-    () => !!(document.querySelector('.calc-parent-card') as any)?.__vueParentComponent
+    () => (document.querySelector('#__nuxt') as any)?.__vue_app__?.config.globalProperties.$nuxt?.isHydrating === false
   )
   const card = page.locator('.calc-parent-card').first()
   await card.getByRole('button', { name: '川普白化 基因', exact: true }).click()

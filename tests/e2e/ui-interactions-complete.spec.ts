@@ -14,7 +14,7 @@ test.describe('全站 UI 關鍵互動收尾', () => {
     await page.goto('/home')
     await waitForHydration(page)
 
-    const trigger = page.getByRole('button', { name: '探索選購選單' })
+    const trigger = page.getByRole('button', { name: '選購選單' })
     await trigger.click()
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await expect(
@@ -36,21 +36,21 @@ test.describe('全站 UI 關鍵互動收尾', () => {
     await page.goto('/home')
     await waitForHydration(page)
 
-    const trigger = page.getByRole('button', { name: '探索' })
+    const trigger = page.getByRole('button', { name: '選購' })
     await trigger.click()
-    const sheet = page.getByRole('dialog', { name: '探索導覽選單' })
+    const sheet = page.getByRole('dialog', { name: '選購導覽選單' })
     await expect(sheet).toBeVisible()
     await expect(sheet.getByRole('button', { name: '關閉' })).toBeFocused()
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('hidden')
 
     await page.keyboard.press('Escape')
-    await expect(sheet).toHaveCount(0)
+    await expect(sheet).toBeHidden()
     await expect(trigger).toBeFocused()
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('')
 
     await trigger.click()
     await sheet.getByRole('link').first().click()
-    await expect(sheet).toHaveCount(0)
+    await expect(sheet).toBeHidden()
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('')
   })
 

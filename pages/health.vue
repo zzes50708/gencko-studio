@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed, reactive, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
@@ -51,7 +52,7 @@ const hHowToLd = {
       '@type': 'HowToStep',
       position: 1,
       name: '選擇情境',
-      text: '從入口頁三張卡片選擇：① 緊急快篩（飼主察覺異常需快速判斷是否就醫）② 完整健康檢查（定期健康紀錄）③ 購入評估（購買前/取貨時檢查個體狀況）。'
+      text: '狀態急速惡化時，請直接查找醫院與電話。依需求選擇緊急快篩、完整健康檢查或購入前個體觀察。'
     },
     {
       '@type': 'HowToStep',
@@ -79,7 +80,7 @@ const hBreadcrumbLd = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '健康評估', item: hUrl }
+    { '@type': 'ListItem', position: 2, name: SITE_NAV_LABELS['/health'], item: hUrl }
   ]
 }
 
@@ -685,20 +686,74 @@ const copied = ref(false)
 
     <!-- ============ 入口頁 ============ -->
     <div v-if="mode === 'entry'" class="h-entry">
-      <div class="health-document-meta" aria-label="健康評估使用說明">
-        <span>GENCKO HEALTH DESK</span>
-        <span>OBSERVE / ASSESS / ACT</span>
-      </div>
-      <p class="site-page-kicker">HEALTH ASSESSMENT CONSOLE</p>
       <div class="compact-title-row">
         <h1 class="page-title">健康評估系統</h1>
-        <nav class="health-tool-nav-links compact-title-links" aria-label="健康工具導覽">
-          <NuxtLink no-prefetch to="/qs">飼養前自評</NuxtLink>
-          <NuxtLink no-prefetch to="/hospital">查找特寵醫院</NuxtLink>
-        </nav>
       </div>
+
+      <p id="health-urgent-note" class="h-urgent-note">
+        若守宮狀態急速惡化，請直接聯絡特寵醫院就醫。
+      </p>
+      <div class="h-urgent-actions" role="group" aria-label="就醫與緊急快篩">
+        <NuxtLink
+          no-prefetch
+          to="/hospital"
+          class="btn-app btn-app--primary"
+          aria-describedby="health-urgent-note"
+        >
+          查找醫院與電話
+        </NuxtLink>
+        <button
+          type="button"
+          class="btn-app btn-app--secondary"
+          aria-describedby="health-urgent-note"
+          @click="startMode('triage')"
+        >
+          開始緊急快篩
+        </button>
+      </div>
+
+      <div class="h-card-grid">
+        <button
+          type="button"
+          class="h-entry-card interactive-card h-entry-card--full"
+          @click="startMode('checkup')"
+        >
+          <div class="h-entry-title">完整健康檢查</div>
+          <div class="h-entry-quote">完整盤點健康狀態</div>
+          <div class="h-entry-meta">
+            <span class="h-entry-meta-num">{{ CHECKUP_QUESTIONS.length }}</span>
+            <span>題</span>
+            <span class="h-entry-meta-dot">·</span>
+            <span>約 6 分鐘</span>
+          </div>
+          <div class="h-entry-desc">
+            涵蓋五官、體表、體態、排泄、活動與環境紀錄，適合做完整健康檢查。
+          </div>
+          <HoverAction class="h-entry-cta">開始檢查</HoverAction>
+        </button>
+
+        <button
+          type="button"
+          class="h-entry-card interactive-card h-entry-card--purchase"
+          @click="startMode('purchase')"
+        >
+          <div class="h-entry-title">購入前個體觀察</div>
+          <div class="h-entry-quote">先確認個體紀錄與可觀察狀態</div>
+          <div class="h-entry-meta">
+            <span class="h-entry-meta-num">4</span>
+            <span>題</span>
+            <span class="h-entry-meta-dot">·</span>
+            <span>約 1 分鐘</span>
+          </div>
+          <div class="h-entry-desc">
+            只看購入前能確認的眼睛、體態、皮膚與精神反應，快速排除明顯風險。
+          </div>
+          <HoverAction class="h-entry-cta">開始評估</HoverAction>
+        </button>
+      </div>
+
       <div class="h-entry-foot">
-        <p>⚠️ 本工具僅供觀察參考，無法取代獸醫診斷。若守宮狀態急速惡化，請直接就醫。</p>
+        <p>本工具僅供觀察參考，無法取代獸醫診斷。</p>
       </div>
 
       <section class="h-entry-guide" aria-labelledby="health-guide-title">
@@ -735,76 +790,7 @@ const copied = ref(false)
         </ol>
       </section>
 
-      <div class="h-card-grid">
-        <button
-          type="button"
-          class="h-entry-card interactive-card h-entry-card--urgent"
-          @click="startMode('triage')"
-        >
-          <div class="h-entry-corner">
-            <span class="h-entry-num">01</span>
-            <span class="h-entry-tag h-tag--urgent">URGENT</span>
-          </div>
-          <div class="h-entry-title">簡易緊急快篩</div>
-          <div class="h-entry-quote">先判斷是否需急診</div>
-          <div class="h-entry-meta">
-            <span class="h-entry-meta-num">8</span>
-            <span>題</span>
-            <span class="h-entry-meta-dot">·</span>
-            <span>約 1 分鐘</span>
-          </div>
-          <div class="h-entry-desc">
-            聚焦急性警訊、拒食、呼吸、外傷與環境異常，快速判斷是否要立即就醫。
-          </div>
-          <HoverAction class="h-entry-cta">開始快篩</HoverAction>
-        </button>
-
-        <button
-          type="button"
-          class="h-entry-card interactive-card h-entry-card--full"
-          @click="startMode('checkup')"
-        >
-          <div class="h-entry-corner">
-            <span class="h-entry-num">02</span>
-            <span class="h-entry-tag h-tag--full">CHECKUP</span>
-          </div>
-          <div class="h-entry-title">完整健康檢查</div>
-          <div class="h-entry-quote">完整盤點健康狀態</div>
-          <div class="h-entry-meta">
-            <span class="h-entry-meta-num">{{ CHECKUP_QUESTIONS.length }}</span>
-            <span>題</span>
-            <span class="h-entry-meta-dot">·</span>
-            <span>約 6 分鐘</span>
-          </div>
-          <div class="h-entry-desc">
-            涵蓋五官、體表、體態、排泄、活動與環境紀錄，適合做完整健康檢查。
-          </div>
-          <HoverAction class="h-entry-cta">開始檢查</HoverAction>
-        </button>
-
-        <button
-          type="button"
-          class="h-entry-card interactive-card h-entry-card--purchase"
-          @click="startMode('purchase')"
-        >
-          <div class="h-entry-corner">
-            <span class="h-entry-num">03</span>
-            <span class="h-entry-tag h-tag--purchase">PRE-BUY</span>
-          </div>
-          <div class="h-entry-title">購入評估</div>
-          <div class="h-entry-quote">先確認個體紀錄與可觀察狀態</div>
-          <div class="h-entry-meta">
-            <span class="h-entry-meta-num">4</span>
-            <span>題</span>
-            <span class="h-entry-meta-dot">·</span>
-            <span>約 1 分鐘</span>
-          </div>
-          <div class="h-entry-desc">
-            只看購入前能確認的眼睛、體態、皮膚與精神反應，快速排除明顯風險。
-          </div>
-          <HoverAction class="h-entry-cta">開始評估</HoverAction>
-        </button>
-      </div>
+      <NuxtLink no-prefetch to="/qs" class="btn-app btn-app--text">飼養前自評 →</NuxtLink>
     </div>
 
     <!-- ============ 問卷階段 ============ -->
@@ -1156,59 +1142,6 @@ const copied = ref(false)
   padding: 15px 20px 40px;
 }
 
-.health-tool-nav {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 20px;
-  align-items: center;
-  margin: 20px 0 24px;
-  padding: 16px 18px;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-lg);
-  background: radial-gradient(circle at 0 0, var(--pri-glow-soft), transparent 38%), var(--card-bg);
-  box-shadow: var(--shadow-card);
-}
-.health-tool-nav-copy {
-  display: grid;
-  gap: 5px;
-  color: var(--txt);
-}
-.health-tool-nav-copy span {
-  color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-}
-.health-tool-nav-copy strong {
-  line-height: 1.5;
-}
-.health-tool-nav-links {
-  display: flex;
-  gap: 8px;
-}
-.health-tool-nav-links a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--control-min-height);
-  padding: 0 14px;
-  border: 1px solid var(--bd-solid);
-  border-radius: var(--radius-sm);
-  background: var(--btn-secondary-bg);
-  color: var(--txt);
-  font-size: 0.82rem;
-  font-weight: 850;
-  text-decoration: none;
-}
-.health-tool-nav-links a:last-child {
-  border-color: var(--pri-btn);
-  background: var(--pri-btn);
-  color: #fff;
-}
-.health-tool-nav-links a:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
 .health-container--nav-hidden {
   --health-nav-shift: -64px;
 }
@@ -1236,10 +1169,30 @@ const copied = ref(false)
   margin-bottom: 32px;
 }
 
-/* 桌機：3 卡並排 */
+.h-urgent-note {
+  margin: 12px 0 8px;
+  color: var(--txt);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.h-urgent-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 26rem;
+}
+
+.h-urgent-actions .btn-app {
+  min-width: 0;
+  padding-inline: 8px;
+  white-space: normal;
+  text-align: center;
+}
+
 .h-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   margin-bottom: 24px;
 }
@@ -1297,17 +1250,11 @@ const copied = ref(false)
   opacity: 0.08;
 }
 
-.h-entry-card--urgent {
-  color: #ef4444;
-}
 .h-entry-card--full {
   color: #f59e0b;
 }
 .h-entry-card--purchase {
   color: #3b82f6;
-}
-.h-entry-card--urgent:hover {
-  border-color: rgba(239, 68, 68, 0.4);
 }
 .h-entry-card--full:hover {
   border-color: rgba(245, 158, 11, 0.4);
@@ -1316,38 +1263,6 @@ const copied = ref(false)
   border-color: rgba(59, 130, 246, 0.4);
 }
 
-.h-entry-corner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4px;
-}
-.h-entry-num {
-  font-family: 'Black Ops One', monospace, sans-serif;
-  font-size: 1.5rem;
-  color: currentColor;
-  opacity: 0.85;
-  letter-spacing: 1px;
-}
-.h-entry-tag {
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  padding: 4px 9px;
-  border-radius: 4px;
-  background: currentColor;
-  color: #fff !important;
-  opacity: 0.95;
-}
-.h-tag--urgent {
-  background: #ef4444;
-}
-.h-tag--full {
-  background: #f59e0b;
-}
-.h-tag--purchase {
-  background: #3b82f6;
-}
 
 .h-entry-title {
   font-size: 1.5rem;
@@ -1412,21 +1327,7 @@ const copied = ref(false)
   transition: gap 0.3s;
 }
 
-.health-document-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 14px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.11em;
-}
 
-.health-document-meta span:first-child {
-  color: var(--pri);
-}
 .h-entry-card:hover .h-entry-cta {
   gap: 14px;
 }
@@ -2412,15 +2313,6 @@ const copied = ref(false)
 
 /* ============ RWD ============ */
 @media (max-width: 768px) {
-  .health-tool-nav {
-    grid-template-columns: 1fr;
-    gap: 14px;
-    padding: 14px;
-  }
-  .health-tool-nav-links {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
   .health-container {
     padding: 0 10px 14px;
   }
@@ -2462,17 +2354,6 @@ const copied = ref(false)
     margin-bottom: 0;
     gap: 5px;
     border-radius: 12px;
-  }
-  .h-entry-corner {
-    margin-bottom: 0;
-  }
-  .h-entry-num {
-    font-size: 0.96rem;
-  }
-  .h-entry-tag {
-    font-size: 0.52rem;
-    padding: 2px 6px;
-    letter-spacing: 1px;
   }
   .h-entry-title {
     font-size: 0.9rem;
@@ -2665,7 +2546,6 @@ const copied = ref(false)
   .h-entry-card:hover::after {
     opacity: 0;
   }
-  .h-entry-card--urgent:hover,
   .h-entry-card--full:hover,
   .h-entry-card--purchase:hover {
     border-color: var(--bd);
@@ -2726,7 +2606,6 @@ const copied = ref(false)
 }
 /* 健康工具保留風險色彩，降低非語意性裝飾與浮動感。 */
 .health-page,
-.health-tool-nav,
 .h-entry-guide,
 .h-entry-card,
 .h-q-card,
@@ -2761,7 +2640,6 @@ const copied = ref(false)
 }
 
 /* 健康頁以檢查表取代堆疊卡片，保留風險色作為判讀而非裝飾。 */
-.health-tool-nav,
 .h-entry-guide,
 .h-entry-foot,
 .h-progress-area,
@@ -2775,14 +2653,7 @@ const copied = ref(false)
   box-shadow: none;
 }
 
-.health-tool-nav {
-  margin: 16px 0 32px;
-  padding: 16px 0;
-  border-width: 1px 0;
-}
 
-.health-tool-nav-links a,
-.h-entry-tag,
 .h-q-cat-pill,
 .h-item-tag,
 .h-sev-pill,
@@ -2859,13 +2730,11 @@ const copied = ref(false)
   opacity: 1;
 }
 
-.h-entry-card--urgent:hover,
 .h-entry-card--full:hover,
 .h-entry-card--purchase:hover {
   border-color: var(--bd);
 }
 
-.h-entry-tag,
 .h-q-cat-pill,
 .h-item-tag,
 .h-sev-pill {
@@ -2960,7 +2829,6 @@ const copied = ref(false)
 }
 
 @media (max-width: 768px) {
-  .health-tool-nav,
   .h-entry-guide {
     padding: 14px 0;
   }
@@ -3106,11 +2974,6 @@ const copied = ref(false)
   box-shadow: none;
   min-height: 44px;
 }
-.health-tool-nav-links a {
-  border: 1px solid var(--txt);
-  border-radius: 2px;
-  min-height: 44px;
-}
 @media (max-width: 768px) {
   .h-card-grid {
     grid-template-columns: 1fr;
@@ -3143,9 +3006,6 @@ const copied = ref(false)
 .h-guide-steps {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.h-entry-num {
-  color: var(--pri);
 }
 @media (max-width: 768px) {
   .h-guide-steps {
@@ -3292,9 +3152,6 @@ const copied = ref(false)
   margin-bottom: 18px;
 }
 
-.health-tool-nav {
-  margin-bottom: 0;
-}
 
 .h-entry-foot {
   margin-top: 0;
@@ -3319,22 +3176,8 @@ const copied = ref(false)
     padding: 6px 16px 9px;
   }
 
-  .health-tool-nav {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
 
-  .health-tool-nav-links {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
 
-  .health-tool-nav-links a {
-    min-width: 0;
-    padding-inline: 8px;
-    white-space: nowrap;
-  }
 
   .h-quiz-title {
     min-width: 0;

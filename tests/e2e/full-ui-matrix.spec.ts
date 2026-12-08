@@ -15,12 +15,12 @@ const contentRoutes = [
   '/qs',
   '/articles',
   '/care',
-  '/guide',
+
   '/faq',
   '/buying-guide',
-  '/why-gencko',
+
   '/start-here',
-  '/stories',
+
   '/profile'
 ] as const
 

@@ -283,6 +283,9 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
               >
                 <div class="faq-body-inner">
                   <div class="faq-a" v-html="q.ans ? q.ans.replace(/\n/g, '<br>') : ''"></div>
+                  <a v-if="q.guideLink" :href="q.guideLink" class="btn-app btn-app--text">
+                    查看對應購買規定 →
+                  </a>
                 </div>
               </div>
             </Transition>

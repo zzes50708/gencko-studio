@@ -1,5 +1,6 @@
 <script setup>
-import { PURCHASE_POLICY } from '~/utils/customer-guidance'
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
+import { PURCHASE_POLICY, purchaseRuleHref } from '~/utils/customer-guidance'
 import { geneReferenceLink } from '~/utils/gene-reference'
 import { computed, ref, onMounted, onBeforeUnmount, onServerPrefetch, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -24,7 +25,7 @@ const formatProductPrice = (amount) =>
   amount == null || amount === '' || !Number.isFinite(Number(amount))
     ? '售價未登錄'
     : `NT$ ${Number(amount).toLocaleString('zh-TW')}`
-const catalogReturn = useState('shop-catalog-return', () => '/shop/all')
+const { catalogReturn, returnToCatalog } = useCatalogReturn()
 const store = useMainStore()
 const track = useAnalytics()
 const supabase = useSupabaseClient()
@@ -278,7 +279,7 @@ const siteData = computed(() => {
         {
           '@type': 'ListItem',
           position: 2,
-          name: '線上選購',
+          name: SITE_NAV_LABELS['/shop'],
           item: 'https://www.genckobreeding.com/shop'
         },
         { '@type': 'ListItem', position: 3, name: p.Morph, item: url }
@@ -711,7 +712,9 @@ useContentResponse(currentProduct, pending, productError, productRequest)
           <nav class="specimen-breadcrumb" aria-label="個體導覽">
             <NuxtLink no-prefetch to="/shop">選購分類</NuxtLink>
             <span aria-hidden="true">/</span>
-            <NuxtLink no-prefetch :to="catalogReturn">個體清單</NuxtLink>
+            <NuxtLink no-prefetch :to="catalogReturn" @click.capture="returnToCatalog">
+              個體清單
+            </NuxtLink>
             <span aria-hidden="true">/</span>
             <span>{{ productModules.identity.id }}</span>
           </nav>
@@ -889,6 +892,20 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 私訊購買（Line）
                 <span class="prod-action-arrow" aria-hidden="true">↗</span>
               </a>
+              <aside
+                v-if="productModules.transaction.status === 'ForSale'"
+                class="specimen-purchase-summary"
+                aria-label="個體購買與收件提醒"
+              >
+                <p>
+                  <strong>本次詢問個體 {{ productModules.identity.id }}</strong>。
+                  請先核對目前狀態及此個體的基因、性別紀錄，可向官方 LINE 索取最新影像。
+                </p>
+                <p>{{ PURCHASE_POLICY.preparation }}</p>
+                <a :href="purchaseRuleHref('unboxing')" class="btn-app btn-app--text">
+                  查看開箱與售後規定 →
+                </a>
+              </aside>
               <div class="action-sub-buttons">
                 <button
                   type="button"
@@ -950,14 +967,6 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 {{ inquiryCopyStatus }}
               </p>
             </div>
-            <details class="specimen-policy">
-              <summary>
-                健康、運送與購買須知
-                <span aria-hidden="true">＋</span>
-              </summary>
-              <p>{{ PURCHASE_POLICY.evidence }}</p>
-              <ContentPurchasePolicy />
-            </details>
           </div>
         </div>
         <section v-if="relatedProducts.length > 0" class="related-section">
@@ -1498,59 +1507,15 @@ dialog.promo-modal-overlay::backdrop {
   max-width: 100%;
   font-size: 12px;
 }
-.specimen-policy {
-  border-block: 1px solid var(--bd);
-  margin-top: 24px;
+.specimen-purchase-summary {
+  min-width: 0;
+  padding: 10px 12px 0;
+  border-inline-start: 3px solid var(--pri);
+  background: var(--card-bg-solid);
+  overflow-wrap: anywhere;
 }
-.specimen-policy > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  list-style: none;
-}
-.specimen-policy > summary::-webkit-details-marker {
-  display: none;
-}
-.specimen-policy[open] > summary {
-  color: var(--pri);
-}
-.specimen-policy[open] > summary span {
-  rotate: 45deg;
-}
-.specimen-policy .guarantee-icons-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 8px 0;
-}
-.specimen-policy .g-icon-pill {
-  font-size: 11px;
-  color: var(--txt-muted);
-  padding: 4px 7px;
-  background: none;
-  border: 1px solid var(--bd);
-  border-radius: 1px;
-}
-.specimen-policy .prod-terms-box {
-  padding: 12px 0;
-  border: 0;
-  margin: 0;
-  background: none;
-  box-shadow: none;
-}
-.specimen-policy .terms-title {
-  display: none;
-}
-.specimen-policy .terms-list {
-  font-size: 12px;
-  line-height: 1.8;
-  margin: 0;
-  padding-left: 18px;
+.specimen-purchase-summary p {
+  margin: 0 0 6px;
 }
 .product-root-container .related-section {
   margin-top: 60px;

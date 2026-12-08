@@ -51,10 +51,8 @@ test('正式預渲染的公開頁可索引，錯誤與比較頁保持 noindex', 
 })
 
 test('真正問答頁仍保有與頁面對應的問答標記', async ({ request }) => {
-  for (const path of ['/faq', '/guide']) {
-    const schema = entities(await (await request.get(path)).text())
-    expect(schema.filter((item) => item['@type'] === 'Question').length).toBeGreaterThan(0)
-  }
+  const schema = entities(await (await request.get('/faq')).text())
+  expect(schema.filter((item) => item['@type'] === 'Question').length).toBeGreaterThan(0)
 })
 
 test('未執行 JavaScript 也能由選購目錄開啟真實個體', async ({ browser }) => {

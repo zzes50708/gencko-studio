@@ -1,14 +1,25 @@
 <script setup lang="ts">
-import { SITE_DESCRIPTION, SITE_SLOGAN } from '~/utils/site-constants'
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
+import {
+  absUrl,
+  SITE_DESCRIPTION,
+  SITE_SLOGAN,
+  STUDIO_EVIDENCE_ID,
+  STUDIO_EVIDENCE_PATH
+} from '~/utils/site-constants'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { useHead } from '#imports'
 import BrandServiceScrollScene from '~/components/BrandServiceScrollScene.vue'
-import { onBeforeUnmount, onMounted } from 'vue'
+import { useMainStore } from '~/stores/useMainStore'
+import { PURCHASE_POLICY, purchaseRuleHref } from '~/utils/customer-guidance'
 
 // ── 關閉頁面轉場：防止 page-enter-from { opacity:0 } 透出前一頁白色 ──
 definePageMeta({ pageTransition: false, layoutTransition: false })
 
+const store = useMainStore()
 const aboutUrl = 'https://www.genckobreeding.com/about'
+const aboutDescription =
+  'Gencko Studio 是 2025 年創立於三重的守宮選育工作室。認識品牌與服務，查看個體照片、基因標示、建檔紀錄、證書與售後聯絡方式。'
 const aboutImg =
   'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85'
 
@@ -79,7 +90,7 @@ const aboutBreadcrumbLd = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '關於我們', item: aboutUrl }
+    { '@type': 'ListItem', position: 2, name: SITE_NAV_LABELS['/about'], item: aboutUrl }
   ]
 }
 
@@ -89,17 +100,22 @@ const aboutPageLd = {
   '@id': aboutUrl,
   url: aboutUrl,
   name: '關於｜Gencko Breeding Studio 台灣豹紋守宮專業選育工作室',
-  description:
-    'Gencko Studio 是台灣豹紋守宮選育工作室，2025 年由 Gino 創辦於三重。提供守宮選購、基因計算、飼養教學、健康評估、特寵醫院查詢與線上競標。',
+  description: aboutDescription,
   inLanguage: 'zh-TW',
   isPartOf: { '@type': 'WebSite', '@id': 'https://www.genckobreeding.com/#website' },
   primaryImageOfPage: { '@type': 'ImageObject', url: aboutImg },
   speakable: {
     '@type': 'SpeakableSpecification',
-    cssSelector: ['.scene-title', '.scene-desc']
+    cssSelector: ['.scene-title', '.scene-desc', '#studio-evidence']
   },
   about: aboutOrganization,
   mainEntity: aboutOrganization,
+  hasPart: {
+    '@type': 'WebPageElement',
+    '@id': absUrl(STUDIO_EVIDENCE_PATH),
+    url: absUrl(STUDIO_EVIDENCE_PATH),
+    name: '品牌證據與服務'
+  },
   mentions: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO]
 }
 
@@ -108,8 +124,7 @@ useHead({
   meta: [
     {
       name: 'description',
-      content:
-        'Gencko Studio 是台灣豹紋守宮選育工作室，2025 年由 Gino 創辦於三重。提供守宮選購、基因計算、飼養教學、健康評估、特寵醫院查詢與線上競標。'
+      content: aboutDescription
     },
     {
       name: 'keywords',
@@ -122,7 +137,7 @@ useHead({
     },
     {
       property: 'og:description',
-      content: '豹紋守宮、肥尾守宮選育與飼養資訊。'
+      content: aboutDescription
     },
     { property: 'og:image', content: aboutImg },
     { property: 'og:image:alt', content: 'Gencko Breeding Studio - 台灣豹紋守宮專業選育工作室' },
@@ -136,7 +151,7 @@ useHead({
     },
     {
       name: 'twitter:description',
-      content: '豹紋守宮、肥尾守宮選育與飼養資訊。'
+      content: aboutDescription
     },
     { name: 'twitter:image', content: aboutImg }
   ],
@@ -144,48 +159,98 @@ useHead({
   script: [
     { type: 'application/ld+json', innerHTML: JSON.stringify(aboutPageLd) },
     { type: 'application/ld+json', innerHTML: JSON.stringify(aboutBreadcrumbLd) }
-  ],
-  // ── 強制 html/body 為深色，覆蓋全站 isDayMode 預設（day-mode 白底）──
-  // 因為 /about 永遠是暗色（isDayMode = false），不受全站主題影響
-  bodyAttrs: { style: 'background-color: #0D0B0A !important;' },
-  htmlAttrs: { style: 'background-color: #0D0B0A !important;' }
-})
-
-// about 動畫頁需要鎖住頁面捲動（避免 iOS Safari 造成 layout 跳動）
-let prevHtmlOverflow: string | null = null
-let prevBodyOverflow: string | null = null
-onMounted(() => {
-  if (!import.meta.client) return
-  prevHtmlOverflow = document.documentElement.style.overflow
-  prevBodyOverflow = document.body.style.overflow
-  document.documentElement.style.overflow = 'hidden'
-  document.body.style.overflow = 'hidden'
-})
-onBeforeUnmount(() => {
-  if (!import.meta.client) return
-  document.documentElement.style.overflow = prevHtmlOverflow ?? ''
-  document.body.style.overflow = prevBodyOverflow ?? ''
+  ]
 })
 </script>
 
 <template>
-  <div class="about-anim-page full-bleed">
-    <BrandServiceScrollScene />
+  <div class="about-page">
+    <section
+      :id="STUDIO_EVIDENCE_ID"
+      class="site-document-page studio-evidence"
+      aria-labelledby="studio-evidence-title"
+      tabindex="-1"
+    >
+      <h1 id="studio-evidence-title" class="page-title">品牌證據與服務</h1>
+      <div class="evidence-grid">
+        <section>
+          <h2>購買前可查什麼</h2>
+          <p>商品頁列出個體 ID、已公開的個體照片、基因標示與建檔紀錄。已有公開證書的個體，可用完整 ID 查詢。</p>
+          <NuxtLink no-prefetch to="/certificates" class="btn-app btn-app--primary btn-app--sm">
+            查詢個體證書
+          </NuxtLink>
+          <NuxtLink no-prefetch to="/shop/all" class="btn-app btn-app--text">
+            查看個體資料 →
+          </NuxtLink>
+        </section>
+        <section>
+          <h2>哪些需向工作室確認</h2>
+          <p>附上個體 ID，向官方 LINE 確認供售狀態、目前餌料及未公開的親代或健康資料。</p>
+          <p>{{ PURCHASE_POLICY.evidence }}</p>
+        </section>
+        <section>
+          <h2>交接後如何聯絡</h2>
+          <p>交接或售後問題請附個體 ID 聯絡官方 LINE。{{ PURCHASE_POLICY.preparation }}</p>
+          <p>健康異常請聯絡可收診的爬蟲獸醫。</p>
+          <a
+            :href="store.lineLink"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-app btn-app--text"
+          >
+            聯絡官方 LINE ↗
+          </a>
+          <a :href="purchaseRuleHref('unboxing')" class="btn-app btn-app--text">
+            查看購買與售後規定 →
+          </a>
+        </section>
+      </div>
+    </section>
+    <div class="about-scene">
+      <BrandServiceScrollScene />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.about-anim-page {
-  padding: 0;
-  background: #0d0b0a;
+.studio-evidence {
+  padding: 24px clamp(14px, 4vw, 36px) 36px;
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + 12px);
+  background: var(--card-bg-solid);
+  overflow-wrap: anywhere;
 }
-
-.full-bleed {
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
+.about-scene {
+  position: relative;
+  isolation: isolate;
+  contain: layout paint;
+  min-height: 100vh;
+  min-height: 100svh;
 }
-
-/* ── 僅限 /about 頁面隱藏捲軸 ── */
-/* 捲動鎖由上方 JS 控制，避免 :has 在行動裝置出現不一致行為 */
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 24px;
+}
+.evidence-grid section {
+  border-block-start: 1px solid var(--bd);
+  padding: 14px 0;
+}
+.evidence-grid h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+.evidence-grid p {
+  margin: 0 0 10px;
+}
+@media (max-width: 767px) {
+  .studio-evidence {
+    padding-block-start: 24px;
+    scroll-margin-top: 12px;
+  }
+  .evidence-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
 </style>

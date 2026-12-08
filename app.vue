@@ -50,6 +50,17 @@ const nuxtApp = useNuxtApp()
 const { isLoading: pageLoading } = useLoadingIndicator()
 const online = useOnline()
 const connectionReady = ref(false)
+const inventoryRetryPending = ref(false)
+async function retryInventory() {
+  if (store.loading || inventoryRetryPending.value) return
+  inventoryRetryPending.value = true
+  try {
+    await store.loadDataFromAPI()
+  } finally {
+    inventoryRetryPending.value = false
+  }
+}
+
 const slowLoading = ref(false)
 let slowLoadingTimer = null
 onMounted(() => {
@@ -410,12 +421,26 @@ onBeforeUnmount(() => {
     <p v-if="connectionReady && !online" class="connection-notice" role="status" aria-live="polite">
       目前沒有網路連線，已載入的內容仍可瀏覽；連線恢復後請重試。
     </p>
-    <p v-else-if="store.dataError && store.inv.length" class="connection-notice" role="status">
-      個體資料暫時無法更新，目前顯示先前載入的紀錄。
-      <button type="button" :disabled="store.loading" @click="store.loadDataFromAPI()">
+    <div
+      v-else-if="store.inv.length && (store.dataError || inventoryRetryPending)"
+      class="connection-notice connection-notice--inventory"
+    >
+      <span role="status">
+        {{
+          inventoryRetryPending
+            ? '正在重新確認售價與狀態，請稍候。'
+            : '個體資料暫時無法更新，目前顯示先前載入的紀錄。'
+        }}
+      </span>
+      <button
+        type="button"
+        class="btn-app btn-app--secondary btn-app--sm"
+        :disabled="store.loading || inventoryRetryPending"
+        @click="retryInventory"
+      >
         重新確認售價與狀態
       </button>
-    </p>
+    </div>
     <span
       v-if="pageLoading"
       :class="slowLoading && online ? 'slow-loading-notice' : 'sr-only'"
@@ -525,6 +550,16 @@ onBeforeUnmount(() => {
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+.connection-notice--inventory {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.connection-notice--inventory .btn-app {
+  max-width: 100%;
+  white-space: normal;
 }
 /* Skip to content：預設離屏，鍵盤聚焦時才顯示 */
 .floating-inquire-btn {

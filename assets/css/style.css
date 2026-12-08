@@ -169,6 +169,23 @@ html.day-mode .btn-app--secondary {
   font-size: 0.82rem;
 }
 
+.btn-app--text,
+.btn-app--text:visited {
+  max-width: 100%;
+  padding-block: 8px;
+  color: var(--pri);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-app--text:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
 /* Ghost（返回 / 低干擾） */
 .btn-app--ghost {
   background: var(--card-bg-solid);

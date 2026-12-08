@@ -100,7 +100,7 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
         ? state.postHandler(r)
         : r.fulfill({ status: 500, json: { message: '未設定測試回應' } })
     })
-    await page.goto(root + '/stories', { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await page.goto(root + '/certificates', { waitUntil: 'domcontentloaded', timeout: 60000 })
     await page.waitForFunction(
       () =>
         !!document

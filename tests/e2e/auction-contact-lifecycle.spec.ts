@@ -36,7 +36,7 @@ async function openContact(page: any, required = true, workflow = true) {
       }
     })
   })
-  await page.goto('/stories')
+  await page.goto('/certificates')
   await page.waitForFunction(
     () =>
       !!(
@@ -258,7 +258,7 @@ test('離開競標頁後，延遲完成的LINE輪詢不得重新啟動背景請�
   ])
   await page.evaluate(async () =>
     (document.querySelector('#__nuxt') as any).__vue_app__.config.globalProperties.$router.push(
-      '/stories'
+      '/certificates'
     )
   )
   await expect(page.locator('.line-contact')).toHaveCount(0)

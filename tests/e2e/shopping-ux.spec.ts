@@ -43,6 +43,10 @@ async function seed(page: any) {
 test('分享比較的移除更新網址，重新載入不復活', async ({ page }) => {
   await page.goto('/compare?ids=UX-1,UX-2')
   await seed(page)
+  await expect(page.getByRole('link', { name: '返回商城', exact: true })).toHaveAttribute(
+    'href',
+    '/shop/all'
+  )
   await expect(page.locator('.item-heading')).toHaveCount(2)
   await page.getByRole('button', { name: '移除 測試個體 1 比較項目' }).click()
   await expect(page.locator('.item-heading')).toHaveCount(1)

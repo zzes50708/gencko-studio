@@ -81,6 +81,7 @@ const destroyObserver = () => {
 
 onMounted(async () => {
   await nextTick()
+  if (!stageEl.value) return
   isMounted.value = true
   if (!import.meta.client) return
 
@@ -96,12 +97,12 @@ onMounted(async () => {
     isLoading.value = false
   }, 4500)
 
-  // Layer 4：GSAP Observer 接管滾動；避免真的讓頁面 scroll，造成頂部導覽列閃動/底部導覽列跳動
+  // 場景可接收手勢，同時保留品牌頁原生捲動，讓證據區與頁尾皆可到達。
   gsapObserver = Observer.create({
-    target: stageEl.value || window,
+    target: stageEl.value,
     type: isDesktop.value ? 'wheel,pointer' : 'touch',
     tolerance: 10,
-    preventDefault: true,
+    preventDefault: false,
     // 觸控裝置：手指往上滑（視覺上內容往上）應該要進入下一幕
     // 目前 Observer 的 onDown/onUp 在 touch 上的語意與直覺容易相反，因此在非桌機時反轉一次
     onDown: () =>
@@ -509,12 +510,12 @@ const geneTokens = computed(() => {
       >
         <!-- Hero ?湔 (0/5)嚗??圈＊蝷箏之璅? -->
         <span v-if="scene.hero && scene.kicker" class="scene-kicker">{{ scene.kicker }}</span>
-        <!-- SEO：只有第一幕（idx 0）是 h1，並附視覺隱藏的補述文字強化 H1 語意；結尾 hero（準備好了嗎）改 h2 -->
-        <h1 v-if="scene.hero && idx === 0" class="scene-title scene-title--hero">
+        <!-- 品牌頁主標題在證據區，場景使用次級標題。 -->
+        <h2 v-if="scene.hero && idx === 0" class="scene-title scene-title--hero">
           <!-- eslint-disable-next-line vue/no-v-html -->
           <span v-html="scene.title" />
           <span class="sr-only">｜台灣豹紋守宮專業選育工作室</span>
-        </h1>
+        </h2>
         <!-- eslint-disable-next-line vue/no-v-html -->
         <h2 v-else-if="scene.hero" class="scene-title scene-title--hero" v-html="scene.title" />
         <p v-if="scene.hero && scene.subtitle" class="scene-subtitle">{{ scene.subtitle }}</p>

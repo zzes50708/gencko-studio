@@ -1,5 +1,6 @@
 <script setup>
-import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
+import { getBreadcrumb, getBreadcrumbForPath, TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHead, useAsyncData, useSupabaseClient, useState } from '#imports'
@@ -71,9 +72,8 @@ const { data: ssrForSale, error: ssrCatalogError } = await useAsyncData(
 )
 const published = await publishedRead
 
-const sp = ref(
-  typeof route.query.sp === 'string' && GENES_DB[route.query.sp] ? route.query.sp : '豹紋守宮'
-)
+const hasCatalogSpecies = (value) => typeof value === 'string' && Object.hasOwn(GENES_DB, value)
+const sp = ref(hasCatalogSpecies(route.query.sp) ? route.query.sp : '豹紋守宮')
 const catalogGroup = ref(typeof route.query.group === 'string' ? route.query.group : '')
 const sharedCategory = computed(() => isSharedShopCategory(catalogGroup.value))
 const catalogSpecies = computed(() => (sharedCategory.value ? ['豹紋守宮', '肥尾守宮'] : sp.value))
@@ -147,14 +147,7 @@ const itemListSchema = computed(() => {
   }
 })
 
-const shopBreadcrumbLd = {
-  '@context': 'https://schema.org',
-  '@type': 'BreadcrumbList',
-  itemListElement: [
-    { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '線上選購', item: shopUrl }
-  ]
-}
+const shopBreadcrumbLd = getBreadcrumb(getBreadcrumbForPath('/shop/all'))
 
 const shopWebPageLd = computed(() => ({
   '@context': 'https://schema.org',
@@ -292,14 +285,6 @@ watch(
   },
   { flush: 'sync' }
 )
-const catalogReturn = useState('shop-catalog-return', () => '/shop/all')
-watch(
-  () => route.fullPath,
-  (path) => {
-    if (path.startsWith('/shop/all')) catalogReturn.value = path
-  },
-  { immediate: true }
-)
 const shopList = computed(() => allMatches.value.slice(0, store.displayLimit))
 const loadMoreTrigger = ref(null)
 const showMoreItems = () => {
@@ -401,7 +386,13 @@ const selectSpecies = (species) => {
   store.displayLimit = 20
 }
 watch(availableSpecies, (list) => {
-  if (!sharedCategory.value && list.length && !list.includes(sp.value)) selectSpecies(list[0])
+  if (
+    !hasCatalogSpecies(route.query.sp) &&
+    !sharedCategory.value &&
+    list.length &&
+    !list.includes(sp.value)
+  )
+    selectSpecies(list[0])
 })
 watch(mobile, async (enabled) => {
   if (!enabled && showMobileFilter.value) await closeMobileFilter()
@@ -410,7 +401,7 @@ watch(mobile, async (enabled) => {
 const restoreQuery = (q) => {
   restoringQuery = true
   catalogGroup.value = typeof q.group === 'string' ? q.group : ''
-  sp.value = typeof q.sp === 'string' && GENES_DB[q.sp] ? q.sp : '豹紋守宮'
+  sp.value = hasCatalogSpecies(q.sp) ? q.sp : '豹紋守宮'
   kw.value = typeof q.kw === 'string' ? q.kw : ''
   const filters = createShopFilters()
   for (const key of ['stock', 'sold', 'sexM', 'sexF', 'sexU', 'beginner'])
@@ -446,7 +437,7 @@ watch(
     if (!hydrated.value) return
     const query = {}
     if (catalogGroup.value && catalogGroup.value !== 'all') query.group = catalogGroup.value
-    if (sp.value !== '豹紋守宮') query.sp = sp.value
+    if (sp.value !== '豹紋守宮' || hasCatalogSpecies(route.query.sp)) query.sp = sp.value
     if (kw.value) query.kw = kw.value
     const defaults = createShopFilters()
     for (const key of ['stock', 'sold', 'sexM', 'sexF', 'sexU', 'beginner'])
@@ -496,7 +487,7 @@ const showFavorites = async () => {
         <span>VIEW / COMPARE / INQUIRE</span>
       </div>
       <nav class="catalog-breadcrumb" aria-label="選購導覽">
-        <NuxtLink no-prefetch to="/shop">選購分類</NuxtLink>
+        <NuxtLink no-prefetch to="/shop">{{ SITE_NAV_LABELS['/shop'] }}</NuxtLink>
         <span aria-hidden="true">/</span>
         <span>{{ activeCategory?.label || '全部個體' }}</span>
       </nav>

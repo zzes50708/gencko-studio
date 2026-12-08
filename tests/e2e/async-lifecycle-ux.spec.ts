@@ -30,7 +30,7 @@ test('離開競標頁後，尚未完成的更新不再啟動摘要請求', async
     ;(window as any).lateRefresh = c.setupState.refreshAuctions()
     await (
       document.querySelector('#__nuxt') as any
-    ).__vue_app__.config.globalProperties.$router.push('/stories')
+    ).__vue_app__.config.globalProperties.$router.push('/certificates')
     ;(window as any).releaseRefresh = async () => {
       release!()
       await (window as any).lateRefresh

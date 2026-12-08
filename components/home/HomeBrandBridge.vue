@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { STARTER_SPECIES_PATH } from '~/utils/site-constants'
+
 const species = [
   {
     name: '豹紋守宮',
@@ -47,7 +49,7 @@ const species = [
             </NuxtLink>
             <NuxtLink
               no-prefetch
-              to="/guide#guide-species"
+              :to="STARTER_SPECIES_PATH"
               :aria-label="`認識${item.name}與另一物種的差異`"
               class="species-route__guide"
             >

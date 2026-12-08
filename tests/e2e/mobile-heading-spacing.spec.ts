@@ -8,15 +8,15 @@ const routes = [
   '/calculator',
   '/genes',
   '/articles',
-  '/guide',
+
   '/care',
   '/faq',
   '/start-here',
   '/health',
   '/hospital',
   '/buying-guide',
-  '/why-gencko',
-  '/stories',
+
+
   '/profile',
   '/compare',
   '/home'

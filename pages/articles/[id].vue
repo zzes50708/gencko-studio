@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { reviewedArticleSummary } from '~/utils/reviewed-article-summary'
 import { GECKO_TAXONS } from '~/utils/seo-schemas'
 import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
@@ -48,7 +49,7 @@ const buildOutline = () => {
     // v-html 重新渲染會移除事後加上的 id；以正文標題順序定位，不改寫原始 HTML。
     .map((element, index) => ({ id: String(index), label: element.textContent.trim() }))
     .filter((item) => item.label)
-  if (outline.value.length < 2) return
+  if (outline.value.length < 2 || typeof IntersectionObserver === 'undefined') return
   const visible = new Set()
   chapterObserver = new IntersectionObserver(
     (entries) => {
@@ -250,11 +251,13 @@ const htmlToText = (html) => {
     .replace(/\s+/g, ' ')
     .trim()
 }
+const summary = computed(() => htmlToText(readingArticle.value?.Summary))
+const coverUrl = computed(() => getCleanUrl(readingArticle.value?.ImageURL))
 
 const siteData = computed(() => {
   if (readingArticle.value) {
     const art = readingArticle.value
-    const imgUrl = getCleanUrl(art.ImageURL)
+    const imgUrl = coverUrl.value
     const artUrl = `https://www.genckobreeding.com/articles/${art.ID}`
 
     // 沒有真實發佈日期時省略，不把抓取當下時間當作文章更新。
@@ -344,7 +347,7 @@ const siteData = computed(() => {
         {
           '@type': 'ListItem',
           position: 2,
-          name: '飼養知識專欄',
+          name: SITE_NAV_LABELS['/articles'],
           item: 'https://www.genckobreeding.com/articles'
         },
         { '@type': 'ListItem', position: 3, name: art.Title, item: artUrl }
@@ -504,6 +507,7 @@ useHead(() => ({
             <span>{{ readingArticle.Author }}</span>
             <span>GENCKO FIELD NOTE</span>
           </div>
+          <p v-if="summary" class="reader-summary">{{ summary }}</p>
         </header>
         <div class="reader-actions">
           <button
@@ -523,9 +527,9 @@ useHead(() => ({
             <NuxtLink no-prefetch to="/hospital">特寵醫院</NuxtLink>
           </nav>
         </div>
-        <div v-if="readingArticle.ImageURL" class="article-hero-image">
+        <div v-if="coverUrl" class="article-hero-image">
           <ArticleImage
-            :src="getCleanUrl(readingArticle.ImageURL)"
+            :src="coverUrl"
             :alt="readingArticle.Title"
             sizes="(min-width: 1600px) 1600px, 94vw"
             loading="eager"
@@ -1202,6 +1206,15 @@ useHead(() => ({
   font-family: var(--font-heading-zh);
   font-size: clamp(1.9rem, 4vw, 3.4rem);
   line-height: 1.4;
+}
+.reader-header,
+.reader-content {
+  overflow-wrap: anywhere;
+}
+.reader-summary {
+  margin: 14px 0 0;
+  color: var(--txt);
+  line-height: 1.7;
 }
 .reader-content {
   width: 100%;

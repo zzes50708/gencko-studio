@@ -2,7 +2,7 @@ import { test, expect } from './fixtures/public-test'
 import { expectTouchHeroFallback } from './fixtures/hero-touch'
 
 for (const width of [390, 1024]) {
-  test(`Hero 觸控 ${width}px：減少動態效果時仍可使用靜態導覽`, async ({ browser, baseURL }) => {
+  test(`Hero 觸控 ${width}px：減少動態時仍可前往首頁`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({
       baseURL,
       viewport: { width, height: 844 },
@@ -17,11 +17,8 @@ for (const width of [390, 1024]) {
       page.on('pageerror', (error) => errors.push(error.message))
       await page.goto('/')
       await expectTouchHeroFallback(page)
-      await page
-        .getByRole('navigation', { name: 'Gencko 快速導覽' })
-        .getByRole('link', { name: '選購守宮', exact: true })
-        .tap()
-      await expect(page).toHaveURL(/\/shop$/)
+      await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
+      await expect(page).toHaveURL(/\/home$/)
       await expect(page.locator('h1')).toBeVisible()
       expect(errors).toEqual([])
     } finally {
@@ -33,7 +30,7 @@ for (const width of [390, 1024]) {
 test.describe('390px 觸控裝置無法使用 WebGL', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-  test('未要求減少動態效果時仍提供靜態備援', async ({ page }) => {
+  test('WebGL 不可用時提供極簡出口', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {

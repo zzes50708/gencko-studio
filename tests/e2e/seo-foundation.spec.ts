@@ -22,7 +22,7 @@ for (const path of [
   '/certificates',
   '/buying-guide',
   '/start-here',
-  '/why-gencko',
+  '/about',
   '/merch',
   '/genes',
   '/articles',
@@ -58,6 +58,17 @@ for (const path of [
     expect(ld.find((item) => item['@type'] === 'Organization')['@id']).toBe(ORG_AT_ID)
   })
 }
+
+test('舊品牌頁轉至證據錨點，舊案例頁回傳 404', async ({ request }) => {
+  const moved = await request.get('/why-gencko', { maxRedirects: 0 })
+  expect(moved.status()).toBe(301)
+  expect(moved.headers().location).toBe('/about#studio-evidence')
+  const guide = await request.get('/guide', { maxRedirects: 0 })
+  expect(guide.status()).toBe(301)
+  expect(guide.headers().location).toBe('/start-here#guide-species')
+  const stories = await request.get('/stories')
+  expect(stories.status()).toBe(404)
+})
 
 test('私人頁及不存在的內容維持不索引，查詢參數不進 canonical', async ({ request }) => {
   for (const path of [
@@ -133,13 +144,25 @@ test('搜尋與訓練爬蟲分開控制，網站地圖納入證書入口而排�
   ).toBe(false)
   const xml = await (await request.get('/sitemap.xml')).text()
   expect(xml).toContain('/certificates</loc>')
+  expect(xml).toContain('/about</loc>')
+  expect(xml).toContain('/merch</loc>')
+  expect(xml).toContain('/start-here</loc>')
+  expect(xml).not.toMatch(/\/(?:why-gencko|stories|guide|merch\/[^<]+)<\/loc>/)
 })
 
 test('站內換頁時重新推導分享標記，保留專用摘要且不殘留上一頁', async ({ page }) => {
   await page.goto('/certificates')
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
+  await page.route(/\/rest\/v1\/(?:site_public_)?articles\?/, (route) => route.fulfill({ json: [] }))
   for (const path of ['/faq', '/care', '/buying-guide']) {
-    await page.locator(`footer a[href="${path}"]`).first().click()
+    const mobileNav = page.getByRole('navigation', { name: '手機底部導覽' })
+    if (await mobileNav.isVisible()) {
+      const group = path === '/buying-guide' ? '選購' : '知識'
+      await mobileNav.getByRole('button', { name: group, exact: true }).click()
+      await page.getByRole('dialog', { name: group + '導覽選單' }).locator('a[href="' + path + '"]').click()
+    } else {
+      await page.locator('footer a[href="' + path + '"]').click()
+    }
     await expect(page).toHaveURL(new RegExp(`${path}$`))
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute(
       'href',

@@ -233,7 +233,7 @@ test('離開會員頁取消仍在等待的得標紀錄查詢', async ({ page }) 
   await expect.poll(() => state.calls.my_auction_outcomes || 0).toBeGreaterThan(0)
   await page.evaluate(() =>
     (document.querySelector('#__nuxt') as any).__vue_app__.config.globalProperties.$router.push(
-      '/stories'
+      '/certificates'
     )
   )
   await expect(page.getByRole('heading', { name: '得標與付款', exact: true })).toHaveCount(0)

@@ -7,8 +7,8 @@ const responsivePass = process.argv.includes('--responsive')
 const folder = process.env.UI_AUDIT_OUTPUT || (responsivePass ? 'output/ui-responsive-20260911' : finalPass ? 'output/ui-final-20260910' : 'output/ui-continuation-20260909')
 await mkdir(folder, { recursive: true })
 const browser = await chromium.launch({ headless: true })
-const routes = ['/care','/health','/qs','/faq','/articles','/articles/ART-007','/genes','/genes/黑夜','/calculator','/hospital','/why-gencko','/buying-guide','/stories','/profile','/identity/S-53518']
-if (finalPass || responsivePass) routes.push('/home','/shop','/product/S-53518','/compare?ids=S-53518,S-67397,S-29530','/breeders','/auction','/auction/S-41201','/merch','/merch/1','/start-here','/guide')
+const routes = ['/care','/health','/qs','/faq','/articles','/articles/ART-007','/genes','/genes/黑夜','/calculator','/hospital','/about#studio-evidence','/buying-guide','/profile','/identity/S-53518']
+if (finalPass || responsivePass) routes.push('/home','/shop','/product/S-53518','/compare?ids=S-53518,S-67397,S-29530','/breeders','/auction','/auction/S-41201','/merch','/merch/1','/start-here','/start-here#guide-species')
 if (responsivePass) routes.push('/about', '/', '/hero-lab', '/compare', '/not-a-gencko-page')
 const results = []
 for (const width of process.env.UI_AUDIT_WIDTHS ? process.env.UI_AUDIT_WIDTHS.split(',').map(Number) : responsivePass ? [390, 1440, 320, 768, 1024, 1920] : [1440, 768, 390, 320]) {

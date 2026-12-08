@@ -67,7 +67,18 @@ export default <RouterConfig>{
             /* 保留原始 ID */
           }
           const el = document.getElementById(anchorId)
-          if (el) top = el.getBoundingClientRect().top + (window.scrollY || 0)
+          if (el) {
+            top = el.getBoundingClientRect().top + window.scrollY
+            if (
+              (to.path === '/start-here' && el.classList.contains('starter-step')) ||
+              (to.path === '/care' && el.classList.contains('care-anchor')) ||
+              (to.path === '/about' && el.classList.contains('studio-evidence'))
+            ) {
+              const margin = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+              top = Math.max(0, top - margin)
+              el.focus({ preventScroll: true })
+            }
+          }
         } else if (savedPosition) {
           top = savedPosition.top
         } else if (to.path === '/articles' && from.path.startsWith('/articles/')) {

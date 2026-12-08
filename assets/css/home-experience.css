@@ -424,29 +424,24 @@
   .home-product-marquee :deep(.hot-card-media) {
     padding: 4px;
   }
-  .hot-picks-actions {
-    display: contents;
-  }
-  .home-hot-picks {
-    position: relative;
-  }
   .home-hot-picks .hot-picks-head {
-    display: contents;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
   }
-  .hot-picks-head h2,
-  .hot-picks-actions .sec-more {
-    display: none;
+  .hot-picks-head .sec-title {
+    font-size: 1.125rem;
+  }
+  .hot-picks-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    column-gap: 8px;
   }
   .hot-picks-actions .showcase-pause-label {
     display: none;
   }
   .hot-picks-actions button {
-    position: absolute;
-    top: 24px;
-    right: 0;
-    z-index: 6;
-    width: 44px;
-    min-width: 44px;
+    width: var(--control-min-height);
     padding: 8px;
   }
 }

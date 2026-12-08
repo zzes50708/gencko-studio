@@ -1,39 +1,28 @@
 import { test, expect } from '@playwright/test'
-test.use({ baseURL: process.env.UX_BASE_URL || 'http://[::1]:3000', reducedMotion: 'reduce' })
-test('品牌頁四尺寸、入口與預覽顯示', async ({ page }) => {
-  for (const width of [320, 390, 768, 1440]) {
+test.use({ reducedMotion: 'reduce' })
+
+for (const width of [320, 390, 768, 1440]) {
+  test(`${width}px 舊品牌網址直接開啟證據區且可前往證書與售後規定`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 })
     await page.goto('/why-gencko')
-    await page.waitForTimeout(1000)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
-    const links = page.locator('.purchase-card,.overview-card')
-    await expect(links).toHaveCount(8)
-    for (const link of await links.all()) {
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-      expect(await link.getAttribute('href')).toMatch(
-        /^\/(buying-guide|about|shop|faq|care|calculator|hospital)$/
-      )
-    }
-    if (width < 768) {
-      const cards = page.locator('.purchase-card')
-      expect((await cards.nth(0).boundingBox())!.y).toBe((await cards.nth(1).boundingBox())!.y)
-    }
-  }
-  const first = page.locator('.purchase-card').first()
-  await first.focus()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/buying-guide$/)
-})
-test('預覽載入失敗仍保留文字及入口', async ({ page }) => {
-  await page.route('**/previews/*.png', (r) => r.abort())
-  await page.setViewportSize({ width: 390, height: 850 })
-  await page.goto('/why-gencko')
-  await page.waitForTimeout(1000)
-  for (const c of await page.locator('.overview-card').all()) {
-    await c.scrollIntoViewIfNeeded()
-    await expect(c.locator('.article-image-fallback')).toBeVisible()
-    await expect(c.locator('h2')).not.toBeEmpty()
-  }
-  await page.locator('.overview-card[href="/calculator"]').click()
-  await expect(page).toHaveURL(/calculator$/)
-})
+    await expect(page).toHaveURL(/\/about#studio-evidence$/)
+    const evidence = page.getByRole('region', { name: '品牌證據與服務' })
+    await expect(evidence).toBeInViewport()
+    await expect(evidence.getByRole('heading', { level: 2 })).toHaveText([
+      '購買前可查什麼',
+      '哪些需向工作室確認',
+      '交接後如何聯絡'
+    ])
+    await expect(evidence).toContainText('個體照片、基因標示與建檔紀錄')
+    await expect(page.locator('.stage')).toBeAttached()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const certificate = evidence.getByRole('link', { name: '查詢個體證書' })
+    expect((await certificate.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await certificate.press('Enter')
+    await expect(page).toHaveURL(/\/certificates$/)
+    await page.goBack()
+    await expect(evidence).toBeVisible()
+    await evidence.getByRole('link', { name: '查看購買與售後規定' }).click()
+    await expect(page).toHaveURL(/\/buying-guide#unboxing$/)
+  })
+}

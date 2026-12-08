@@ -86,6 +86,116 @@ async function setup(page: Page, fixtures = animals) {
   await routes(page)
   return { state, routes }
 }
+
+for (const { width, species, emptySpecies, group, label } of [
+  {
+    width: 1440,
+    species: '豹紋守宮',
+    emptySpecies: '肥尾守宮',
+    group: 'black-night',
+    label: 'Black Night'
+  },
+  {
+    width: 390,
+    species: '肥尾守宮',
+    emptySpecies: '豹紋守宮',
+    group: 'fat-ghost',
+    label: 'Ghost'
+  }
+]) {
+  test.describe(`${width}px ${species}分類與清單返回`, () => {
+    test.use({
+      viewport: { width, height: 900 },
+      hasTouch: width < 768,
+      isMobile: width < 768,
+      serviceWorkers: 'block'
+    })
+
+    test('空態保留物種，詳情與比較返回保留原清單條件', async ({ page }) => {
+      const animal = { ...animals[0], species, genes: [width < 768 ? '幽靈' : '黑夜'] }
+      const { state } = await setup(page, [animal])
+      state.document = {
+        format: 'gencko-shop-collections',
+        version: 1,
+        groups: shopCollections.map((entry) =>
+          entry.id === group ? { ...entry, animalIds: [animal.id] } : entry
+        ),
+        covers: {}
+      }
+
+      await page.goto('/shop')
+      await page.waitForFunction(() => {
+        const nuxt = (document.querySelector('#__nuxt') as any)?.__vue_app__?.config
+          .globalProperties.$nuxt
+        return nuxt && !nuxt.isHydrating
+      })
+      const speciesPicker = page.getByRole('group', { name: '選擇物種' })
+      await speciesPicker.getByRole('button', { name: emptySpecies, exact: true }).click()
+      await page.getByRole('link', { name: '查看個體清單', exact: true }).click()
+      await expect(page).toHaveURL(
+        (url) => url.pathname === '/shop/all' && url.searchParams.get('sp') === emptySpecies
+      )
+      await expect(page.getByRole('heading', { name: '目前沒有符合條件的商品' })).toBeVisible()
+      await page.locator('.catalog-breadcrumb').getByRole('link', { name: '依品系選購', exact: true }).click()
+      await expect(page).toHaveURL(/\/shop$/)
+      await speciesPicker.getByRole('button', { name: species, exact: true }).click()
+      const allHref = await page.getByRole('link', { name: '瀏覽全部個體' }).getAttribute('href')
+      const allUrl = new URL(allHref!, page.url())
+      expect(allUrl.pathname).toBe('/shop/all')
+      expect(allUrl.searchParams.get('sp')).toBe(species)
+      expect(allUrl.searchParams.has('group')).toBe(false)
+
+      await page.getByRole('link', { name: `${species}・${label}（1 隻）`, exact: true }).click()
+      await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
+      await page.getByLabel('精確搜尋品系').selectOption(animal.morph)
+      await page.getByLabel('排序方式').selectOption('price_asc')
+      await expect(page).toHaveURL(
+        (url) =>
+          url.pathname === '/shop/all' &&
+          url.searchParams.get('sp') === species &&
+          url.searchParams.get('group') === group &&
+          url.searchParams.get('morph') === animal.morph &&
+          url.searchParams.get('sort') === 'price_asc'
+      )
+      const source = new URL(page.url())
+      const cards = page.locator('.catalog-card')
+      await expect(cards).toHaveCount(1)
+
+      await cards.locator('.catalog-card-photo').click()
+      await expect(page).toHaveURL(new RegExp(`/product/${animal.id}$`))
+      const productReturn = page.getByRole('link', { name: '個體清單', exact: true })
+      await expect(productReturn).toHaveAttribute('href', source.pathname + source.search)
+      await productReturn.click()
+      await expect(page).toHaveURL(source.href)
+      await expect(cards).toHaveCount(1)
+
+      await cards.getByRole('button', { name: '加入比較', exact: true }).click()
+      await page.getByRole('button', { name: '比較 1 隻', exact: true }).click()
+      const comparison = new URL('/compare', page.url())
+      comparison.searchParams.set('ids', animal.id)
+      await expect(page).toHaveURL(comparison.href)
+      await page.reload()
+      const compareReturn = page.getByRole('link', { name: '返回商城', exact: true })
+      await expect(compareReturn).toHaveAttribute('href', source.pathname + source.search)
+      await compareReturn.click()
+      await expect(page).toHaveURL(source.href)
+      await expect(cards).toHaveCount(1)
+      await expect(page.getByLabel('精確搜尋品系')).toHaveValue(animal.morph)
+      await expect(page.getByLabel('排序方式')).toHaveValue('price_asc')
+
+      await page.getByRole('button', { name: '比較 1 隻', exact: true }).click()
+      await expect(page).toHaveURL(comparison.href)
+      await page.goBack()
+      await expect(page).toHaveURL(source.href)
+      await expect(cards).toHaveCount(1)
+      await page.getByRole('button', { name: '比較 1 隻', exact: true }).click()
+      await page.getByRole('button', { name: '清空並重選', exact: true }).click()
+      await expect(page).toHaveURL(source.href)
+      await expect(cards.getByRole('button', { name: '加入比較', exact: true })).toBeVisible()
+    })
+  })
+}
+
 async function selectCategory(page: Page, width: number) {
   if (width < 640)
     await page

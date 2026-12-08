@@ -1,5 +1,6 @@
 <script setup>
-import { reviewedGeneContent } from '~/utils/reviewed-gene-content'
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
+import { geneInheritanceSummary, reviewedGeneContent } from '~/utils/reviewed-gene-content'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHead, useLazyAsyncData, useRoute, useSupabaseClient } from '#imports'
@@ -82,14 +83,22 @@ if (import.meta.client) {
 }
 
 const geneWarningText = computed(() => {
-  const parts = [viewingGene.value?.Warning, zeroGeneNote.value].filter(Boolean)
+  const warning = viewingGene.value?.Warning?.trim().replace(/^警語[：:]\s*/, '')
+  const parts = [warning, zeroGeneNote.value].filter(Boolean)
   return parts.join('\n')
 })
+const brief = computed(() => viewingGene.value?.Brief?.trim() || '')
+const inheritance = computed(() =>
+  viewingGene.value ? geneInheritanceSummary(viewingGene.value) : ''
+)
+const detail = computed(() => viewingGene.value?.Detail?.trim() || '')
+const source = computed(() => sourceSegments(viewingGene.value?.Source?.trim() || ''))
+const imageUrl = computed(() => getCleanUrl(viewingGene.value?.ImageURL))
 
 const siteData = computed(() => {
   if (viewingGene.value) {
     const g = viewingGene.value
-    const img = getCleanUrl(g.ImageURL)
+    const img = imageUrl.value
     const url = `https://www.genckobreeding.com/genes/${encodeURIComponent(g.Name)}`
     const desc = `${g.Name} 守宮基因介紹｜遺傳模式、外觀特徵與選育注意事項。${g.Brief || ''}`.trim()
     const altNameArr = g.EnglishName ? [g.EnglishName] : []
@@ -169,9 +178,7 @@ const siteData = computed(() => {
         ]
       },
       description: g.Brief || `${g.Name} 守宮基因介紹`,
-      citation: sourceSegments(g.Source || '')
-        .filter((part) => part.href)
-        .map((part) => part.href),
+      citation: source.value.filter((part) => part.href).map((part) => part.href),
       about: { '@id': `${url}#term` },
       mentions: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO],
       inLanguage: 'zh-TW',
@@ -211,7 +218,7 @@ const siteData = computed(() => {
         {
           '@type': 'ListItem',
           position: 2,
-          name: '守宮基因圖鑑',
+          name: SITE_NAV_LABELS['/genes'],
           item: 'https://www.genckobreeding.com/genes'
         },
         { '@type': 'ListItem', position: 3, name: g.Name, item: url }
@@ -266,10 +273,6 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 
 <template>
   <div class="site-document-page gene-detail-wrapper">
-    <div class="common-document-meta gene-document-meta" aria-label="基因詞條說明">
-      <span>GENCKO GENE RECORD</span>
-      <span>TRAIT / INHERITANCE / NOTES</span>
-    </div>
     <div
       v-if="isHydrated && pending"
       class="detail-read-state"
@@ -301,41 +304,47 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 
     <div v-else class="gene-container">
       <header class="gene-title-row">
+        <h1 class="gene-title">{{ viewingGene.Name }}</h1>
+      </header>
+      <aside v-if="geneWarningText" class="warn-box" aria-labelledby="gene-warning-title">
+        <span class="warn-icon" aria-hidden="true">⚠️</span>
         <div>
-          <span class="gene-kicker site-page-kicker">GENETIC PROFILE</span>
-          <h1 class="gene-title">{{ viewingGene.Name }}</h1>
+          <h2 id="gene-warning-title" class="gene-section-title">警語</h2>
+          <span class="warn-text">{{ geneWarningText }}</span>
         </div>
+      </aside>
+
+      <section class="gene-summary" aria-label="詞條速讀">
         <dl class="gene-facts">
-          <div v-if="viewingGene.InheritanceMode">
-            <dt>遺傳模式</dt>
-            <dd>{{ viewingGene.InheritanceMode }}</dd>
+          <div>
+            <dt>外觀辨識與簡述</dt>
+            <dd class="brief-txt">{{ brief || '本詞條尚未提供外觀簡述。' }}</dd>
           </div>
-          <div v-if="viewingGene.DiscoveryYear">
-            <dt>發現年份</dt>
-            <dd>{{ viewingGene.DiscoveryYear }}</dd>
+          <div>
+            <dt>遺傳資訊</dt>
+            <dd>{{ inheritance || '本詞條未單獨標示遺傳模式。' }}</dd>
+          </div>
+          <div>
+            <dt>判讀限制</dt>
+            <dd>
+              外觀、成年發色與帶因狀態需配合來源及繁殖紀錄確認。資料不足時，健康風險仍待確認。
+            </dd>
           </div>
         </dl>
-      </header>
+      </section>
+
       <nav class="gene-tool-nav" aria-label="基因詞條工具">
         <div class="gene-tools-actions">
           <TheBackButton fallback="/genes" text="返回圖鑑" />
-          <NuxtLink no-prefetch to="/calculator" class="gene-tool-link interactive-card">
-            <HoverAction>前往基因計算機</HoverAction>
+          <NuxtLink no-prefetch to="/calculator" class="btn-app btn-app--primary">
+            前往基因計算機
           </NuxtLink>
         </div>
       </nav>
 
       <div class="content-card">
-        <p class="gene-evidence-note">
-          品系描述不等於個體鑑定。外觀、成年發色與帶因狀態需配合來源及繁殖紀錄確認；資料不足不代表沒有健康風險。
-        </p>
-        <div v-if="geneWarningText" class="warn-box">
-          <span class="warn-icon" aria-hidden="true">⚠️</span>
-          <span class="warn-text">{{ geneWarningText }}</span>
-        </div>
-
-        <div class="gene-layout" :class="{ 'gene-layout--text-only': !viewingGene.ImageURL }">
-          <figure v-if="viewingGene.ImageURL" class="gene-observation">
+        <div class="gene-layout" :class="{ 'gene-layout--text-only': !imageUrl }">
+          <figure v-if="imageUrl" class="gene-observation">
             <button
               type="button"
               class="gene-image-button"
@@ -345,8 +354,8 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
               "
             >
               <ArticleImage
-                :src="getCleanUrl(viewingGene.ImageURL)"
-                :alt="`${viewingGene.Name} 守宮基因外觀範例｜豹紋守宮 Eublepharis macularius`"
+                :src="imageUrl"
+                :alt="`${viewingGene.Name} 守宮外觀範例`"
                 class="gene-img"
                 loading="eager"
                 decoding="async"
@@ -357,26 +366,37 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
           </figure>
 
           <div class="gene-text-content">
-            <h2 class="gene-section-title">📖 基因簡介</h2>
-            <p class="brief-txt">{{ viewingGene.Brief }}</p>
+            <p v-if="viewingGene.DiscoveryYear" class="gene-discovery">
+              發現年份 {{ viewingGene.DiscoveryYear }}
+            </p>
+            <section v-if="detail" class="detail-section">
+              <h2 class="gene-section-title">詳細敘述</h2>
+              <p class="detail-txt">{{ detail }}</p>
+            </section>
 
-            <div v-if="viewingGene.Detail" class="detail-section">
-              <h2 class="gene-section-title">🔍 詳細敘述</h2>
-              <p class="detail-txt">{{ viewingGene.Detail }}</p>
-            </div>
-
-            <div class="source-text">
-              資料來源：
-              <template
-                v-for="(part, index) in sourceSegments(viewingGene.Source || '尚待資料庫補充')"
-                :key="index"
-              >
-                <a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer">
-                  {{ part.text }}
-                </a>
-                <span v-else>{{ part.text }}</span>
-              </template>
-            </div>
+            <section
+              id="gene-sources"
+              class="gene-sources"
+              tabindex="-1"
+              aria-labelledby="gene-sources-title"
+            >
+              <h2 id="gene-sources-title" class="gene-section-title">資料來源</h2>
+              <div v-if="source.length" class="source-text">
+                <template v-for="(part, index) in source" :key="index">
+                  <a
+                    v-if="part.href"
+                    :href="part.href"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn-app btn-app--text"
+                  >
+                    {{ part.text }}
+                  </a>
+                  <span v-else>{{ part.text }}</span>
+                </template>
+              </div>
+              <p v-else class="source-text">尚未提供資料來源。</p>
+            </section>
           </div>
         </div>
       </div>
@@ -485,28 +505,11 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
   gap: 3px;
   color: var(--txt);
 }
-.gene-tool-nav span,
-.gene-kicker {
+.gene-tool-nav span {
   color: var(--pri);
   font-size: 0.68rem;
   font-weight: 900;
   letter-spacing: 0.14em;
-}
-.gene-tool-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--control-min-height);
-  padding: 0 16px;
-  border-radius: var(--radius-sm);
-  background: var(--pri-btn);
-  color: #fff;
-  font-weight: 850;
-  text-decoration: none;
-}
-.gene-tool-link:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
 }
 
 /* 🌟 卡片化內容 (適配日夜變數) */
@@ -538,22 +541,33 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
   margin: 6px 0 0;
 }
 .gene-facts {
-  display: flex;
-  gap: 18px;
-  margin: 0;
-}
-.gene-facts div {
   display: grid;
-  gap: 3px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+  border-block: 1px solid var(--bd);
+}
+.gene-summary {
+  margin-block: 12px;
+}
+.gene-facts > div {
+  min-width: 0;
+  padding: 12px;
+}
+.gene-facts > div + div {
+  border-inline-start: 1px solid var(--bd);
 }
 .gene-facts dt {
-  color: var(--txt-muted);
-  font-size: 0.7rem;
+  margin-bottom: 4px;
+  color: var(--pri);
+  font-size: 0.875rem;
+  font-weight: 800;
 }
 .gene-facts dd {
   margin: 0;
   color: var(--txt);
-  font-weight: 800;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .warn-box {
@@ -633,18 +647,24 @@ p {
   margin-top: 25px;
 }
 
+.gene-sources {
+  margin-top: 16px;
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + 12px);
+}
+
 .source-text {
-  margin-top: 30px;
+  margin: 0;
   font-size: 0.85rem;
   color: var(--txt);
-  opacity: 0.6;
-  border-top: 1px dashed var(--bd);
-  padding-top: 15px;
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .source-text a {
+  max-width: 100%;
+  white-space: normal;
   overflow-wrap: anywhere;
+  text-align: left;
 }
 .gene-layout--text-only .gene-text-content {
   max-width: none;
@@ -667,12 +687,12 @@ p {
     flex-direction: column;
   }
 
-  .gene-tool-link {
-    width: 100%;
-  }
-
   .gene-facts {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gene-facts > div + div {
+    border-inline-start: 0;
+    border-top: 1px solid var(--bd);
   }
 
   .gene-title {
@@ -719,10 +739,6 @@ p {
 .gene-img {
   aspect-ratio: 1;
   object-fit: cover;
-}
-
-.gene-tool-link {
-  border-radius: 2px;
 }
 
 /* 基因詞條採單篇閱讀版，讓來源、遺傳模式與影像成為同一份資料頁。 */
@@ -801,13 +817,6 @@ p {
   border-radius: 0;
   box-shadow: none;
 }
-.gene-tool-link {
-  min-height: 44px;
-  border: 1px solid var(--txt);
-  border-radius: 2px;
-  padding: 10px 14px;
-  white-space: nowrap;
-}
 .gene-img {
   border-radius: 0;
   box-shadow: none;
@@ -868,45 +877,8 @@ p {
   width: auto;
   margin-bottom: 0;
 }
-.gene-tools-actions .gene-tool-link {
-  width: auto;
-  max-width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  white-space: normal;
-}
-.gene-tool-link :deep(.hover-action) {
-  border-radius: 2px;
-  gap: 10px;
-  padding-inline: 14px;
-  font-size: inherit;
-}
-.gene-title-row > div {
-  flex: 1;
-  min-width: 0;
-}
 .gene-title {
   overflow-wrap: anywhere;
-}
-.gene-facts {
-  flex: 0 1 42%;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.gene-facts > div {
-  flex: 1 1 120px;
-  min-width: 0;
-}
-.gene-facts dd {
-  overflow-wrap: anywhere;
-}
-@media (max-width: 768px) {
-  .gene-facts {
-    flex-basis: auto;
-    width: 100%;
-  }
 }
 </style>
 

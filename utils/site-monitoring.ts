@@ -8,7 +8,6 @@ const routes = new Set([
   'genes',
   'calculator',
   'care',
-  'guide',
   'start-here',
   'health',
   'qs',
@@ -23,8 +22,6 @@ const routes = new Set([
   'line-login-return',
   'about',
   'hero-lab',
-  'stories',
-  'why-gencko',
   'buying-guide'
 ])
 export function monitoringRoute(value: unknown): string {

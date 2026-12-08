@@ -7,18 +7,12 @@ async function ready(page) {
   })
 }
 
-test('減少動態時，鍵盤仍能操作特徵與用品清單', async ({ page }) => {
+test('減少動態時可直接閱讀物種特徵，並用鍵盤勾選用品', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/guide')
   await ready(page)
-  const compare = page.getByRole('region', { name: '觀察兩種守宮的差異' })
-  const tail = compare.getByRole('button', { name: '尾巴形狀', exact: true })
-  await tail.focus()
-  await tail.press('Enter')
-  await expect(tail).toHaveAttribute('aria-pressed', 'true')
-  await expect(compare.getByRole('status')).toContainText('尾部通常更為肥厚')
-  await page.goto('/start-here')
-  await ready(page)
+  const appearance = page.getByRole('table', { name: '兩種守宮的外觀辨識' })
+  await expect(appearance).toContainText('尾部通常更為肥厚')
   const water = page.getByRole('checkbox', { name: '水盆', exact: true })
   await water.focus()
   await water.press('Space')
@@ -33,7 +27,7 @@ test('未執行 JavaScript 時，介紹比較與溫度資料仍完整可讀', as
   const page = await context.newPage()
   await page.goto('/guide')
   await expect(page.getByRole('table', { name: '豹紋守宮與肥尾守宮差異' })).toContainText(
-    '尾部通常更為肥厚'
+    '環境與濕度管理'
   )
   await page.goto('/care')
   const zones = page.getByRole('region', { name: '探索溫度梯度' })
@@ -77,21 +71,12 @@ test('長文閱讀線只隨正文閱讀推進', async ({ page }) => {
   await expect(page.locator('.reader-reading-track')).toBeInViewport()
 })
 
-test('章節導覽會隨閱讀位置連動，減少動態時仍可跳轉', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/guide')
-  await ready(page)
-  const chapters = page.getByRole('navigation', { name: '守宮介紹章節' })
-  await chapters.getByRole('link', { name: /物種比較/ }).click()
-  await expect(chapters.getByRole('link', { name: /物種比較/ })).toHaveAttribute(
-    'aria-current',
-    'location'
-  )
-  await page.locator('#guide-ready').scrollIntoViewIfNeeded()
-  await expect(chapters.getByRole('link', { name: /飼養前準備/ })).toHaveAttribute(
-    'aria-current',
-    'location'
-  )
+test('新手步驟保留跨頁導流且內容預設展示', async ({ page }) => {
+  await page.goto('/start-here')
+  await expect(page.getByRole('region', { name: '到家前用品清單' })).toBeVisible()
+  await expect(page.getByRole('table', { name: '兩種守宮的外觀辨識' })).toBeVisible()
+  await expect(page.locator('.starter-page a[href^="#"]')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '查看飼養指南 →' })).toHaveAttribute('href', '/care')
 })
 
 for (const width of [390, 768, 1440]) {
@@ -131,21 +116,11 @@ for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/guide')
       await ready(page)
-      const chapter = page
-        .getByRole('navigation', { name: '守宮介紹章節' })
-        .getByRole('link', { name: /物種比較/ })
-      await chapter.click()
-      await expect(chapter).toHaveAttribute('aria-current', 'location')
-      const compare = page.getByRole('region', { name: '觀察兩種守宮的差異' })
-      await compare.getByRole('button', { name: '尾巴形狀', exact: true }).click()
-      await expect(compare.getByRole('button', { name: '尾巴形狀', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      )
-      await expect(compare.getByRole('status')).toContainText('尾巴呈細長錐形')
-      await expect(compare.getByRole('status')).toContainText('尾部通常更為肥厚')
-      await compare.getByRole('button', { name: '眼睛特徵', exact: true }).click()
-      await expect(compare.getByRole('status')).toContainText('縱向瞳孔')
+      await expect(page).toHaveURL(/\/start-here#guide-species$/)
+      const compare = page.getByRole('table', { name: '兩種守宮的外觀辨識' })
+      await expect(compare).toContainText('尾巴呈細長錐形')
+      await expect(compare).toContainText('尾部通常更為肥厚')
+      await expect(compare).toContainText('縱向瞳孔')
       await compare.screenshot({ path: `output/content-interactions/guide-${width}.png` })
       await page.goto('/care')
       await ready(page)
@@ -157,6 +132,7 @@ for (const width of [390, 768, 1440]) {
       await temperature.screenshot({ path: `output/content-interactions/care-${width}.png` })
       await page.goto('/start-here')
       await ready(page)
+
       const checklist = page.getByRole('region', { name: '到家前用品清單' })
       await checklist.getByRole('checkbox', { name: '水盆', exact: true }).check()
       await expect(checklist.getByRole('status')).toHaveText('已備妥 1 / 12 項')

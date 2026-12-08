@@ -1,10 +1,11 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useHead } from '#imports'
-import { QUIZ_DATA, QUIZ_DIMENSIONS, QUIZ_TRACKS } from '~/utils/quiz'
+import { QUIZ_DATA, QUIZ_DIMENSIONS, QUIZ_READINESS_ACTIONS, QUIZ_TRACKS } from '~/utils/quiz'
 import { readinessConclusion } from '~/utils/assessment-safety'
 import { useMainStore } from '~/stores/useMainStore'
 
@@ -56,8 +57,8 @@ const qsHowToLd = {
     {
       '@type': 'HowToStep',
       position: 3,
-      name: '查看雷達圖與分析',
-      text: '完成後系統會顯示 6 維度雷達圖與總分，並列出需要特別注意的面向（如環境設備不足、預算偏緊等風險點）。'
+      name: '查看準備缺口與下一步',
+      text: '先確認關鍵缺口與補強入口，或查看適合的下一步。再參考總分、各維度分數和逐題紀錄。'
     },
     {
       '@type': 'HowToStep',
@@ -74,7 +75,7 @@ const qsBreadcrumbLd = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '飼養前自我評估', item: qsUrl }
+    { '@type': 'ListItem', position: 2, name: SITE_NAV_LABELS['/qs'], item: qsUrl }
   ]
 }
 
@@ -366,6 +367,15 @@ const recommendedTrack = computed(() => {
 })
 const warnings = computed(() => Object.values(answers.value).filter((a) => a.risk === 'warn'))
 const criticals = computed(() => Object.values(answers.value).filter((a) => a.risk === 'critical'))
+const nextAction = computed(() => {
+  const firstWarningAction = QUIZ_READINESS_ACTIONS[warnings.value[0]?.qId]
+  if (firstWarningAction) return firstWarningAction
+  if (!['S', 'A'].includes(result.value.grade)) return QUIZ_READINESS_ACTIONS.t2
+  return recommendedTrack.value.links[0]
+})
+const learningLinks = computed(() =>
+  recommendedTrack.value.links.filter((link) => link.href !== nextAction.value?.href)
+)
 
 // ============ Chart.js 雷達圖 ============
 const radarRef = ref(null)
@@ -609,26 +619,67 @@ onBeforeUnmount(() => {
 
     <!-- ============ 結果階段 ============ -->
     <div v-else class="qs-result-wrap" aria-live="polite">
-      <div class="qs-document-meta" aria-label="評估結果說明">
-        <span>GENCKO READINESS DESK</span>
-        <span>YOUR PERSONAL REVIEW</span>
-      </div>
-      <p class="site-page-kicker">READINESS ASSESSMENT REVIEW</p>
       <h1 ref="resultHeading" tabindex="-1" class="page-title">飼養前自我評估結果</h1>
+      <section
+        v-if="criticals.length"
+        class="qs-section qs-risk-section"
+        aria-labelledby="qs-blockers-title"
+      >
+        <h2 id="qs-blockers-title" class="qs-section-title">{{ result.title }}</h2>
+        <p class="qs-risk-intro">{{ result.desc }}</p>
+        <div
+          v-for="(c, index) in criticals"
+          :key="c.qId"
+          class="qs-risk-card qs-risk-card-critical"
+        >
+          <h3 class="qs-risk-q">{{ QUIZ_DIMENSIONS[c.dim].icon }} {{ c.question }}</h3>
+          <div class="qs-risk-a">您的選擇：「{{ c.label }}」</div>
+          <div class="qs-risk-note">{{ c.note }}</div>
+          <div class="qs-result-actions">
+            <NuxtLink
+              v-if="QUIZ_READINESS_ACTIONS[c.qId]"
+              no-prefetch
+              :to="QUIZ_READINESS_ACTIONS[c.qId].href"
+              class="btn-app"
+              :class="index === 0 ? 'btn-app--primary' : 'btn-app--secondary'"
+            >
+              {{ QUIZ_READINESS_ACTIONS[c.qId].text }} →
+            </NuxtLink>
+            <button
+              type="button"
+              class="btn-app btn-app--text"
+              @click="jumpToQuestion(findQuestionIdx(c.qId))"
+            >
+              修改這題
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section v-else class="qs-section qs-next-section" aria-labelledby="qs-next-title">
+        <h2 id="qs-next-title" class="qs-section-title">下一步</h2>
+        <p class="qs-risk-intro">
+          {{ warnings.length ? '建議先處理作答中發現的準備缺口。' : result.desc }}
+        </p>
+        <NuxtLink no-prefetch :to="nextAction.href" class="btn-app btn-app--primary">
+          {{ nextAction.text }} →
+        </NuxtLink>
+      </section>
+
       <!-- 總分摘要 -->
       <div class="qs-result-box">
-        <span class="qs-badge">Evaluation Complete</span>
+        <h2 class="qs-section-title">總分摘要</h2>
         <div class="qs-grade-row">
           <div class="qs-grade-letter" :data-grade="result.grade">{{ result.grade }}</div>
           <div class="qs-grade-meta">
-            <div class="qs-res-title">{{ result.title }}</div>
+            <div v-if="!criticals.length" class="qs-res-title">{{ result.title }}</div>
             <div class="qs-score-display">
               {{ totalScore }}
               <span class="qs-score-unit">/ 100</span>
             </div>
           </div>
         </div>
-        <div class="qs-res-desc">{{ result.desc }}</div>
+        <div v-if="!criticals.length && warnings.length" class="qs-res-desc">{{ result.desc }}</div>
       </div>
 
       <!-- 維度雷達 -->
@@ -658,68 +709,49 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 推薦路線 -->
-      <div class="qs-section">
-        <h2 class="qs-section-title">
+      <section class="qs-section qs-answer-details" aria-labelledby="qs-answers-title">
+        <h2 id="qs-answers-title" class="qs-section-title">逐題作答</h2>
+        <ol class="qs-answer-list">
+          <template v-for="(q, index) in questions" :key="q.id">
+            <li v-if="answers[q.id]" class="qs-risk-card">
+              <div class="qs-risk-q">{{ q.text }}</div>
+              <div class="qs-risk-a">{{ answers[q.id].label }}</div>
+              <template v-if="answers[q.id].risk === 'warn'">
+                <p class="qs-risk-note">{{ answers[q.id].note }}</p>
+                <NuxtLink
+                  v-if="QUIZ_READINESS_ACTIONS[q.id]"
+                  no-prefetch
+                  :to="QUIZ_READINESS_ACTIONS[q.id].href"
+                  class="btn-app btn-app--text"
+                >
+                  {{ QUIZ_READINESS_ACTIONS[q.id].text }} →
+                </NuxtLink>
+              </template>
+              <button type="button" class="btn-app btn-app--text" @click="jumpToQuestion(index)">
+                修改這題
+              </button>
+            </li>
+          </template>
+        </ol>
+      </section>
+
+      <section v-if="!criticals.length" class="qs-section" aria-labelledby="qs-track-title">
+        <h2 id="qs-track-title" class="qs-section-title">
           {{ recommendedTrack.icon }} 推薦學習路線：{{ recommendedTrack.label }}
         </h2>
         <div class="qs-track-desc">{{ recommendedTrack.desc }}</div>
-        <div class="qs-track-links">
+        <div class="qs-result-actions">
           <NuxtLink
-            no-prefetch
-            v-for="l in recommendedTrack.links"
+            v-for="l in learningLinks"
             :key="l.href"
+            no-prefetch
             :to="l.href"
-            class="qs-track-link"
+            class="btn-app btn-app--secondary"
           >
             {{ l.text }} →
           </NuxtLink>
         </div>
-      </div>
-
-      <!-- 風險警示 -->
-      <div v-if="criticals.length || warnings.length" class="qs-section qs-risk-section">
-        <h2 class="qs-section-title">⚠️ 需要特別注意的面向</h2>
-        <p class="qs-risk-intro">
-          以下是根據您的答案，建議您在飼養前優先處理的議題。這些獨立於等級之外，無論您拿幾分都值得認真看待。
-        </p>
-
-        <div v-if="criticals.length" class="qs-risk-group">
-          <div class="qs-risk-header qs-risk-critical">🔴 嚴重問題（{{ criticals.length }}）</div>
-          <div
-            v-for="(c, i) in criticals"
-            :key="'c' + i"
-            class="qs-risk-card qs-risk-card-critical"
-          >
-            <div class="qs-risk-q">{{ QUIZ_DIMENSIONS[c.dim].icon }} {{ c.question }}</div>
-            <div class="qs-risk-a">您的選擇：「{{ c.label }}」</div>
-            <div class="qs-risk-note">{{ c.note }}</div>
-            <button
-              type="button"
-              class="qs-modify-btn"
-              @click="jumpToQuestion(findQuestionIdx(c.qId))"
-            >
-              ✏️ 修改這題
-            </button>
-          </div>
-        </div>
-
-        <div v-if="warnings.length" class="qs-risk-group">
-          <div class="qs-risk-header qs-risk-warn">🟡 建議補強（{{ warnings.length }}）</div>
-          <div v-for="(w, i) in warnings" :key="'w' + i" class="qs-risk-card qs-risk-card-warn">
-            <div class="qs-risk-q">{{ QUIZ_DIMENSIONS[w.dim].icon }} {{ w.question }}</div>
-            <div class="qs-risk-a">您的選擇：「{{ w.label }}」</div>
-            <div class="qs-risk-note">{{ w.note }}</div>
-            <button
-              type="button"
-              class="qs-modify-btn"
-              @click="jumpToQuestion(findQuestionIdx(w.qId))"
-            >
-              ✏️ 修改這題
-            </button>
-          </div>
-        </div>
-      </div>
+      </section>
 
       <div class="qs-hint-box">
         💡 溫馨提示：新手飼養前建議多尋求專業玩家或專科醫師的建議，確保環境與設備完全就緒。
@@ -987,16 +1019,6 @@ onBeforeUnmount(() => {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
   margin-bottom: 24px;
 }
-.qs-badge {
-  font-size: 0.75rem;
-  font-weight: bold;
-  color: var(--pri);
-  background: rgba(255, 69, 0, 0.1);
-  padding: 4px 10px;
-  border-radius: 20px;
-  margin-bottom: 18px;
-  display: inline-block;
-}
 .qs-grade-row {
   display: flex;
   align-items: center;
@@ -1142,24 +1164,6 @@ onBeforeUnmount(() => {
   opacity: 0.85;
   margin-bottom: 14px;
 }
-.qs-track-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.qs-track-link {
-  display: inline-block;
-  padding: 10px 18px;
-  background: var(--pri);
-  color: #fff;
-  text-decoration: none;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  min-height: var(--control-min-height);
-  transition: 0.2s;
-  box-shadow: 0 3px 10px var(--pri-glow);
-}
 /* 風險區 */
 .qs-risk-section {
   border-color: rgba(220, 60, 0, 0.3);
@@ -1170,27 +1174,6 @@ onBeforeUnmount(() => {
   color: var(--txt);
   opacity: 0.75;
   margin: 0 0 16px;
-}
-.qs-risk-group {
-  margin-bottom: 18px;
-}
-.qs-risk-group:last-child {
-  margin-bottom: 0;
-}
-.qs-risk-header {
-  font-size: 0.95rem;
-  font-weight: bold;
-  padding: 8px 12px;
-  border-radius: 8px;
-  margin-bottom: 10px;
-}
-.qs-risk-critical {
-  background: rgba(220, 50, 50, 0.12);
-  color: #c92626;
-}
-.qs-risk-warn {
-  background: rgba(245, 166, 35, 0.15);
-  color: #b87100;
 }
 .qs-risk-card {
   padding: 14px 16px;
@@ -1227,19 +1210,6 @@ onBeforeUnmount(() => {
 }
 
 /* 修改題按鈕 */
-.qs-modify-btn {
-  margin-top: 10px;
-  background: transparent;
-  border: 1px solid var(--bd);
-  color: var(--pri);
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  min-height: var(--control-min-height);
-  transition: 0.2s;
-}
 
 /* 提示 + 重置 */
 .qs-hint-box {
@@ -1270,8 +1240,6 @@ onBeforeUnmount(() => {
 
 .qs-option-btn:focus-visible,
 .qs-nav-btn:focus-visible,
-.qs-track-link:focus-visible,
-.qs-modify-btn:focus-visible,
 .qs-reset-btn:focus-visible {
   outline: 3px solid var(--pri);
   outline-offset: 3px;
@@ -1294,17 +1262,6 @@ onBeforeUnmount(() => {
     opacity: 1;
   }
 
-  .qs-track-link:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.1);
-  }
-
-  .qs-modify-btn:hover {
-    background: var(--pri);
-    color: #fff;
-    border-color: var(--pri);
-  }
-
   .qs-reset-btn:hover {
     transform: translateY(-3px);
     filter: brightness(1.1);
@@ -1315,8 +1272,6 @@ onBeforeUnmount(() => {
   .qs-option-btn,
   .qs-check-circle,
   .qs-nav-btn,
-  .qs-track-link,
-  .qs-modify-btn,
   .qs-reset-btn,
   .qs-result-wrap,
   .qs-carousel-track,
@@ -1327,7 +1282,6 @@ onBeforeUnmount(() => {
   }
 
   .qs-option-btn:hover,
-  .qs-track-link:hover,
   .qs-reset-btn:hover {
     transform: none;
   }
@@ -1404,8 +1358,6 @@ onBeforeUnmount(() => {
 
 .qs-option-btn,
 .qs-nav-btn,
-.qs-track-link,
-.qs-modify-btn,
 .qs-reset-btn {
   border-radius: 2px;
   box-shadow: none;
@@ -1447,10 +1399,6 @@ onBeforeUnmount(() => {
 }
 
 .qs-dim-tag,
-.qs-badge,
-.qs-risk-header,
-.qs-modify-btn,
-.qs-track-link,
 .qs-reset-btn {
   border-radius: 0;
   box-shadow: none;
@@ -1553,7 +1501,6 @@ onBeforeUnmount(() => {
 
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .qs-option-btn:hover,
-  .qs-track-link:hover,
   .qs-reset-btn:hover {
     transform: none;
     box-shadow: none;
@@ -1608,8 +1555,6 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 .qs-tool-links a,
-.qs-track-link,
-.qs-modify-btn,
 .qs-reset-btn,
 .qs-nav-btn {
   min-height: 44px;
@@ -1939,12 +1884,28 @@ onBeforeUnmount(() => {
   align-items: end;
 }
 
-.qs-badge {
+.qs-result-box > .qs-section-title {
   grid-column: 1 / -1;
   margin: 0;
-  padding: 0;
-  background: transparent;
-  letter-spacing: 0.1em;
+}
+
+.qs-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 10px;
+}
+
+.qs-next-section .btn-app,
+.qs-result-actions .btn-app,
+.qs-answer-details .btn-app {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.qs-answer-list {
+  margin: 12px 0 0;
+  padding-inline-start: 1.5rem;
 }
 
 .qs-grade-row {
@@ -1992,11 +1953,6 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--bd);
 }
 
-.qs-track-links {
-  gap: 8px;
-}
-
-.qs-track-link,
 .qs-reset-btn {
   display: inline-flex;
   align-items: center;
@@ -2004,17 +1960,6 @@ onBeforeUnmount(() => {
   width: auto;
   min-height: 44px;
   padding: 0 16px;
-}
-
-.qs-risk-group {
-  margin-bottom: 14px;
-}
-
-.qs-risk-header {
-  margin: 0;
-  padding: 8px 0;
-  border-bottom: 2px solid currentColor;
-  background: transparent;
 }
 
 .qs-risk-card,
@@ -2025,13 +1970,6 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--bd);
 }
 
-.qs-modify-btn {
-  min-height: 40px;
-  padding: 0 13px;
-  border-color: var(--txt);
-  color: var(--txt);
-}
-
 .qs-reset-btn {
   margin-top: 14px;
 }
@@ -2039,8 +1977,7 @@ onBeforeUnmount(() => {
 @media (hover: hover) and (pointer: fine) {
   .qs-toolbar-back:hover,
   .qs-tool-links a:hover,
-  .qs-nav-btn:hover,
-  .qs-modify-btn:hover {
+  .qs-nav-btn:hover {
     border-color: var(--pri);
     background: var(--pri);
     color: #fff;
@@ -2122,10 +2059,6 @@ onBeforeUnmount(() => {
     gap: 14px;
   }
 
-  .qs-badge {
-    grid-column: auto;
-  }
-
   .qs-grade-letter {
     min-width: 66px;
     font-size: 2.75rem;
@@ -2142,17 +2075,6 @@ onBeforeUnmount(() => {
 
   .qs-dim-item:nth-child(odd) {
     border-left: 1px solid var(--bd);
-  }
-
-  .qs-track-links {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .qs-track-link {
-    width: 100%;
-    padding-inline: 8px;
-    text-align: center;
   }
 
   .qs-reset-btn {

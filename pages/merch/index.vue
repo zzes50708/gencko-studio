@@ -4,13 +4,6 @@ import { computed, ref, watch } from 'vue'
 import { useHead } from '#imports'
 import { SOCIAL_LINKS } from '~/utils/site-constants'
 import { MERCH_AVAILABILITY } from '~/utils/merch-availability'
-const cabinetRoot = ref<HTMLElement | null>(null)
-const cabinetChapters = [
-  { id: 'cabinet-configurator', label: '3D 配置' },
-  { id: 'cabinet-systems', label: '標準配置' },
-  { id: 'cabinet-process', label: '規劃流程' },
-  { id: 'cabinet-inquiry', label: '訂製需求' }
-]
 
 const selectedTemplateId = ref('a4')
 const mobileCabinet = useMediaQuery('(max-width: 767px), (pointer: coarse), (hover: none)')
@@ -191,46 +184,44 @@ useHead({
 </script>
 
 <template>
-  <div ref="cabinetRoot" class="site-document-page cabinet-page">
-    <div class="common-document-meta" aria-label="客製化爬蟲設備說明">
-      <span>GENCKO CUSTOM HABITAT</span>
-      <span>PLAN / BUILD / CARE</span>
-    </div>
-
-    <header class="cabinet-hero compact-title-row">
-      <div class="cabinet-hero__copy">
-        <p class="cabinet-kicker">CUSTOM HABITAT SYSTEM</p>
-        <h1>客製化爬蟲設備</h1>
-      </div>
-      <aside
-        class="cabinet-availability compact-title-note"
-        role="note"
-        aria-label="販售狀態與購買地區"
-      >
+  <div class="site-document-page cabinet-page">
+    <header class="cabinet-hero">
+      <h1 class="page-title">客製化爬蟲設備</h1>
+      <aside class="cabinet-availability" role="note" aria-label="販售狀態與購買地區">
         <strong>規劃中・尚未開始販售</strong>
         <span>未來開放後僅限台灣地區購買。</span>
       </aside>
+      <div class="cabinet-hero__actions">
+        <button
+          v-if="mobileCabinet"
+          ref="mobileCabinetLaunch"
+          type="button"
+          class="btn-app btn-app--primary"
+          aria-haspopup="dialog"
+          aria-controls="mobile-cabinet-dialog"
+          @click="openMobileCabinet"
+        >
+          開始配置
+        </button>
+        <a v-else href="#cabinet-configurator" class="btn-app btn-app--primary">開始配置</a>
+        <a href="#cabinet-inquiry" class="btn-app btn-app--secondary">整理需求</a>
+      </div>
     </header>
 
-    <ContentChapterTrail :host="cabinetRoot" :chapters="cabinetChapters" label="客製設備章節導覽" />
-    <section id="cabinet-configurator" class="cabinet-3d-slot" aria-labelledby="cabinet-3d-title">
+    <section
+      id="cabinet-configurator"
+      class="cabinet-3d-slot"
+      aria-labelledby="cabinet-3d-title"
+      tabindex="-1"
+    >
       <div class="cabinet-section-head">
         <span>01 / CONFIGURE IN 3D</span>
         <h2 id="cabinet-3d-title">3D 客製模擬系統</h2>
       </div>
       <ClientOnly>
-        <button
-          v-if="mobileCabinet"
-          ref="mobileCabinetLaunch"
-          class="mobile-cabinet-launch"
-          type="button"
-          @click="openMobileCabinet"
-        >
-          開啟 3D 客製模擬系統
-          <span aria-hidden="true">↗</span>
-        </button>
         <dialog
           ref="mobileCabinetDialog"
+          id="mobile-cabinet-dialog"
           class="mobile-cabinet-dialog"
           aria-labelledby="mobile-cabinet-title"
           @cancel.prevent="mobileCabinetModal.close()"
@@ -261,8 +252,8 @@ useHead({
           <p class="cabinet-note">正在準備配置預覽；也可以直接填寫下方訂製需求。</p>
         </template>
       </ClientOnly>
-      <details class="cabinet-price-reference">
-        <summary>加購配件參考</summary>
+      <section class="cabinet-price-reference" aria-labelledby="cabinet-price-title">
+        <h3 id="cabinet-price-title">加購配件參考</h3>
         <p>以下僅為規劃階段參考，非正式售價，目前尚未開始販售；實際規格與價格以未來公告為準。</p>
         <dl>
           <div v-for="item in accessoryPrices" :key="item[0]">
@@ -270,7 +261,7 @@ useHead({
             <dd>{{ item[1] }}</dd>
           </div>
         </dl>
-      </details>
+      </section>
     </section>
 
     <HomeReveal
@@ -313,6 +304,7 @@ useHead({
         <span>03 / BUILT EXAMPLES</span>
         <h2 id="cabinet-cases-title">實際案例</h2>
       </div>
+      <p class="cabinet-note">目前尚未刊登實作案例。</p>
     </section>
 
     <HomeReveal
@@ -355,6 +347,7 @@ useHead({
       id="cabinet-inquiry"
       class="cabinet-inquiry"
       aria-labelledby="cabinet-inquiry-title"
+      tabindex="-1"
     >
       <div class="cabinet-section-head">
         <span>05 / YOUR PROJECT</span>
@@ -447,7 +440,7 @@ useHead({
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin: 8px 0 16px;
+  margin: 0;
   padding: 8px 12px;
   border-left: 3px solid var(--pri);
   background: var(--card-bg);
@@ -464,42 +457,9 @@ useHead({
   border-block: 1px solid var(--bd);
   padding: 0.9rem 0;
 }
-.cabinet-price-reference summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding-block: 6px;
-  list-style: none;
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--txt);
-}
-.cabinet-price-reference summary::-webkit-details-marker {
-  display: none;
-}
-.cabinet-price-reference summary::after {
-  content: '+';
-  display: grid;
-  place-items: center;
-  flex: 0 0 28px;
-  height: 28px;
-  border: 1px solid var(--bd);
-  color: var(--pri);
-  font-size: 18px;
-  font-weight: 400;
-}
-.cabinet-price-reference[open] summary {
-  color: var(--pri);
-}
-.cabinet-price-reference[open] summary::after {
-  content: '−';
-  border-color: var(--pri);
-}
-.cabinet-price-reference summary:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
+.cabinet-price-reference h3 {
+  margin: 0;
+  font-size: 1rem;
 }
 .cabinet-price-reference p {
   color: var(--txt-muted);
@@ -604,6 +564,9 @@ useHead({
   outline: 2px solid var(--pri);
   outline-offset: 2px;
 }
+.cabinet-hero .btn-app {
+  min-height: 44px;
+}
 .cabinet-inquiry-summary > textarea {
   margin-top: 0.4rem;
 }
@@ -626,12 +589,10 @@ useHead({
 .cabinet-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(1.5rem, 4vw, 3.5rem);
-  align-items: end;
+  gap: 12px;
   padding: 1.5rem 0 1.75rem;
   border-bottom: 1px solid var(--bd);
 }
-.cabinet-kicker,
 .cabinet-section-head > span,
 .cabinet-preview > div > span {
   color: var(--pri);
@@ -650,19 +611,10 @@ useHead({
   font-size: clamp(2rem, 5vw, 4.2rem);
   line-height: 1.04;
 }
-.cabinet-hero p {
-  max-width: 39rem;
-  margin: 0.85rem 0 0;
-  color: var(--txt-muted);
-  font-size: clamp(1rem, 1.35vw, 1.12rem);
-  line-height: 1.75;
-  text-wrap: pretty;
-}
 .cabinet-hero__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
-  margin-top: 1.25rem;
 }
 .cabinet-button {
   display: inline-flex;
@@ -927,16 +879,6 @@ a:focus-visible {
     min-height: 96px;
   }
 }
-.mobile-cabinet-launch {
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
-  border: 0;
-  background: var(--red, #cd3016);
-  color: white;
-  font: inherit;
-  font-weight: 700;
-}
 .mobile-cabinet-dialog {
   position: fixed;
   inset: 0;
@@ -1009,21 +951,6 @@ a:focus-visible {
 .cabinet-inquiry-summary textarea:focus-visible {
   outline: 2px solid var(--pri);
   outline-offset: 2px;
-}
-.mobile-cabinet-launch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.mobile-cabinet-launch > span[aria-hidden] {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
 }
 @media (prefers-reduced-motion: reduce) {
   .cabinet-fields label {

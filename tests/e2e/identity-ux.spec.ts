@@ -49,7 +49,7 @@ test('身分證手機可讀、圖片失敗降級與列印隔離', async ({ page 
   await page.evaluate(async () => {
     await (
       document.querySelector('#__nuxt') as any
-    ).__vue_app__.config.globalProperties.$router.push('/stories')
+    ).__vue_app__.config.globalProperties.$router.push('/certificates')
   })
   await expect(page.locator('body')).not.toHaveClass(/identity-print-page/)
 })
@@ -147,7 +147,7 @@ test('證書不呈現親本或錯誤品牌名稱且以單頁列印', async ({ pa
 
 test('桌面與手機品牌選單都有個體證書入口', async ({ page }) => {
   await page.goto('/certificates')
-  await page.getByRole('button', { name: '品牌服務選單', exact: true }).click()
+  await page.getByRole('button', { name: '工作室選單', exact: true }).click()
   await expect(
     page.locator('.sticky-nav').getByRole('link', { name: '個體證書', exact: true })
   ).toHaveAttribute('href', '/certificates')

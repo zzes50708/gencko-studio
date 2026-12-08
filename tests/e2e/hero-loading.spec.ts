@@ -14,7 +14,9 @@ for (const { width, touch } of [
       reducedMotion: 'no-preference'
     })
 
-    test('cold entry reveals 3D without flashing the static fallback', async ({ page }) => {
+    test('cold entry keeps the home exit available and reveals 3D on the first frame', async ({
+      page
+    }) => {
       test.setTimeout(90000)
       let resumeScripts!: () => void
       const pendingScripts = new Promise<void>((resolve) => { resumeScripts = resolve })
@@ -24,16 +26,23 @@ for (const { width, touch } of [
       })
       try {
         await page.goto('/', { waitUntil: 'commit' })
-        await expect(page.locator('.hero-composite--pending .hero-mobile-fallback')).toBeAttached()
-        await expect(page.locator('.hero-mobile-fallback')).toBeHidden()
+        const exit = page.getByRole('link', { name: '前往首頁', exact: true })
+        await expect(exit).toBeInViewport()
+        await expect(exit).toHaveAttribute('href', '/home')
+        expect((await exit.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        await expect(page.locator('.hero-lab-brand, .hero-canvas-shell')).toHaveCount(0)
+        await expect(page.locator('.hero-lab-status[role="status"]')).toHaveCount(0)
         await expect(page.locator('.hero-underlay')).toBeHidden()
+        await expect(page.locator('#hero-lab-progress')).toHaveCount(0)
       } finally {
         resumeScripts()
       }
 
       const canvas = page.locator('.hero-composite--ready canvas.hero-canvas')
       await expect(canvas).toBeVisible({ timeout: 60000 })
-      await expect(page.locator('.hero-mobile-fallback')).toHaveCount(0)
+      expect(await page.locator('#hero-lab-progress').count()).toBe(1)
+      await expect(page.locator('.hero-lab-status[role="status"]')).toHaveCount(0)
+      await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
       if (touch) {
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
         await expect
@@ -46,27 +55,59 @@ for (const { width, touch } of [
   })
 }
 
-test('離開旅程會取消尚未完成的後段模型請求', async ({ page }) => {
-  let release: (() => void) | undefined
-  const failed: string[] = []
-  page.on('requestfailed', request => failed.push(request.url()))
-  await page.route('**/models/gecko-embryo.glb', async route => {
-    await new Promise<void>(resolve => { release = resolve })
-    await route.fulfill({ body: '' }).catch(() => {})
+for (const { model, width, touch } of [
+  { model: 'gecko-embryo.glb', width: 1440, touch: false },
+  { model: 'gecko-embryo-mobile.glb', width: 390, touch: true }
+]) {
+  test.describe(model, () => {
+    test.use({
+      viewport: { width, height: 900 },
+      isMobile: touch,
+      hasTouch: touch,
+      reducedMotion: 'no-preference',
+      serviceWorkers: 'block'
+    })
+
+    test('離開旅程會取消尚未完成的後段模型請求', async ({ page }) => {
+      test.setTimeout(90000)
+      const modelPath = `/models/${model}`
+      let intercepted = false
+      let failed = false
+      let release!: () => void
+      const pending = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      page.on('requestfailed', (request) => {
+        if (new URL(request.url()).pathname === modelPath) failed = true
+      })
+      await page.route(`**${modelPath}`, async (route) => {
+        intercepted = true
+        await pending
+        await route.abort().catch(() => {})
+      })
+
+      try {
+        await page.goto('/')
+        await expect(page.locator('.hero-composite--ready canvas.hero-canvas')).toBeVisible({
+          timeout: 60000
+        })
+        const progress = page.locator('#hero-lab-progress')
+        await expect(progress).toBeVisible()
+        expect(intercepted).toBe(false)
+        await progress.press('End')
+        await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
+        await expect.poll(() => intercepted).toBe(true)
+        expect(failed).toBe(false)
+        await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+        await expect(page).toHaveURL(/\/home$/)
+        await expect.poll(() => failed).toBe(true)
+        await expect(page.locator('.hero-canvas,.logo-disc,.hsp__canvas')).toHaveCount(0)
+      } finally {
+        release()
+      }
+    })
   })
-  try {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/')
-    const progress = page.locator('#hero-lab-progress')
-    await expect(progress).toBeVisible()
-    await progress.press('End')
-    await expect.poll(() => Boolean(release)).toBe(true)
-    await page.getByRole('link', { name: '前往首頁', exact: true }).click()
-    await expect(page).toHaveURL(/\/home$/)
-    await expect.poll(() => failed.some(url => url.endsWith('/models/gecko-embryo.glb'))).toBe(true)
-    await expect(page.locator('.hero-canvas,.logo-disc,.hsp__canvas')).toHaveCount(0)
-  } finally { release?.() }
-})
+}
 
 for (const width of [390, 1024]) {
   test(`${width}px 觸控裝置減少動態效果時保留品牌導覽，且不載入 Three.js`, async ({ browser, baseURL }) => {
@@ -96,8 +137,8 @@ for (const width of [390, 1024]) {
           .$nuxt
         return app && !app.isHydrating
       })
-      await expect(page.locator('.hero-mobile-fallback__title')).toBeVisible()
-      await expect(page.getByRole('navigation', { name: 'Gencko 快速導覽' })).toBeVisible()
+      await expect(page.locator('.hero-lab-status[role="status"]')).toBeVisible()
+      await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
       await expect(page.locator('canvas')).toHaveCount(0)
       expect((await Promise.all(vendorChecks)).some(Boolean)).toBe(false)
       expect(imageRequests).not.toContain('/logo.png')
@@ -111,9 +152,27 @@ for (const width of [390, 1024]) {
   })
 }
 
-test('桌面導覽群組不因左右控制區尚未出現而移位', async ({ page }) => {
+test('WebGL context 遺失後只保留狀態說明與首頁出口', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const canvas = page.locator('.hero-composite--ready canvas.hero-canvas')
+  await expect(canvas).toBeVisible({ timeout: 60000 })
+  await canvas.dispatchEvent('webglcontextlost', { bubbles: false, cancelable: true })
+  await expect(page.locator('.hero-lab-status[role="status"]')).toBeVisible()
+  await expect(page.locator('.hero-composite, .hero-lab-brand, .hero-lab-scroll-space')).toHaveCount(0)
+  await page.getByRole('link', { name: '前往首頁', exact: true }).click()
+  await expect(page).toHaveURL(/\/home$/)
+})
+
+test('桌面導覽群組不因左右控制區尚未出現而移位', async ({ page, isMobile, hasTouch }) => {
+  test.skip(isMobile || hasTouch, '桌面導覽規則需要精確游標與 hover')
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/hospital', { waitUntil: 'domcontentloaded' })
+  test.skip(
+    !(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)),
+    '目前的瀏覽器沒有精確游標與 hover'
+  )
   const nav = page.locator('.dt-nav')
   await expect(nav).toBeVisible()
   const before = await nav.boundingBox()

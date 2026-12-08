@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { healthVerdictFor, readinessConclusion } from '../utils/assessment-safety'
 import { TRIAGE_QUESTIONS } from '../utils/health'
+import { QUIZ_DATA, QUIZ_READINESS_ACTIONS } from '../utils/quiz'
 import { geneMatchesQuery, geneReferenceLink } from '../utils/gene-reference'
 import { reviewedArticleContent } from '../utils/reviewed-article-content'
 import { reviewedGeneContent } from '../utils/reviewed-gene-content'
@@ -28,6 +29,17 @@ describe('customer assessment safeguards', () => {
     const ready = [{ min: 90, max: 100, grade: 'S', title: '準備完成', desc: '可評估' }]
     expect(readinessConclusion(92, 1, ready).grade).toBe('待準備')
     expect(readinessConclusion(92, 0, ready).grade).toBe('S')
+  })
+
+  it('offers a relevant destination for every readiness question with a risk', () => {
+    for (const question of QUIZ_DATA.questions) {
+      if (question.options.some((option) => option.risk === 'critical' || option.risk === 'warn')) {
+        expect(QUIZ_READINESS_ACTIONS[question.id]?.href).toMatch(/^\//)
+      }
+    }
+    expect(QUIZ_READINESS_ACTIONS.e1?.href).toBe('/care#temp')
+    expect(QUIZ_READINESS_ACTIONS.k3?.href).toBe('/about#studio-evidence')
+    expect(QUIZ_READINESS_ACTIONS.b3?.href).toBe('/hospital')
   })
 })
 describe('gene references', () => {

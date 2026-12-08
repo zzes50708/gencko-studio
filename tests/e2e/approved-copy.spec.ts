@@ -121,10 +121,10 @@ test('桌機與手機的導覽名稱換頁後維持核准版本', async ({ page 
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/home')
   const footer = page.locator('footer')
-  await expect(footer.getByRole('heading', { name: '新手知識' })).toHaveCount(1)
-  await expect(footer.getByRole('heading', { name: '工具與醫療' })).toHaveCount(1)
-  await expect(footer.getByRole('heading', { name: '品牌服務' })).toHaveCount(1)
-  await expect(footer.getByRole('link', { name: '飼養評估', exact: true })).toHaveAttribute(
+  await expect(footer.getByRole('heading', { name: '飼養知識' })).toHaveCount(1)
+  await expect(footer.getByRole('heading', { name: '工具' })).toHaveCount(1)
+  await expect(footer.getByRole('heading', { name: '工作室' })).toHaveCount(1)
+  await expect(footer.getByRole('link', { name: '飼養準備度自評', exact: true })).toHaveAttribute(
     'href',
     '/qs'
   )
@@ -132,12 +132,12 @@ test('桌機與手機的導覽名稱換頁後維持核准版本', async ({ page 
     'href',
     '/calculator'
   )
-  await expect(footer.getByRole('link', { name: '選擇我們', exact: true })).toHaveAttribute(
+  await expect(footer.getByRole('link', { name: '關於工作室', exact: true })).toHaveAttribute(
     'href',
-    '/why-gencko'
+    '/about'
   )
   await expect(footer).toContainText('從基因、照護到選購，每一個階段都有依據。')
-  await footer.getByRole('link', { name: '購買流程', exact: true }).click()
+  await footer.getByRole('link', { name: '購買與售後', exact: true }).click()
   await expect(page).toHaveURL(/\/buying-guide$/)
   await expect(page).toHaveTitle(approved.routes.find((r) => r.path === '/buying-guide')!.title)
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(

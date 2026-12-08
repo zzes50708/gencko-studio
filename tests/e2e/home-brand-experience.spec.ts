@@ -27,6 +27,11 @@ test('品牌入口保留清楚識別，首頁入口可直接操作', async ({ pa
   await home.click()
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const brand = page.getByRole('link', { name: '品牌動畫', exact: true })
+  await expect(brand).toHaveAttribute('href', '/')
+  await brand.click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
 })
 
 test('熱門展示可暫停及繼續，暫停後個體連結仍能操作', async ({ page }) => {

@@ -9,7 +9,7 @@ test('手機數字選單不拉寬，溫控黑底紅字且保留完整按鍵區',
   })
   const page = await context.newPage()
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   for (const title of ['層數', '每層抽數']) {
     await page.getByRole('button', { name: title, exact: true }).tap()
     const dialog = page.getByRole('dialog', { name: title, exact: true })

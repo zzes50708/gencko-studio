@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
-const common =
-  /(?:site-audit-release|release-regressions|article-visibility|site-followup)\.spec\.ts/
+const common = [
+  /(?:site-audit-release|release-regressions|article-visibility|site-followup)\.spec\.ts/,
+  /(?:current-route-contracts|navigation-loading-ux|mobile-navigation-cabinet|seo-foundation|brand-ux|home-feedback|gene-detail-layout-ux|cabinet-mobile-workflow-ux|inquiry-placement-ux)\.spec\.ts/
+]
+
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 45000,
@@ -19,8 +22,10 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testMatch:
-        /(?:site-audit-release|release-regressions|article-visibility|site-followup|auction-management|auction-contact-lifecycle|auction-bid-safety|line-login-recovery)\.spec\.ts/,
+      testMatch: [
+        ...common,
+        /(?:auction-management|auction-contact-lifecycle|auction-bid-safety|line-login-recovery)\.spec\.ts/
+      ],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }
     },
     { name: 'mobile', testMatch: common, use: { ...devices['Pixel 5'] } }

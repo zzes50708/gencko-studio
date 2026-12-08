@@ -18,7 +18,6 @@ const footer = read('../components/TheFooter.vue')
 const hotPicksMarquee = read('../components/home/HotPicksMarquee.vue')
 const home = read('../pages/home.vue')
 const shopFlipCard = read('../components/ShopFlipCard.vue')
-const timeline = read('../components/Timeline.vue')
 const gradientButton = read('../components/GradientButton.vue')
 const interactiveGrid = read('../components/InteractiveGridPattern.vue')
 const atroposCard = read('../components/AtroposCard.vue')
@@ -32,9 +31,9 @@ const dnaGeckoParticles = read('../components/DnaGeckoParticles.vue')
 const brandServiceScene = read('../components/BrandServiceScrollScene.vue')
 const mobileParticleField = read('../components/MobileParticleField.vue')
 const nextCta = read('../components/NextCta.vue')
-const timelineSource = read('../components/Timeline.vue')
 const startHere = read('../pages/start-here.vue')
-const guide = read('../pages/guide.vue')
+const nuxtConfig = read('../nuxt.config.ts')
+const starterSpecies = read('../components/content/StarterSpeciesComparison.vue')
 const care = read('../pages/care.vue')
 const faq = read('../pages/faq.vue')
 const health = read('../pages/health.vue')
@@ -53,8 +52,6 @@ const productDetail = read('../pages/product/[id].vue')
 const compare = read('../pages/compare.vue')
 const profile = read('../pages/profile.vue')
 const identity = read('../pages/identity/[id].vue')
-const stories = read('../pages/stories.vue')
-const whyGencko = read('../pages/why-gencko.vue')
 const qs = read('../pages/qs.vue')
 const calculator = read('../pages/calculator.vue')
 const articlesIndex = read('../pages/articles/index.vue')
@@ -71,8 +68,6 @@ const residualLinkSources = [
   read('../pages/genes/index.vue'),
   read('../pages/profile.vue'),
   read('../pages/qs.vue'),
-  read('../pages/why-gencko.vue'),
-  read('../pages/stories.vue'),
   read('../pages/merch/index.vue'),
   read('../pages/product/[id].vue'),
   read('../pages/shop/index.vue')
@@ -127,10 +122,6 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(footer).toMatch(
       /@media\s*\(max-width:\s*640px\)[\s\S]*?\.footer-navigation\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/
     )
-  })
-
-  it('Timeline 內文連結具備共用觸控高度', () => {
-    expect(timeline).toMatch(/\.node-link\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
   })
 
   it('GradientButton 在觸控裝置停用高成本旋轉與模糊，保留靜態邊框', () => {
@@ -197,7 +188,7 @@ describe('Phase 1 共用互動元件 contract', () => {
   })
 
   it('內容頁與共用 CTA 不會預取後續 route payload', () => {
-    for (const source of [nextCta, timelineSource, startHere, guide, care]) {
+    for (const source of [nextCta, startHere, starterSpecies, care, buyingGuide]) {
       const links = [...source.matchAll(/<NuxtLink\b[\s\S]*?>/g)].map((match) => match[0])
       expect(links.length).toBeGreaterThan(0)
       for (const link of links) expect(link).toContain('no-prefetch')
@@ -488,26 +479,29 @@ describe('Phase 1 共用互動元件 contract', () => {
     )
   })
 
-  it('Start Here 導頁卡與步驟 CTA 具備 44px hit area、focus 與 reduced-motion', () => {
-    for (const className of ['knowledge-card', 'lane-chip', 'prep-link']) {
-      expect(startHere).toMatch(
-        new RegExp(`\\.${className}\\s*\\{[\\s\\S]*?min-height:\\s*var\\(--control-min-height\\)`)
-      )
-    }
-    expect(startHere).toMatch(
-      /\.(knowledge-card|lane-chip|prep-link):focus-visible\s*\{[\s\S]*?outline:/
-    )
-    expect(startHere).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.knowledge-card,[\s\S]*?\.lane-chip/
-    )
+  it('新手三步使用共用按鈕樣式並提供錨點焦點', () => {
+    expect(startHere).toContain('aria-label="飼養準備三步"')
+    expect(startHere).toContain('<ContentPreparationChecklist />')
+    expect(startHere + starterSpecies).not.toMatch(/<details|<summary|href="#|:href="`#/)
+    expect(startHere).toMatch(/\.starter-step:focus-visible\s*\{[\s\S]*?outline:/)
   })
 
-  it('Guide 內文連結保留行內語意，hover 僅限 fine pointer 並提供鍵盤 focus', () => {
-    expect(guide).toMatch(/\.guide-inline-link\s*\{[\s\S]*?display:\s*inline-block/)
-    expect(guide).toMatch(/\.guide-inline-link:focus-visible\s*\{[\s\S]*?outline:/)
-    expect(guide).toMatch(
-      /@media\s*\(min-width:\s*768px\)\s*and\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.guide-inline-link:hover/
-    )
+  it('舊物種頁固定轉到比較錨點，照護提示沿用品牌連結', () => {
+    expect(nuxtConfig).toContain("'/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } }")
+    expect(nuxtConfig).toContain("'/why-gencko': { redirect: { to: STUDIO_EVIDENCE_PATH, statusCode: 301 } }")
+    for (const page of ['guide', 'why-gencko', 'stories']) {
+      expect(readIfPresent(`../pages/${page}.vue`)).toBe('')
+    }
+    expect(care).toContain(':to="STARTER_SPECIES_PATH" class="btn-app btn-app--text"')
+  })
+
+  it('內容直接呈現，保留原有文章章節列與 FAQ 問答操作', () => {
+    for (const page of [buyingGuide, care, qs, genesDetail, articlesDetail]) {
+      expect(page).not.toMatch(/<details\b|<summary\b|href="#/)
+    }
+    expect(articlesDetail).toContain('aria-label="文章章節"')
+    expect(articlesDetail).not.toContain('reader-chapter-shortcuts')
+    expect(faq).toContain('aria-expanded')
   })
 
   it('About 場景在手機不 mount 高耗能 canvas，Observer 僅使用 touch', () => {
@@ -559,20 +553,16 @@ describe('Phase 1 共用互動元件 contract', () => {
     const buttons = [...qs.matchAll(/<button\b[\s\S]*?>/g)].map((match) => match[0])
     expect(buttons.length).toBeGreaterThan(0)
     for (const button of buttons) expect(button).toContain('type="button"')
-    for (const className of [
-      'qs-option-btn',
-      'qs-nav-btn',
-      'qs-track-link',
-      'qs-modify-btn',
-      'qs-reset-btn'
-    ]) {
+    for (const className of ['qs-option-btn', 'qs-nav-btn', 'qs-reset-btn']) {
       expect(qs).toMatch(
         new RegExp(`\\.${className}\\s*\\{[\\s\\S]*?min-height:\\s*var\\(--control-min-height\\)`)
       )
     }
     expect(qs).toMatch(
-      /\.(qs-option-btn|qs-nav-btn|qs-modify-btn|qs-reset-btn):focus-visible\s*\{[\s\S]*?outline:/
+      /\.(qs-option-btn|qs-nav-btn|qs-reset-btn):focus-visible\s*\{[\s\S]*?outline:/
     )
+    expect(qs).toMatch(/<button[^>]+class="btn-app btn-app--text"[^>]*>\s*修改這題/)
+    expect(qs).toMatch(/<NuxtLink[^>]+class="btn-app btn-app--primary"[^>]*>\s*\{\{ nextAction.text/)
     expect(qs).toContain(':aria-pressed="selectedOptionId === opt.id"')
     expect(qs).toMatch(
       /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.qs-option-btn:hover/
@@ -583,12 +573,9 @@ describe('Phase 1 共用互動元件 contract', () => {
   })
 
   it('購買流程與 Hero Lab 入口具備鍵盤 focus、觸控尺寸與動效降級', () => {
-    expect(buyingGuide).toContain('<Timeline :nodes="flowNodes" :active-step="activeStep + 1" />')
+    expect(buyingGuide).toContain('aria-label="購買流程步驟"')
+    expect(buyingGuide).toContain('aria-label="收件提醒"')
     expect(buyingGuide).not.toContain('<NextCta')
-    expect(timeline).toMatch(/\.node-link:focus-visible\s*\{[\s\S]*?outline:/)
-    expect(timeline).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.node-link[\s\S]*?transition:\s*none/
-    )
     expect(heroLabPage).toMatch(/class="hero-lab-home-link[^"]*"/)
     expect(heroLabPage).toMatch(
       /\.hero-lab-home-link\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/
@@ -596,23 +583,21 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(heroLabPage).toContain('.hero-lab-home-link:focus-visible')
   })
 
-  it('Hero Lab 依 WebGL 2 能力切換 3D 與靜態導覽', () => {
+  it('Hero Lab 保留 SSR 首頁出口，並依 WebGL 2 能力啟動 3D', () => {
     expect(heroLabPage).toContain("getContext('webgl2')")
     expect(heroLabPage).toContain("matchMedia('(prefers-reduced-motion: reduce)')")
-    expect(heroLabPage).toContain(':hero3d-enabled="hero3dEnabled"')
+    expect(heroLabPage).toMatch(/<NuxtLink\s+no-prefetch\s+to="\/home"/)
+    expect(heroLabPage).toContain('<noscript class="hero-lab-status">')
+    expect(heroLabPage).toContain('window.setTimeout(showHeroUnavailable, 30000)')
+    expect(heroLabPage).toMatch(/<HeroDnaGecko\s+v-if="hero3dEnabled"/)
     expect(heroDnaGecko).toContain('@webglcontextlost.capture="emit(\'scene-unavailable\')"')
     expect(heroDnaGecko).toMatch(
-      /<div\s+v-if="hero3dEnabled"\s+class="hero-canvas-shell"[\s\S]*?<LazyTresCanvas[\s\S]*?<\/LazyTresCanvas>/
+      /<div class="hero-canvas-shell">[\s\S]*?<LazyTresCanvas[\s\S]*?<\/LazyTresCanvas>/
     )
-    expect(heroDnaGecko).toMatch(
-      /<div\s+v-else\s+class="hero-mobile-fallback"[\s\S]*?hero-mobile-fallback__links/
-    )
-    expect(heroDnaGecko).toMatch(
-      /<LazyHeroLogoDisc\s+v-if="hero3dEnabled"[\s\S]*?\/>[\s\S]*?<img\s+v-else\s+class="band-logo-static"/
-    )
-    expect(heroDnaGecko).toContain('v-if="hero3dEnabled && !selectedCard"')
+    expect(heroDnaGecko).not.toContain('hero-mobile-fallback')
+    expect(heroDnaGecko).toContain('<LazyHeroLogoDisc src="/hero-logo.webp" flip />')
+    expect(heroDnaGecko).toContain('v-if="sceneReady && !selectedCard"')
     expect(heroLabPage).not.toContain('hero-lab-scroll-space--static-mobile')
-    expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-quick-links"')
     expect(heroLabPage).toContain('v-if="hero3dEnabled" class="hero-lab-scroll-space"')
     expect(heroLabPage).toMatch(/\.hero-lab-scroll-space\s*\{[\s\S]*?height:\s*1500dvh[\s\S]*?\}/)
     expect(heroLabPage).toMatch(

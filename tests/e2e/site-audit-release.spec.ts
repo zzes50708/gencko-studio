@@ -18,12 +18,14 @@ async function navigate(page: Page, path: string) {
   )
 }
 
-test('根路由 SSR 提供品牌標題與選購入口', async ({ request }) => {
+test('根路由 SSR 提供品牌標題與極簡首頁出口', async ({ request }) => {
   const response = await request.get('/')
   const html = await response.text()
   expect(response.status()).toBe(200)
   expect(html).toMatch(/<h1[^>]*>Gencko Studio/)
-  expect(html).toContain('href="/shop"')
+  const main = html.match(/<main\b[\s\S]*?<\/main>/i)?.[0]
+  expect(main).toContain('href="/home"')
+  expect(main).not.toContain('href="/shop"')
   expect(response.headers()['content-security-policy']).not.toContain('unsafe-eval')
 })
 

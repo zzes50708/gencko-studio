@@ -10,7 +10,7 @@ test('手機加熱墊、匯出與操作回饋同步', async ({ browser, baseURL 
   })
   const page = await context.newPage()
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await page.getByRole('button', { name: '加熱墊款式', exact: true }).tap()
   await page
     .getByRole('dialog', { name: '加熱墊款式', exact: true })
@@ -56,7 +56,7 @@ test('橫向數量選單完整顯示並保留觸控高度', async ({ browser, ba
   })
   const page = await context.newPage()
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await page.getByRole('button', { name: '收納抽屜內高', exact: true }).tap()
   const picker = page.getByRole('dialog', { name: '收納抽屜內高', exact: true })
   const bounds = await picker.evaluate((el) => {

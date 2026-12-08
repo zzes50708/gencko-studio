@@ -13,7 +13,7 @@ const animal = {
 const picture =
   '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="orange"/></svg>'
 
-test('手機首屏不用等待 JavaScript 就能閱讀介紹，骨架照片保持正方形', async ({
+test('手機停用 JavaScript 仍可前往首頁，型錄骨架照片保持正方形', async ({
   browser,
   baseURL,
   page
@@ -28,9 +28,10 @@ test('手機首屏不用等待 JavaScript 就能閱讀介紹，骨架照片保�
   try {
     const page = await context.newPage()
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.hero-mobile-fallback__title')).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Gencko 快速導覽' })).toBeVisible()
+    await expect(page.locator('noscript.hero-lab-status')).toBeVisible()
     await expect(page.locator('canvas')).toHaveCount(0)
+    await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
+    await expect(page).toHaveURL(/\/home$/)
     await page.goto('/shop/all', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.sk-card--catalog')).toHaveCount(8)
     await expect(page.locator('.catalog-sidebar')).not.toHaveAttribute('open')

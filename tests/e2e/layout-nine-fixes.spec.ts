@@ -92,12 +92,12 @@ for (const width of [320, 390, 768, 1440]) {
     await ready(page)
     if (width < 768) {
       await page.locator('.bottom-nav').getByRole('button', { name: /知識/ }).click()
-      await page.getByRole('dialog').getByRole('link', { name: '文章列表', exact: true }).click()
+      await page.getByRole('dialog').getByRole('link', { name: '知識文章', exact: true }).click()
     } else {
-      await page.getByRole('button', { name: '新手與知識選單', exact: true }).click()
+      await page.getByRole('button', { name: '飼養知識選單', exact: true }).click()
       await page
         .locator('#nav-menu-learn')
-        .getByRole('link', { name: '文章列表', exact: true })
+        .getByRole('link', { name: '知識文章', exact: true })
         .click()
     }
     await page.locator('a[href="/articles/LAYOUT-ARTICLE"]').first().click()
@@ -110,30 +110,11 @@ for (const width of [320, 390, 768, 1440]) {
     if (width >= 768)
       await expect(page.getByRole('navigation', { name: '文章延伸路徑' })).toBeVisible()
     await page.screenshot({ path: `output/layout-fixed-article-${width}.png` })
-    const outline = page.getByRole('combobox', { name: '跳至文章章節' })
-    await expect(outline).toBeVisible()
-    const id = await outline.locator('option').nth(1).getAttribute('value')
-    // 短文在平板可能先抵達頁底；章節應停在導覽列下方或瀏覽器可捲動的盡頭。
-    const expectedTop = await page.locator(`[id="${id}"]`).evaluate((el) => {
-      const offset =
-        innerWidth < 768
-          ? 12
-          : (parseFloat(
-              getComputedStyle(document.documentElement).getPropertyValue('--site-nav-height')
-            ) || 64) + 12
-      const absoluteTop = el.getBoundingClientRect().top + scrollY
-      return Math.max(
-        offset,
-        absoluteTop - Math.max(0, document.documentElement.scrollHeight - innerHeight)
-      )
-    })
-    await outline.selectOption(id!)
-    await expect
-      .poll(() => page.locator(`[id="${id}"]`).evaluate((el) => el.getBoundingClientRect().top))
-      .toBeLessThan(expectedTop + 3)
-    expect(
-      await page.locator(`[id="${id}"]`).evaluate((el) => el.getBoundingClientRect().top)
-    ).toBeGreaterThanOrEqual(expectedTop - 3)
+    const chapters = page.getByRole('navigation', { name: '文章章節' })
+    await chapters.getByRole('button', { name: '第二章', exact: true }).click()
+    const secondChapter = page.locator('.reader-content').getByRole('heading', { name: '第二章' })
+    await expect(secondChapter).toBeFocused()
+    await expect(secondChapter).toBeInViewport()
     await page.getByRole('button', { name: '返回列表', exact: true }).first().click()
     await expect(page).toHaveURL(/\/articles$/)
   })

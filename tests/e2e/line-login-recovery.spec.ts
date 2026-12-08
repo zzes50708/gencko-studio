@@ -98,6 +98,20 @@ test('接續頁放到過期後，立即隱藏舊碼並禁止複製', async ({ pa
   await expect(page.getByRole('button', { name: '複製登入接續碼' })).toBeHidden({ timeout: 5000 })
   await expect(page.getByRole('heading', { level: 1 })).toContainText('逾時')
 })
+test('接續碼已逾時時可用主按鈕返回會員頁', async ({ page }) => {
+  await page.route('**/api/auth/line/transfer', (request) =>
+    request.fulfill({ status: 410, json: {} })
+  )
+  await ready(page, `/line-login-return?flow=${flow}&status=ready`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('逾時')
+
+  const relogin = page.getByRole('link', { name: '前往我的專區重新登入' })
+  await expect(relogin).toHaveClass(/\bbtn-app--primary\b/)
+  expect((await relogin.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await relogin.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/profile$/)
+})
 test('重開驗證輸入區，不沿用上次的接續碼或錯誤', async ({ page }) => {
   await waiting(page)
   await page.getByRole('textbox', { name: '登入接續碼', exact: true }).fill('OLD_INVALID_INPUT')

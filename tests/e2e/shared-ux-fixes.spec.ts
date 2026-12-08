@@ -52,8 +52,6 @@ test('觸控平板導覽點按範圍至少 44px 且不溢出', async ({ browser,
     expect(rect.height).toBeGreaterThanOrEqual(44)
     expect(rect.x + rect.width).toBeLessThanOrEqual(768)
   }
-  for (const item of await page.locator('.nav-item-dt-link').all())
-    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await page.locator('.nav-disclosure').first().tap()
   await expect(page.locator('.dt-dropdown.visible')).toBeVisible()
   await context.close()

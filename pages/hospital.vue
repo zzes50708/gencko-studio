@@ -1,4 +1,5 @@
 <script setup>
+import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed, nextTick, toRef, watch, onMounted } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
@@ -266,7 +267,7 @@ const hospBreadcrumbLd = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: '首頁', item: 'https://www.genckobreeding.com/home' },
-    { '@type': 'ListItem', position: 2, name: '特寵醫院查詢', item: hospUrl }
+    { '@type': 'ListItem', position: 2, name: SITE_NAV_LABELS['/hospital'], item: hospUrl }
   ]
 }
 

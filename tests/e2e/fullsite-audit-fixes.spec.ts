@@ -4,6 +4,7 @@ test.use({ serviceWorkers: 'block' })
 
 test('介紹圖片直接讀原圖，失敗仍保留替代資訊', async ({ page, browser, baseURL }) => {
   await page.goto('/guide')
+
   for (const image of await page.locator('main img').all()) {
     await image.scrollIntoViewIfNeeded()
     await expect
@@ -20,8 +21,9 @@ test('介紹圖片直接讀原圖，失敗仍保留替代資訊', async ({ page,
   const fallbackPage = await fallbackContext.newPage()
   await fallbackPage.route('**/images/guide/**', (r) => r.abort())
   await fallbackPage.goto('/guide')
+
   await fallbackPage.locator('.species-portraits').scrollIntoViewIfNeeded()
-  await expect(fallbackPage.locator('.guide-image-unavailable')).toHaveCount(3)
+  await expect(fallbackPage.locator('.guide-image-unavailable')).toHaveCount(2)
   await fallbackContext.close()
 })
 
@@ -88,7 +90,7 @@ test('配置器零層LED不假裝開啟，提示與尺寸順序一致', async ({
   test.setTimeout(60000)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).click()
+  await page.getByRole('button', { name: '開始配置', exact: true }).click()
   await expect(page.getByRole('switch', { name: 'LED 未加裝', exact: true })).toBeDisabled()
   await expect(page.getByRole('switch', { name: 'LED 未加裝', exact: true })).toHaveAttribute(
     'aria-checked',
@@ -161,7 +163,7 @@ for (const width of [320, 768, 1440]) {
         '/auction',
         '/merch',
         '/start-here',
-        '/guide',
+
         '/care',
         '/health',
         '/qs',
@@ -170,11 +172,11 @@ for (const width of [320, 768, 1440]) {
         '/genes',
         '/calculator',
         '/hospital',
-        '/why-gencko',
+
         '/buying-guide',
         '/certificates',
         '/about',
-        '/stories',
+
         '/profile',
         '/compare'
       ]) {

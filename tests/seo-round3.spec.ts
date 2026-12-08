@@ -117,7 +117,7 @@ describe('分享與路徑語意', () => {
   })
   it('首頁不重複兩層，介紹與證書使用中文名稱', () => {
     expect(getBreadcrumbForPath('/home')).toEqual([{ name: '首頁', url: '/home' }])
-    expect(getBreadcrumbForPath('/guide').at(-1)?.name).toBe('守宮介紹')
+    expect(getBreadcrumbForPath('/start-here').at(-1)?.name).toBe('新手入門')
     expect(getBreadcrumbForPath('/certificates').at(-1)?.name).toBe('個體證書')
   })
 })

@@ -13,7 +13,9 @@ for (const width of [375, 430, 1440, 1920]) {
       const article = {
         id: 'OUTLINE-UX',
         status: 'Published',
-        title: '章節跳轉測試',
+        title: `章節跳轉測試 ${'LongArticleTitle'.repeat(8)}`,
+        summary: '這是封面前可先閱讀的文章摘要。',
+        image_url: '/logo.png',
         content: `${paragraphs}<h2>第一章</h2>${paragraphs}<h2>第二章${'很長的章節標題'.repeat(18)}</h2>${paragraphs}<h3>第三章</h3>${paragraphs}`
       }
       await page.route('**/rest/v1/*articles**', (route) =>
@@ -37,7 +39,21 @@ for (const width of [375, 430, 1440, 1920]) {
       )
       await expect(page.getByRole('navigation', { name: '文章章節' })).toBeVisible()
     })
+    test('摘要排在封面之前，長標題也能換行', async ({ page }) => {
+      const title = (await page.locator('.reader-header h1').boundingBox())!
+      const summary = page.locator('.reader-summary')
+      await expect(summary).toHaveText('這是封面前可先閱讀的文章摘要。')
+      const summaryBox = (await summary.boundingBox())!
+
+      const cover = (await page.locator('.article-hero-image').boundingBox())!
+      expect(title.y + title.height).toBeLessThan(summaryBox.y)
+      expect(summaryBox.y + summaryBox.height).toBeLessThan(cover.y)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+    })
     test('底部章節按鈕不遮住手機導覽，長標題不推寬', async ({ page }) => {
+
       const navigation = page.getByRole('navigation', { name: '文章章節' })
       await navigation.getByRole('button').nth(1).focus()
       const bounds = await navigation.evaluate((element) => {
@@ -68,7 +84,7 @@ for (const width of [375, 430, 1440, 1920]) {
     test('可跳到章節，回頂端後可再次選相同章節', async ({ page }) => {
       const button = page.getByRole('navigation', { name: '文章章節' }).getByRole('button').nth(1)
       const heading = page.locator('.reader-content h2').nth(1)
-      await button.click()
+      await button.press('Enter')
       await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0)
       await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(150)
       await expect(heading).toBeFocused()

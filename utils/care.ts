@@ -11,10 +11,11 @@ export const ANCHORS = [
 export const ENV_ITEMS = [
   {
     id: 'tank',
+    species: 'leopard',
     icon: '🏠',
     title: '飼養箱',
     spec: '至少 40×30×20 cm 起',
-    body: '視個體大小調整，可選玻璃或壓克力材質。空間允許下，提供大一些的活動範圍對個體刺激更佳。',
+    body: '成體空間起點，依長×寬×高計。視個體大小調整，可選玻璃或壓克力材質。',
     note: '幼體可從小缸開始，避免空間過大導致找不到食物或水盆。'
   },
   {
@@ -22,8 +23,8 @@ export const ENV_ITEMS = [
     icon: '🌾',
     title: '底材',
     spec: '紙巾 / 椰纖土 / 大顆赤玉土',
-    body: '易清潔、無碎屑、無誤食風險。',
-    warn: '⛔ 絕對避免：細沙、玉米芯、生態砂、核桃殼粉等細碎底材（吞入會造成腸阻塞）。',
+    body: '新手可先用紙巾，方便清潔與觀察排泄；使用顆粒底材時仍需留意誤食。',
+    warn: '避免細沙、玉米芯、生態砂、核桃殼粉、碎木屑與松木屑等容易誤吞的底材，以免腸道阻塞。',
     comingArticle: true
   },
   {
@@ -44,6 +45,21 @@ export const TEMP_GRADIENT = {
   danger: '⚠️ 避免冷區過冷或熱點過熱；溫度需結合物種、量測位置與個體狀態判讀，異常時平穩修正',
   related: ['ART-007', 'ART-003']
 }
+
+export const CARE_SPECIES = {
+  leopard: {
+    name: '豹紋守宮',
+    humidity: '箱內空氣相對濕度 30–40%；濕躲避處內 70–80%。'
+  },
+  fatTail: {
+    name: '肥尾守宮',
+    humidity: '箱內空氣相對濕度約 50–60%；濕躲避處內的數值尚未收錄。'
+  }
+}
+
+export const FEED_SIZE_GUIDANCE = '餌料尺寸不超過守宮頭部寬度。'
+export const SHED_GUIDANCE =
+  '不要用工具剝除、硬拉或自行處理眼周。腳趾或尾尖緊勒、變色、腫脹、破皮，或持續閉眼時，請及早聯絡爬蟲獸醫。'
 
 export const FEED_FREQ = [
   { age: '<6月', freq: '每日', qty: '1~2隻', menu: '蟋蟀/杜比亞' },

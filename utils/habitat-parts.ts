@@ -29,7 +29,7 @@ export const HABITAT_PARTS = [
     number: '04',
     label: '食盆與鈣粉',
     position: '',
-    description: '餵食與補充方式請參考下方餌料章節。',
+    description: '餵食與補充方式請參考上方「餵食與營養」。',
     point: [41, 43]
   },
   {

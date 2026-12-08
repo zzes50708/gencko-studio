@@ -49,7 +49,7 @@ for (const offsetDays of [0, 2, -2]) {
       }
       return r.fulfill({ json: new URL(r.request().url()).searchParams.has('id') ? a : [a] })
     })
-    await page.goto('/stories')
+    await page.goto('/certificates')
     await page.waitForFunction(
       () =>
         !!(

@@ -4,17 +4,17 @@ import {
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
-  onErrorCaptured,
   onMounted,
   ref,
   watch
 } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import HeroScrollProgress from '@/components/HeroScrollProgress.vue'
+
 const DnaGeckoParticles = defineAsyncComponent(() => import('@/components/DnaGeckoParticles.vue'))
 const GalleryGlitchScreen = defineAsyncComponent(
   () => import('@/components/GalleryGlitchScreen.vue')
 )
-const HeroScrollProgress = defineAsyncComponent(() => import('@/components/HeroScrollProgress.vue'))
 
 interface HeroGalleryCard {
   title: string
@@ -32,25 +32,11 @@ interface HeroGalleryCard {
 const bottomRenderMode = ref<'always' | 'manual'>('always')
 const animationRoot = ref<HTMLElement | null>(null)
 const props = defineProps<{
-  hero3dEnabled: boolean
-  availabilityChecked: boolean
   sceneReady: boolean
 }>()
 const emit = defineEmits<{ 'scene-ready': []; 'scene-unavailable': [] }>()
 
-watch(
-  () => props.hero3dEnabled && !props.sceneReady,
-  (loading, _, onCleanup) => {
-    if (!loading) return
-    const timeout = window.setTimeout(() => emit('scene-unavailable'), 30000)
-    onCleanup(() => window.clearTimeout(timeout))
-  }
-)
-
-onErrorCaptured(() => {
-  if (props.hero3dEnabled && !props.sceneReady) emit('scene-unavailable')
-})
-const compactViewport = ref(false)
+const compactViewport = ref(isCompactHeroViewport())
 const canvasDpr = computed<[number, number]>(() => (compactViewport.value ? [1, 1] : [1, 1.5]))
 const ambientLightIntensity = computed(() => (compactViewport.value ? 0.5 : 0.36))
 const keyLightIntensity = computed(() => (compactViewport.value ? 1.45 : 1.35))
@@ -161,20 +147,6 @@ const galleryVideoSource = computed(() => {
   if (!card) return ''
   return card.video
 })
-
-const heroAccessibleDestinations = [
-  { title: '選購守宮', to: '/shop' },
-  { title: '新手準備', to: '/start-here' },
-  { title: '購買與售後', to: '/buying-guide' },
-  { title: '首頁', to: '/home' },
-  { title: '飼養指南', to: '/care' },
-  { title: '專欄文章', to: '/articles' },
-  { title: '信任保證', to: '/why-gencko' },
-  { title: '種群展示', to: '/breeders' },
-  { title: '基因圖鑑', to: '/genes' },
-  { title: '基因計算', to: '/calculator' },
-  { title: '特寵醫院', to: '/hospital' }
-]
 
 const HERO_FORCE_START_EVENT = 'hero-lab:force-start'
 
@@ -305,11 +277,16 @@ function setJourneySegments(segments: { key: string; end: number }[]) {
   journeySegments.value = segments
 }
 
-function syncCompactViewport() {
-  if (typeof window === 'undefined') return
+function isCompactHeroViewport() {
   // DevTools 窄視窗不一定模擬 coarse pointer；低於 md 一律使用手機 DPR 與場景配置。
-  compactViewport.value =
-    window.innerWidth < 768 || window.matchMedia('(hover: none), (pointer: coarse)').matches
+  return (
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 768 || window.matchMedia('(hover: none), (pointer: coarse)').matches)
+  )
+}
+
+function syncCompactViewport() {
+  compactViewport.value = isCompactHeroViewport()
 }
 
 function selectHeroCard(card: HeroGalleryCard) {
@@ -417,27 +394,10 @@ onMounted(() => {
   compactViewportMedia = window.matchMedia('(hover: none), (pointer: coarse)')
   compactViewportMedia.addEventListener?.('change', syncCompactViewport)
   window.addEventListener('resize', syncCompactViewport, { passive: true })
+  forceInitialHeroStart()
+  window.addEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
+  window.addEventListener('scroll', queueNativeHeroScrollSync, { passive: true })
 })
-
-watch(
-  () => props.hero3dEnabled,
-  (enabled) => {
-    if (enabled) {
-      forceInitialHeroStart()
-      window.addEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
-      window.addEventListener('scroll', queueNativeHeroScrollSync, { passive: true })
-    } else {
-      closeGalleryScene()
-      window.removeEventListener(HERO_FORCE_START_EVENT, forceInitialHeroStart)
-      window.removeEventListener('scroll', queueNativeHeroScrollSync)
-      clearInitialStartClamp()
-      if (nativeScrollFrame) window.cancelAnimationFrame(nativeScrollFrame)
-      nativeScrollFrame = 0
-      lastNativeScrollProgress = Number.NaN
-    }
-  },
-  { flush: 'post' }
-)
 
 onBeforeUnmount(() => {
   compactViewportMedia?.removeEventListener?.('change', syncCompactViewport)
@@ -457,10 +417,12 @@ onBeforeUnmount(() => {
   <section
     ref="animationRoot"
     class="hero-composite"
-    :class="{ 'hero-composite--pending': !availabilityChecked, 'hero-composite--ready': sceneReady }"
-    tabindex="0"
-    :aria-label="hero3dEnabled ? '互動展示，方向鍵切換卡片，Enter 操作' : 'Gencko Studio 品牌介紹'"
+    :class="{ 'hero-composite--ready': sceneReady }"
+    :tabindex="sceneReady ? 0 : undefined"
+    :aria-hidden="!sceneReady"
+    aria-label="互動展示，方向鍵切換卡片，Enter 操作"
     @keydown="onSceneKeydown"
+    @webglcontextlost.capture="emit('scene-unavailable')"
   >
     <div class="hero-underlay" :aria-hidden="!sceneReady">
       <div class="intro-backdrop" aria-hidden="true" />
@@ -487,17 +449,12 @@ onBeforeUnmount(() => {
 
       <div class="band-logo-stage" aria-hidden="true">
         <div class="band-logo-rig">
-          <LazyHeroLogoDisc v-if="hero3dEnabled" src="/hero-logo.webp" flip />
-          <img v-else class="band-logo-static" src="/hero-logo.webp" alt="" />
+          <LazyHeroLogoDisc src="/hero-logo.webp" flip />
         </div>
       </div>
     </div>
 
-    <div
-      v-if="hero3dEnabled"
-      class="hero-canvas-shell"
-      @webglcontextlost.capture="emit('scene-unavailable')"
-    >
+    <div class="hero-canvas-shell">
       <LazyTresCanvas
         class="hero-canvas"
         clear-color="#07080a"
@@ -539,35 +496,13 @@ onBeforeUnmount(() => {
       </LazyTresCanvas>
     </div>
 
-    <div v-else class="hero-mobile-fallback">
-      <div class="hero-mobile-fallback__content">
-        <p class="hero-mobile-fallback__eyebrow">GENCKO STUDIO</p>
-        <h2 class="hero-mobile-fallback__title">
-          科學繁育
-          <br />
-          專業守宮
-        </h2>
-        <p class="hero-mobile-fallback__lead">以基因紀錄與日常照護，陪你找到適合的守宮。</p>
-        <nav class="hero-mobile-fallback__links" aria-label="Gencko 快速導覽">
-          <NuxtLink
-            v-for="destination in heroAccessibleDestinations"
-            :key="destination.to"
-            :to="destination.to"
-            no-prefetch
-          >
-            {{ destination.title }}
-          </NuxtLink>
-        </nav>
-      </div>
-    </div>
-
     <div v-if="sceneReady" class="scroll-cue" aria-hidden="true">
       <span class="scroll-cue__line" />
       <span class="scroll-cue__text">SCROLL</span>
     </div>
 
     <HeroScrollProgress
-      v-if="hero3dEnabled && !selectedCard"
+      v-if="sceneReady && !selectedCard"
       :progress="journeyProgress"
       :segments="journeySegments"
       @scrub="onScrub"
@@ -729,104 +664,6 @@ onBeforeUnmount(() => {
   clip-path: var(--hero-clip, polygon(0 0, 100% 0, 100% 100%, 0 100%));
   mix-blend-mode: var(--hero-canvas-blend, normal);
   will-change: clip-path;
-}
-
-.hero-mobile-fallback {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  justify-items: center;
-  padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
-    max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
-  overflow: auto;
-  background:
-    linear-gradient(180deg, #07080a75 0%, #07080adc 40%, #07080a 68%),
-    url('/images/guide/hero-gecko.webp') center top / 100% auto no-repeat,
-    #07080a;
-  color: #f7efe4;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .hero-composite--pending .hero-mobile-fallback {
-    display: none;
-  }
-}
-
-.hero-mobile-fallback__content {
-  display: grid;
-  gap: 1rem;
-  margin-block: auto;
-  width: min(100%, 28rem);
-  text-align: center;
-}
-
-.hero-mobile-fallback__eyebrow {
-  margin: 0;
-  color: #ffb278;
-  font:
-    0.72rem/1.4 'Courier New',
-    monospace;
-  letter-spacing: 0.28em;
-}
-
-.hero-mobile-fallback__title {
-  margin: 0;
-  font-size: clamp(2.25rem, 12vw, 4.5rem);
-  line-height: 1.05;
-  letter-spacing: -0.06em;
-  text-wrap: balance;
-}
-
-.hero-mobile-fallback__lead {
-  max-width: 22rem;
-  margin: 0 auto;
-  color: rgba(247, 239, 228, 0.72);
-  font-size: 0.92rem;
-  line-height: 1.7;
-}
-
-.hero-mobile-fallback__links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
-  margin-top: 0.6rem;
-}
-
-.hero-mobile-fallback__links a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--control-min-height);
-  padding: 0.65rem 0.55rem;
-  border: 1px solid rgba(255, 178, 120, 0.28);
-  border-radius: 999px;
-  color: #f7efe4;
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-decoration: none;
-  transition:
-    background-color var(--transition),
-    border-color var(--transition);
-}
-
-.hero-mobile-fallback__links a:focus-visible {
-  outline: 3px solid #ffb278;
-  outline-offset: 3px;
-}
-
-.hero-mobile-fallback__links a:first-child {
-  border-color: #ffb278;
-  background: #f7efe4;
-  color: #21140e;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .hero-mobile-fallback__links a:hover {
-    border-color: rgba(255, 178, 120, 0.72);
-    background: rgba(255, 178, 120, 0.12);
-  }
 }
 
 :deep(canvas.hero-canvas) {
@@ -1166,10 +1003,6 @@ onBeforeUnmount(() => {
   outline-offset: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-mobile-fallback__links a {
-    transition: none;
-  }
-
   .scroll-cue__line,
   .gallery-noise,
   .gallery-screen__image::before,
@@ -1620,13 +1453,6 @@ onBeforeUnmount(() => {
   transform: scale(1.2);
   transform-origin: center;
   filter: brightness(0.96) saturate(0.98) drop-shadow(0 12px 24px rgba(255, 122, 40, 0.16));
-}
-
-.band-logo-static {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
 
 .intro-meta {

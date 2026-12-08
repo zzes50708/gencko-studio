@@ -40,11 +40,11 @@ const categories = computed(() =>
   )
 )
 const total = computed(() => categories.value.find((item) => item.id === 'all')?.count || 0)
-const catalogLink = (category) => ({
+const catalogLink = (id) => ({
   path: '/shop/all',
   query: {
-    ...(species.value === '肥尾守宮' ? { sp: species.value } : {}),
-    ...(category.id === 'all' ? {} : { group: category.id })
+    sp: species.value,
+    ...(id === 'all' ? {} : { group: id })
   }
 })
 onMounted(() => {
@@ -74,7 +74,7 @@ useHead({
     <header class="collection-header">
       <p class="collection-eyebrow">THE GECKO COLLECTION</p>
       <h1>依品系選購</h1>
-      <NuxtLink no-prefetch :to="catalogLink({ id: 'all' })" class="collection-all">
+      <NuxtLink no-prefetch :to="catalogLink('all')" class="collection-all">
         瀏覽全部個體
         <span aria-hidden="true">↗</span>
       </NuxtLink>
@@ -103,7 +103,7 @@ useHead({
     </div>
     <div v-else-if="!total" class="collection-empty" role="status">
       <p>{{ store.loading ? '正在整理目前的個體…' : '這個物種目前暫無上架個體。' }}</p>
-      <NuxtLink no-prefetch to="/shop/all">查看個體清單</NuxtLink>
+      <NuxtLink no-prefetch :to="catalogLink('all')">查看個體清單</NuxtLink>
     </div>
     <div class="collection-grid">
       <NuxtLink
@@ -113,7 +113,7 @@ useHead({
         )"
         :key="species + category.id"
         no-prefetch
-        :to="catalogLink(category)"
+        :to="catalogLink(category.id)"
         class="collection-tile"
         :aria-label="`${species}・${category.label}（${category.count} 隻）`"
       >

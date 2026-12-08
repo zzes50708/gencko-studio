@@ -20,7 +20,7 @@ test('高像素手機旋轉時降低解析度，停止後恢復高清且關閉�
     errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/merch')
-  await page.getByRole('button', { name: '開啟 3D 客製模擬系統', exact: true }).tap()
+  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
   await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
   const canvas = page.locator('.cabinet-workspace canvas')
   await expect(canvas).toBeVisible({ timeout: 30000 })
