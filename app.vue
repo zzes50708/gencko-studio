@@ -34,8 +34,14 @@ const router = useRouter()
 const pageTransition = {
   name: 'page',
   mode: 'out-in',
+  onBeforeEnter: (element) => {
+    element.inert = false
+  },
   onBeforeLeave: (element) => {
     element.inert = true
+  },
+  onAfterLeave: (element) => {
+    element.inert = false
   },
   onLeaveCancelled: (element) => {
     element.inert = false

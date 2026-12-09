@@ -8,7 +8,7 @@ import { useHead, useLazyAsyncData, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl, getImageSrcset, getDirectImageUrl, tryImageOrigin } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
-import { seoPrice } from '~/utils/seo-head'
+import { getProductOffer } from '~/utils/seo-schemas'
 import { formatAnimalSex, formatAnimalPreviewSex, getAnimalSexTone } from '~/utils/incubation-sex'
 import { getAnimalInquiryLink, getAnimalInquiryText } from '~/utils/animal-inquiry'
 import { auctionState } from '~/utils/auction-presentation'
@@ -185,10 +185,11 @@ const siteData = computed(() => {
     const sexSym = p.GenderType === '公' ? '♂' : p.GenderType === '母' ? '♀' : ''
     const title = `${p.Morph}${sexSym}`.trim()
     const geneStr = (p.Genes || []).join('、')
-    const price = seoPrice(p.ListingPrice)
+    const url = `https://www.genckobreeding.com/product/${p.ID}`
+    const offers = getProductOffer(url, p.ListingPrice, statusToAvailability(p.Status))
+    const price = offers?.price
     const desc = `${p.Morph}（${formatAnimalSex(p, { fallback: '性別未定' })}），${p.Birthday ? `生日${p.Birthday}。` : ''}${price ? `售價NT$${price}。` : '售價請向官方確認。'}查看個體照片與資料，購買、交付及售後安排請依官網購買規定並向 Gencko 官方 LINE 確認。`
     const img = getCleanUrl(p.ImageURL)
-    const url = `https://www.genckobreeding.com/product/${p.ID}`
     const identityUrl = `https://www.genckobreeding.com/identity/${p.ID}`
 
     // 動態組裝 additionalProperty
@@ -225,28 +226,7 @@ const siteData = computed(() => {
       },
       ...(addProp.length ? { additionalProperty: addProp } : {}),
       subjectOf: { '@type': 'WebPage', '@id': identityUrl, name: '電子身分證' },
-      ...(price
-        ? {
-            offers: {
-              '@type': 'Offer',
-              '@id': `${url}#offer`,
-              url: url,
-              priceCurrency: 'TWD',
-              price,
-              availability: statusToAvailability(p.Status),
-              itemCondition: 'https://schema.org/NewCondition',
-              businessFunction: 'http://purl.org/goodrelations/v1#Sell',
-              areaServed: { '@type': 'Country', name: 'Taiwan' },
-              seller: {
-                '@type': 'Organization',
-                name: 'Gencko Breeding Studio',
-                alternateName: ['Gencko Studio'],
-                url: 'https://www.genckobreeding.com',
-                logo: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png'
-              }
-            }
-          }
-        : {})
+      offers
     }
 
     // WebPage 包覆，並聲明 SpeakableSpecification

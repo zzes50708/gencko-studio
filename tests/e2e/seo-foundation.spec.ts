@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { SITE_URL, WEBSITE_AT_ID, ORG_AT_ID } from '../../utils/site-constants'
+import { publicAnimalPrice } from '../../utils/featured-animal'
+import { seoPrice } from '../../utils/seo-head'
 import { FAQ_DATA } from '../../utils/faq'
 
 function headData(html: string) {
@@ -90,12 +92,22 @@ test('私人頁及不存在的內容維持不索引，查詢參數不進 canonic
 })
 
 test('真實商品標記沒有虛構運送、退貨或售價期限', async ({ request }) => {
-  const response = await request.get('/product/S-36564')
+  const catalog = await request.get('/api/public-page-data/catalog')
+  expect(catalog.ok()).toBe(true)
+  const rows = await catalog.json()
+  const listing = rows.find((row: { id: string; listing_price?: number }) =>
+    seoPrice(publicAnimalPrice(row))
+  )
+  expect(listing, '公開型錄應至少有一筆可查到售價的個體').toBeTruthy()
+  const response = await request.get('/product/' + encodeURIComponent(listing.id))
   expect(response.status()).toBe(200)
   const { ld } = headData(await response.text())
   const product = ld.find((item) => item.mainEntity?.['@type'] === 'Product')?.mainEntity
   expect(product).toBeTruthy()
-  expect(product.offers.price).toBeGreaterThan(0)
+  expect(product.offers).toMatchObject({
+    price: seoPrice(publicAnimalPrice(listing)),
+    priceCurrency: 'TWD'
+  })
   expect(product.offers).not.toHaveProperty('priceValidUntil')
   expect(product.offers).not.toHaveProperty('shippingDetails')
   expect(product.offers).not.toHaveProperty('hasMerchantReturnPolicy')

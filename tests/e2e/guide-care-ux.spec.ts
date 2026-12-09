@@ -77,6 +77,7 @@ for (const width of [320, 390, 768, 1440] as const) {
     await expect(p.locator('#guide-species')).toBeFocused()
     await p.goto(width < 768 ? '/guide#guide-species' : '/guide')
     await expect(p).toHaveURL(/\/start-here#guide-species$/)
+    await expect(p.locator('#guide-species')).toBeFocused()
     const table = p.getByRole('table', { name: '豹紋守宮與肥尾守宮差異' })
     await expect(table.getByRole('rowheader')).toHaveText([
       '環境與濕度管理',

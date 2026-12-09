@@ -1,3 +1,4 @@
+import { seoPrice } from './seo-head'
 import { SITE_NAV_LABELS } from './site-navigation'
 
 /**
@@ -38,6 +39,23 @@ import {
 
 // 一般 JSON-LD 物件（欄位動態、值型別不定）
 type JsonLd = Record<string, unknown>
+
+export function getProductOffer(url: string, publicPrice: unknown, availability: string) {
+  const price = seoPrice(publicPrice)
+  if (price === undefined) return undefined
+  return {
+    '@type': 'Offer',
+    '@id': `${url}#offer`,
+    url,
+    priceCurrency: 'TWD',
+    price,
+    availability,
+    itemCondition: 'https://schema.org/NewCondition',
+    businessFunction: 'http://purl.org/goodrelations/v1#Sell',
+    areaServed: { '@type': 'Country', name: 'Taiwan' },
+    seller: getOrgRef()
+  }
+}
 
 export interface BreadcrumbItem {
   name: string

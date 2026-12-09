@@ -126,6 +126,9 @@ for (const width of [320, 1440]) {
       const app = (document.querySelector('#__nuxt') as any)?.__vue_app__
       return app && !app.config.globalProperties.$nuxt.isHydrating
     })
+    await expect(page).toHaveURL(/\/health$/)
+    await expect(actions).toBeVisible()
+    await expect(actions.locator('xpath=ancestor-or-self::*[@inert]')).toHaveCount(0)
     await triage.click()
     await expect(page.getByRole('progressbar', { name: '問卷作答進度' })).toHaveAttribute(
       'aria-valuenow',

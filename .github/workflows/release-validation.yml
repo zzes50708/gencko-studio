@@ -41,8 +41,13 @@ jobs:
           path: output/dev-startup-*/
           retention-days: 7
   public-site:
+    name: public-site (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [release, interactions, layout]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       SUPABASE_KEY: ${{ vars.SUPABASE_ANON_KEY }}
@@ -72,26 +77,27 @@ jobs:
           PORT=3001 HOST=127.0.0.1 node --no-experimental-require-module .output/server/index.mjs > /tmp/gencko-release-server.log 2>&1 &
           node scripts/wait-for-release.mjs
       - name: Desktop and mobile regression
+        if: matrix.suite == 'release'
         run: npx playwright test --config playwright.release.config.ts
       - name: Shopping, content and hospital interactions
-        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'interactions' }}
         run: npx playwright test --config playwright.ui.config.ts
       - name: Customer experience acceptance
-        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'interactions' }}
         run: npx playwright test --config playwright.optimization.config.ts
       - name: Current hero desktop and touch contracts
-        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'interactions' }}
         run: npx playwright test --config playwright.hero-current.config.ts
       - name: LINE return and PWA cache regression
-        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'interactions' }}
         run: npx playwright test --config playwright.security.config.ts
       - name: Full-page layout and inline images
-        if: ${{ !cancelled() && steps.production-server.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'layout' }}
         run: node scripts/audit-layout.mjs
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         with:
-          name: release-validation-failure
+          name: release-validation-failure-${{ matrix.suite }}
           path: |
             output/release-validation-results
             output/layout-validation-results

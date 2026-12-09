@@ -16,6 +16,9 @@ import {
   PURCHASE_QUESTIONS
 } from '~/utils/health'
 
+// Keep urgent navigation and browser Back responsive while the directory loads.
+definePageMeta({ pageTransition: false })
+
 const store = useMainStore()
 
 const hUrl = 'https://www.genckobreeding.com/health'

@@ -19,6 +19,9 @@ import {
 } from '~/utils/hospitalExperience'
 import { preciseMapHospitals } from '~/utils/hospitalMap'
 
+// Keep urgent navigation and browser Back responsive while the directory loads.
+definePageMeta({ pageTransition: false })
+
 const store = useMainStore()
 
 // SSR：從 Supabase 抓特寵醫院清單

@@ -12,5 +12,6 @@ export function releaseRunState(runs, sha) {
     .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)
   const run = matching[0]
   if (!run || run.status !== 'completed') return 'pending'
-  return run.conclusion === 'success' ? 'passed' : 'failed'
+  if (run.conclusion === 'success') return 'passed'
+  return run.conclusion && run.conclusion !== 'failure' ? run.conclusion : 'failed'
 }

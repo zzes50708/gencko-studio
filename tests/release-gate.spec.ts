@@ -22,6 +22,12 @@ describe('正式發布檢查', () => {
     ])
       expect(releaseRunState([{ ...run, ...change }], 'abc')).toBe('pending')
   })
+  it.each(['timed_out', 'cancelled', 'skipped', 'action_required'])(
+    '回報最新執行的非成功終態 %s',
+    (conclusion) => {
+      expect(releaseRunState([run, { ...run, id: 2, conclusion }], 'abc')).toBe(conclusion)
+    }
+  )
   it('重新執行失敗或尚在執行時不沿用舊成功結果', () => {
     expect(releaseRunState([run, { ...run, id: 2, conclusion: 'failure' }], 'abc')).toBe('failed')
     expect(releaseRunState([run, { ...run, id: 2, status: 'in_progress' }], 'abc')).toBe('pending')

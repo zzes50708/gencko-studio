@@ -20,13 +20,40 @@ export default <RouterConfig>{
     const nuxtApp = useNuxtApp()
     const articleListContext = useArticleListContext()
 
+    let anchorId = to.hash.slice(1)
+    try {
+      anchorId = decodeURIComponent(anchorId)
+    } catch {
+      // Use the original ID when the fragment is not valid URL encoding.
+    }
+    const anchorClass =
+      to.path === '/start-here' && ['guide-species', 'starter-checklist', 'starter-paths'].includes(anchorId)
+        ? 'starter-step'
+        : to.path === '/care' && ['env', 'temp', 'food', 'daily', 'habitat'].includes(anchorId)
+          ? 'care-anchor'
+          : to.path === '/about' && anchorId === 'studio-evidence'
+            ? 'studio-evidence'
+            : undefined
+    const focusAnchor = Boolean(anchorClass)
+
     return new Promise((resolve) => {
       let done = false
       let observer: MutationObserver | null = null
+      const waitForContent = () => {
+        if (observer) return
+        observer = new MutationObserver(() => requestAnimationFrame(run))
+        observer.observe(document.getElementById('main-content') || document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-scroll-ready', 'inert']
+        })
+      }
       const run = () => {
         if (done) return
         // 導航被下一次換頁取代時，不讓舊回呼捲動新頁面。
-        if (nuxtApp.$router.currentRoute.value.path !== to.path) {
+        const current = nuxtApp.$router.currentRoute.value
+        if (current.path !== to.path || (focusAnchor && current.fullPath !== to.fullPath)) {
           done = true
           observer?.disconnect()
           resolve(false)
@@ -41,15 +68,12 @@ export default <RouterConfig>{
             to.path === '/genes') &&
           !document.querySelector(`[data-scroll-page="${to.path}"][data-scroll-ready="true"]`)
         ) {
-          if (!observer) {
-            observer = new MutationObserver(() => requestAnimationFrame(run))
-            observer.observe(document.getElementById('main-content') || document.body, {
-              childList: true,
-              subtree: true,
-              attributes: true,
-              attributeFilter: ['data-scroll-ready']
-            })
-          }
+          waitForContent()
+          return
+        }
+        const anchor = anchorId ? document.getElementById(anchorId) : null
+        if (focusAnchor && (!anchor || anchor.closest('[inert]'))) {
+          waitForContent()
           return
         }
         done = true
@@ -59,24 +83,12 @@ export default <RouterConfig>{
         let top = 0
 
         if (to.hash) {
-          // OAuth 回傳內容不是 CSS 選擇器；僅以元素 ID 尋找合法頁內錨點。
-          let anchorId = to.hash.slice(1)
-          try {
-            anchorId = decodeURIComponent(anchorId)
-          } catch {
-            /* 保留原始 ID */
-          }
-          const el = document.getElementById(anchorId)
-          if (el) {
-            top = el.getBoundingClientRect().top + window.scrollY
-            if (
-              (to.path === '/start-here' && el.classList.contains('starter-step')) ||
-              (to.path === '/care' && el.classList.contains('care-anchor')) ||
-              (to.path === '/about' && el.classList.contains('studio-evidence'))
-            ) {
-              const margin = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+          if (anchor) {
+            top = anchor.getBoundingClientRect().top + window.scrollY
+            if (anchorClass && anchor.classList.contains(anchorClass)) {
+              const margin = Number.parseFloat(getComputedStyle(anchor).scrollMarginTop) || 0
               top = Math.max(0, top - margin)
-              el.focus({ preventScroll: true })
+              anchor.focus({ preventScroll: true })
             }
           }
         } else if (savedPosition) {
@@ -97,7 +109,7 @@ export default <RouterConfig>{
       }
 
       // 等頁面內容 render 完成，Lenis 才量得到新高度
-      if (pageRenderKey(to) === pageRenderKey(from)) {
+      if (focusAnchor || pageRenderKey(to) === pageRenderKey(from)) {
         requestAnimationFrame(() => requestAnimationFrame(run))
         return
       }
