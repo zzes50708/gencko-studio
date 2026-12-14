@@ -18,16 +18,17 @@ test('飼養評估返回保留答案並維持題目焦點', async ({ page }) => 
   ).toBe(1)
 })
 
-test('飼養評估離頁取消延遲換題，不覆寫離頁時的答案進度', async ({ page }) => {
+test('飼養評估立即儲存下一題，離頁後不再覆寫答案進度', async ({ page }) => {
   await page.goto('/qs')
-  await page.waitForTimeout(800)
+  const readProgress = () => page.evaluate(() => localStorage.getItem('gencko_qs_progress_v3'))
   await page.locator('.qs-option-btn').first().click()
+  const saved = await readProgress()
+  expect(JSON.parse(saved!).step).toBe(1)
+  expect(Object.keys(JSON.parse(saved!).answers)).toHaveLength(1)
   await page.locator('.qs-toolbar-back').dispatchEvent('click')
   await expect(page).toHaveURL(/start-here/)
   await page.waitForTimeout(350)
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem('gencko_qs_progress_v3')!).step)
-  ).toBe(0)
+  expect(await readProgress()).toBe(saved)
 })
 
 for (const width of [320, 1440]) {
