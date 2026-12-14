@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useVerticalSpring } from '~/composables/useVerticalSpring'
@@ -19,8 +19,6 @@ const imageAttempt = ref(0)
 const directImage = ref(false)
 const lightboxImage = ref(null)
 // 單指向下滑動關閉預覽。
-const touchStartY = ref(0)
-const touchStartX = ref(0)
 const canvas = ref(null)
 const gesture = useVerticalSpring((position) => {
   if (!canvas.value) return
@@ -28,48 +26,77 @@ const gesture = useVerticalSpring((position) => {
   canvas.value.style.opacity = String(Math.max(0, Math.min(1, 1 - position / 350)))
 })
 let isDragging = false
+let swipe = null
+const flickWindowMs = 100
+const flickMinDistance = 24
+const flickProjectionMs = 120
 
-const onTouchStart = (e) => {
-  if (e.touches.length !== 1) {
+const onTouchStart = (event) => {
+  if (event.touches.length !== 1 || event.target?.closest?.('button, a')) {
     cancelSwipe()
     return
   }
-  touchStartX.value = e.touches[0].clientX
-  touchStartY.value = e.touches[0].clientY
+  const { identifier, clientX, clientY } = event.touches[0]
+  const position = gesture.stop()
+  swipe = {
+    identifier, position,
+    x: clientX,
+    y: clientY,
+    samples: [{ y: clientY, time: event.timeStamp }]
+  }
+}
+
+const onTouchMove = (event) => {
+  if (!swipe) return
+  const touch = event.touches[0]
+  if (event.touches.length !== 1 || touch.identifier !== swipe.identifier) {
+    cancelSwipe()
+    return
+  }
+  const deltaY = touch.clientY - swipe.y
+  const deltaX = Math.abs(touch.clientX - swipe.x)
+  if (!isDragging && Math.max(deltaX, Math.abs(deltaY)) < 8) return
+  if (!isDragging && (deltaY <= 0 || deltaX >= deltaY)) {
+    cancelSwipe()
+    return
+  }
   isDragging = true
+  if (!reduceMotion.value) gesture.track(swipe.position + deltaY < 0 ? (swipe.position + deltaY) * 0.2 : swipe.position + deltaY)
+  swipe.samples = swipe.samples.filter(({ time }) => event.timeStamp - time <= flickWindowMs)
+  swipe.samples.push({ y: touch.clientY, time: event.timeStamp })
+}
+
+const onTouchEnd = (event) => {
+  if (!swipe) return
+  const touch = event.changedTouches[0]
+  if (!isDragging || event.touches.length || touch?.identifier !== swipe.identifier) {
+    cancelSwipe()
+    return
+  }
+  const deltaY = touch.clientY - swipe.y
+  const sample = swipe.samples.find(({ time }) => event.timeStamp - time <= flickWindowMs)
+  const elapsed = sample ? event.timeStamp - sample.time : 0
+  const velocity = elapsed > 0 ? (touch.clientY - sample.y) / elapsed : 0
+  const shouldClose =
+    deltaY > Math.abs(touch.clientX - swipe.x) &&
+    deltaY >= flickMinDistance && deltaY + velocity * flickProjectionMs > 100
+  swipe = null
+  isDragging = false
+  if (reduceMotion.value) {
+    gesture.track(0)
+    if (shouldClose) emit('close')
+  } else if (shouldClose) {
+    gesture.settle(window.innerHeight, velocity, () => emit('close'))
+  } else {
+    gesture.settle(0, velocity)
+  }
+}
+
+function cancelSwipe() {
+  swipe = null
+  isDragging = false
   if (reduceMotion.value) gesture.track(0)
   else gesture.settle(0, 0)
-}
-
-const onTouchMove = (e) => {
-  if (!isDragging) return
-  if (e.touches.length !== 1) {
-    cancelSwipe()
-    return
-  }
-  const deltaY = e.touches[0].clientY - touchStartY.value
-  if (Math.abs(e.touches[0].clientX - touchStartX.value) > Math.abs(deltaY)) {
-    cancelSwipe()
-    return
-  }
-  touchDeltaY.value = Math.max(0, deltaY)
-}
-
-const onTouchEnd = () => {
-  if (!isDragging) return
-  isDragging = false
-
-  if (touchDeltaY.value > 100) {
-    emit('close')
-  }
-
-  touchDeltaY.value = 0
-}
-
-// 多指、橫向或取消手勢不應關閉預覽。
-function cancelSwipe() {
-  isDragging = false
-  touchDeltaY.value = 0
 }
 
 // ?? 摰????蝬脣??摩嚗Ⅱ靽?GitHub ???雯???湔憿舐內
@@ -85,6 +112,10 @@ const imageSrc = computed(() =>
 watch(
   [() => props.item, () => props.item?.ImageURL, () => props.item?.image_url],
   () => {
+    swipe = null
+    isDragging = false
+    gesture.stop()
+    gesture.track(0)
     imageFailed.value = false
     imageLoading.value = Boolean(imageSrc.value)
     imageAttempt.value = 0
@@ -121,6 +152,7 @@ function onImageError(event) {
     aria-label="圖片預覽"
     @cancel.prevent="emit('close')"
     @click.self="emit('close')"
+    @touchstart="$event.touches.length > 1 && cancelSwipe()"
   >
     <div
       class="lightbox-content-wrapper"
@@ -376,3 +408,4 @@ function onImageError(event) {
   }
 }
 </style>
+
