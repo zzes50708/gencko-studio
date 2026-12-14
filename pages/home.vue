@@ -656,22 +656,7 @@ watch(
   padding: 4px 8px;
   border-radius: 20px;
   box-shadow: 0 4px 10px rgba(231, 76, 60, 0.4);
-  animation: pulse-badge 1.5s infinite;
   z-index: 10;
-}
-@keyframes pulse-badge {
-  0% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.05);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
 }
 
 .home-header-wrap {

@@ -732,7 +732,6 @@ const formatPrice = (value, fallback) => {
   color: #fff;
   background: #e74c3c;
   border-color: #c0392b;
-  animation: pulse 1.5s infinite;
 }
 .empty-state {
   text-align: center;
@@ -741,17 +740,6 @@ const formatPrice = (value, fallback) => {
   opacity: 0.6;
 }
 
-@keyframes pulse {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.8;
-  }
-  100% {
-    opacity: 1;
-  }
-}
 
 @media (max-width: 768px) {
   .dt-only {

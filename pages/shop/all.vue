@@ -734,6 +734,7 @@ const showFavorites = async () => {
         >
           <div v-if="store.compareList.length" class="compare-bar-selection">
             <span class="compare-bar-label">已選比較 {{ store.compareList.length }} / 3</span>
+            <span v-if="store.compareList.length === 3" class="compare-bar-limit">移除一隻可再加入</span>
             <div class="compare-bar-items">
               <div v-for="item in compareItems" :key="item.ID" class="compare-bar-item">
                 <img
@@ -1601,8 +1602,14 @@ a:focus-visible {
 }
 .compare-bar-selection {
   display: grid;
+  grid-template-columns: minmax(0, auto) 1fr;
+  align-items: center;
   gap: 5px;
   min-width: 0;
+}
+.compare-bar-limit {
+  color: var(--txt-muted);
+  font-size: 12px;
 }
 .compare-bar-label {
   color: var(--txt-muted);
@@ -1610,6 +1617,7 @@ a:focus-visible {
   white-space: nowrap;
 }
 .compare-bar-items {
+  grid-column: 1 / -1;
   display: flex;
   gap: 6px;
 }

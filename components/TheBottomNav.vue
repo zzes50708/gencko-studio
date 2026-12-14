@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MOBILE_NAV_ITEMS, getNavigationGroup, isNavigationLinkActive } from '~/utils/site-navigation'
+import { useVerticalSpring } from '~/composables/useVerticalSpring'
 import { useMainStore } from '~/stores/useMainStore'
 import { useMediaQuery } from '@vueuse/core'
 
@@ -9,6 +10,64 @@ const route = useRoute()
 const router = useRouter()
 const store = useMainStore()
 const mobile = useMediaQuery('(max-width: 767px)')
+const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+const panel = ref(null)
+const gesture = useVerticalSpring((position) => {
+  if (panel.value) panel.value.style.transform = `translate3d(0, ${position}px, 0)`
+})
+let drag = null
+const releaseStyle = () => {
+  panel.value?.style.removeProperty('transform')
+  panel.value?.style.removeProperty('translate')
+  panel.value?.style.removeProperty('transition-property')
+}
+const resetDrag = () => {
+  drag = null
+  gesture.stop()
+  gesture.track(0)
+  releaseStyle()
+}
+const startDrag = (event) => {
+  if (!event.isPrimary || event.button !== 0 || !sheetOpen.value) return
+  const position = gesture.stop()
+  if (reduceMotion.value) {
+    drag = { id: event.pointerId, y: event.clientY, baseline: 0, samples: [[event.timeStamp, event.clientY]] }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    return
+  }
+  const visual = getComputedStyle(panel.value).translate
+  const baseline = panel.value.style.transform ? position : Number.parseFloat(visual.split(' ')[1]) || 0
+  panel.value.style.transitionProperty = 'opacity'
+  panel.value.style.translate = 'none'
+  gesture.track(baseline)
+  drag = { id: event.pointerId, y: event.clientY, baseline, samples: [[event.timeStamp, event.clientY]] }
+  event.currentTarget.setPointerCapture(event.pointerId)
+}
+const moveDrag = (event) => {
+  if (drag?.id !== event.pointerId) return
+  const offset = drag.baseline + event.clientY - drag.y
+  if (!reduceMotion.value) gesture.track(offset < 0 ? offset * 0.2 : offset)
+  drag.samples = drag.samples.filter(([time]) => event.timeStamp - time <= 100)
+  drag.samples.push([event.timeStamp, event.clientY])
+}
+const endDrag = (event, cancelled = false) => {
+  if (drag?.id !== event.pointerId) return
+  const distance = event.clientY - drag.y
+  const [time, y] = drag.samples.find(([time]) => event.timeStamp - time <= 100) ?? [event.timeStamp, event.clientY]
+  const elapsed = event.timeStamp - time
+  const velocity = !cancelled && elapsed > 0 ? (event.clientY - y) / elapsed : 0
+  drag = null
+  const dismiss = !cancelled && distance >= 24 && distance + velocity * 120 >= 96
+  if (reduceMotion.value) {
+    resetDrag()
+    if (dismiss) void closeSheet()
+  } else {
+    gesture.settle(dismiss ? (panel.value?.offsetHeight ?? 0) + 24 : 0, velocity, () => {
+      if (dismiss) void closeSheet()
+      else releaseStyle()
+    })
+  }
+}
 const navItems = MOBILE_NAV_ITEMS
 const sheetOpen = ref(false)
 const activeSheet = ref(null)
@@ -16,6 +75,7 @@ const closeButton = ref(null)
 const sheet = useNativeModal(() => sheetOpen.value)
 const triggerRefs = new Map()
 let ownsHistoryEntry = false
+let historyPop = null
 const activeGroup = computed(() => getNavigationGroup(route.path))
 const currentItem = computed(() => navItems.find((item) => item.key === activeSheet.value))
 
@@ -28,30 +88,39 @@ const setTriggerRef = (key, el) => {
 }
 
 const openSheet = async (key, fromHistory = false) => {
+  resetDrag()
   activeSheet.value = key
-  if (!sheetOpen.value && !fromHistory) {
+  if (!sheetOpen.value && !fromHistory && !historyPop) {
     window.history.pushState({ ...window.history.state, genckoNavigationSheet: key }, '')
   }
   ownsHistoryEntry = true
   sheetOpen.value = true
   await nextTick()
-  closeButton.value?.focus()
+  if (sheetOpen.value && activeSheet.value === key) closeButton.value?.focus({ preventScroll: true })
 }
 
 const closeSheet = async ({ restoreFocus = true, consumeHistory = true } = {}) => {
+  if (!sheetOpen.value) return historyPop
   const previousKey = activeSheet.value
   sheetOpen.value = false
-  activeSheet.value = null
+  drag = null
+  gesture.stop()
   if (consumeHistory && ownsHistoryEntry && window.history.state?.genckoNavigationSheet) {
-    const popped = new Promise((resolve) =>
+    historyPop = new Promise((resolve) =>
       window.addEventListener('popstate', resolve, { once: true })
     )
     window.history.back()
-    await popped
+    await historyPop
+    historyPop = null
+    if (sheetOpen.value && activeSheet.value) {
+      window.history.pushState({ ...window.history.state, genckoNavigationSheet: activeSheet.value }, '')
+    }
   }
+  if (sheetOpen.value) return
   ownsHistoryEntry = false
   if (restoreFocus) {
     await nextTick()
+    if (sheetOpen.value) return
     triggerRefs.get(previousKey)?.focus({ preventScroll: true })
   }
 }
@@ -62,6 +131,7 @@ const navigateFromSheet = async (to) => {
 }
 
 const handlePopState = (event) => {
+  if (historyPop) return
   const key = event.state?.genckoNavigationSheet
   if (key && mobile.value && navItems.some((item) => item.key === key)) {
     openSheet(key, true)
@@ -124,8 +194,14 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
         @cancel.prevent="closeSheet()"
         @click.self="closeSheet()"
       >
-        <section v-if="sheetOpen && currentItem" class="sheet">
-          <div class="sheet-handle" aria-hidden="true" />
+        <section v-if="currentItem" ref="panel" class="sheet" :inert="!sheetOpen">
+          <div class="sheet-drag-area" aria-hidden="true"
+            @pointerdown="startDrag"
+            @pointermove="moveDrag"
+            @pointerup="endDrag($event)"
+            @pointercancel="endDrag($event, true)"
+            @lostpointercapture="endDrag($event, true)"
+          ><div class="sheet-handle" /></div>
           <div class="sheet-header">
             <div class="sheet-title">{{ currentItem.label }}</div>
             <button ref="closeButton" type="button" class="sheet-close" @click="closeSheet()">
@@ -343,46 +419,13 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
   }
 }
 
-.sheet-fade-enter-active,
-.sheet-fade-leave-active {
-  transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
-}
-
-.sheet-fade-enter-from,
-.sheet-fade-leave-to {
-  opacity: 0;
-}
-
-.sheet-slide-enter-active,
-.sheet-slide-leave-active {
-  transition:
-    transform var(--motion-duration-ui) var(--motion-ease-out),
-    opacity var(--motion-duration-fast) var(--motion-ease-out);
-}
-
-.sheet-slide-enter-from,
-.sheet-slide-leave-to {
-  transform: translateY(18px);
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nav-item,
-  .sheet-fade-enter-active,
-  .sheet-fade-leave-active,
-  .sheet-slide-enter-active,
-  .sheet-slide-leave-active {
-    transition: none;
-  }
-}
-
 @media (max-width: 767px) {
   .bottom-nav {
     height: calc(62px + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--card-bg-solid) 96%, transparent);
     border-top-color: var(--bd);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .nav-item {
@@ -411,9 +454,8 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
 
   .sheet {
     padding-inline: 8px;
-    border-radius: 8px 8px 0 0;
-    box-shadow: none;
-    border-radius: 2px 2px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgb(18 14 9 / 12%);
   }
 
   .sheet-title {
@@ -477,5 +519,48 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
 }
 .navigation-dialog[open] {
   display: block;
+}
+.sheet-drag-area {
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+  touch-action: none;
+}
+.sheet-drag-area .sheet-handle { margin: 0; }
+@supports (transition-behavior: allow-discrete) and (overlay: auto) {
+  .navigation-dialog {
+    transition: display var(--motion-duration-fast) allow-discrete,
+      overlay var(--motion-duration-fast) allow-discrete;
+  }
+  .navigation-dialog:not([open]) { pointer-events: none; }
+  .navigation-dialog::backdrop {
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .navigation-dialog[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--motion-duration-ui);
+  }
+  .navigation-dialog > .sheet {
+    opacity: 0;
+    translate: 0 12px;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out),
+      translate var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .navigation-dialog[open] > .sheet {
+    opacity: 1;
+    translate: none;
+    transition-duration: var(--motion-duration-ui);
+  }
+  @starting-style {
+    .navigation-dialog[open]::backdrop { opacity: 0; }
+    .navigation-dialog[open] > .sheet { opacity: 0; translate: 0 12px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navigation-dialog, .navigation-dialog::backdrop, .navigation-dialog > .sheet {
+    transition: none;
+  }
+  .navigation-dialog > .sheet { translate: none; }
 }
 </style>

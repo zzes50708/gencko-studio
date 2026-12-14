@@ -1,6 +1,7 @@
 ﻿<script setup>
 import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
+import { useVerticalSpring } from '~/composables/useVerticalSpring'
 import { getCleanUrl, getDirectImageUrl } from '~/utils/image'
 
 const props = defineProps({
@@ -20,8 +21,13 @@ const lightboxImage = ref(null)
 // 單指向下滑動關閉預覽。
 const touchStartY = ref(0)
 const touchStartX = ref(0)
-const touchDeltaY = ref(0)
-const isDragging = ref(false)
+const canvas = ref(null)
+const gesture = useVerticalSpring((position) => {
+  if (!canvas.value) return
+  canvas.value.style.transform = `translate3d(0,${position}px,0)`
+  canvas.value.style.opacity = String(Math.max(0, Math.min(1, 1 - position / 350)))
+})
+let isDragging = false
 
 const onTouchStart = (e) => {
   if (e.touches.length !== 1) {
@@ -30,12 +36,13 @@ const onTouchStart = (e) => {
   }
   touchStartX.value = e.touches[0].clientX
   touchStartY.value = e.touches[0].clientY
-  isDragging.value = true
-  touchDeltaY.value = 0
+  isDragging = true
+  if (reduceMotion.value) gesture.track(0)
+  else gesture.settle(0, 0)
 }
 
 const onTouchMove = (e) => {
-  if (!isDragging.value) return
+  if (!isDragging) return
   if (e.touches.length !== 1) {
     cancelSwipe()
     return
@@ -49,8 +56,8 @@ const onTouchMove = (e) => {
 }
 
 const onTouchEnd = () => {
-  if (!isDragging.value) return
-  isDragging.value = false
+  if (!isDragging) return
+  isDragging = false
 
   if (touchDeltaY.value > 100) {
     emit('close')
@@ -61,7 +68,7 @@ const onTouchEnd = () => {
 
 // 多指、橫向或取消手勢不應關閉預覽。
 function cancelSwipe() {
-  isDragging.value = false
+  isDragging = false
   touchDeltaY.value = 0
 }
 
@@ -117,15 +124,7 @@ function onImageError(event) {
   >
     <div
       class="lightbox-content-wrapper"
-      :style="{
-        transform: `translateY(${touchDeltaY}px)`,
-        transition:
-          isDragging || reduceMotion
-            ? 'none'
-            : 'transform var(--motion-duration-ui) var(--motion-ease-out), opacity var(--motion-duration-fast) var(--motion-ease-out)',
-        opacity: Math.max(0, 1 - Math.abs(touchDeltaY) / 250),
-        willChange: isDragging ? 'transform, opacity' : 'auto'
-      }"
+      ref="canvas"
       @touchstart="onTouchStart"
       @touchmove="onTouchMove"
       @touchend="onTouchEnd"

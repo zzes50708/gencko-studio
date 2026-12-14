@@ -6,7 +6,7 @@ const props = defineProps({
 
 <template>
   <Transition name="toast-anim">
-    <div v-if="show" class="toast" role="status" aria-live="polite">已複製到剪貼簿</div>
+    <div v-show="show" class="toast" role="status" aria-live="polite">已複製到剪貼簿</div>
   </Transition>
 </template>
 
@@ -46,15 +46,19 @@ const props = defineProps({
 .toast-anim-enter-active,
 .toast-anim-leave-active {
   transition:
-    opacity 0.2s ease-out,
-    transform 0.2s ease-out;
+    opacity var(--motion-duration-ui) var(--motion-ease-out),
+    transform var(--motion-duration-ui) var(--motion-ease-out);
+}
+
+.toast-anim-leave-active {
+  transition-duration: var(--motion-duration-fast);
 }
 
 .toast-anim-enter-from,
 .toast-anim-leave-to {
   opacity: 0;
   /* 從下方滑出並配合置中的 transform */
-  transform: translate(-50%, 20px);
+  transform: translate(-50%, 8px);
 }
 
 @media (max-width: 768px) {

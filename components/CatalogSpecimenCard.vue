@@ -100,7 +100,7 @@ const price = computed(() => {
         <button
           type="button"
           :aria-label="isWishlisted ? '取消收藏' : '收藏'"
-          :title="isWishlisted ? '取消收藏' : '收藏此個體'"
+
           :aria-pressed="isWishlisted"
           @click="onToggleWishlist(item.ID)"
         >
@@ -120,7 +120,7 @@ const price = computed(() => {
         <button
           type="button"
           :aria-label="isCompared ? '移出比較' : '加入比較'"
-          :title="isCompared ? '移出比較' : '加入比較'"
+
           :aria-pressed="isCompared"
           :disabled="compareDisabled"
           @click="onToggleCompare(item.ID)"
@@ -165,11 +165,16 @@ const price = computed(() => {
   display: none;
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-card-photo:hover .catalog-card-hover-photo {
+  img.catalog-card-hover-photo {
     display: block;
     position: absolute;
     inset: 0;
     background: var(--card-bg-solid);
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .catalog-card-photo:hover img.catalog-card-hover-photo {
+    opacity: 1;
   }
 }
 .catalog-card {
@@ -180,10 +185,7 @@ const price = computed(() => {
   border: 1px solid var(--bd);
   border-radius: 8px;
   background: var(--card-bg-solid);
-  transition:
-    border-color 220ms var(--motion-ease-out),
-    box-shadow 260ms var(--motion-ease-out),
-    transform 260ms var(--motion-ease-out);
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 .catalog-card-photo {
   display: block;
@@ -199,7 +201,6 @@ const price = computed(() => {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform 400ms var(--motion-ease-out);
 }
 .catalog-card-status {
   position: absolute;
@@ -300,23 +301,16 @@ const price = computed(() => {
   cursor: pointer;
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-card:hover,
-  .catalog-card:focus-within {
-    transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--pri) 48%, var(--bd));
-    box-shadow: 0 10px 24px rgb(18 14 9 / 12%);
+  .catalog-card:hover {
+    border-color: var(--bd-hover-solid);
   }
   .catalog-card-photo-hint {
     opacity: 0;
-    transform: translateY(4px);
-    transition:
-      opacity 180ms ease,
-      transform 180ms ease;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
   }
   .catalog-card:hover .catalog-card-photo-hint,
   .catalog-card:focus-within .catalog-card-photo-hint {
     opacity: 1;
-    transform: translateY(0);
   }
   .catalog-card-actions button {
     min-height: 32px;
@@ -336,9 +330,6 @@ const price = computed(() => {
   outline-offset: 3px;
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-card-photo:hover :deep(img) {
-    transform: scale(1.035);
-  }
   .catalog-card-name:hover {
     color: var(--pri);
   }
@@ -349,7 +340,7 @@ const price = computed(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .catalog-card,
-  .catalog-card-photo :deep(img),
+  img.catalog-card-hover-photo,
   .catalog-card-photo-hint {
     transition: none;
     transform: none !important;

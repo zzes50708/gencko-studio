@@ -1,5 +1,5 @@
-﻿<script setup>
-import { computed, ref, watch } from 'vue'
+<script setup>
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { DESKTOP_NAV_GROUPS, HOME_NAV_LINK, PROFILE_NAV_LINK, getNavigationGroup, isNavigationLinkActive } from '~/utils/site-navigation'
@@ -25,7 +25,24 @@ const canHover = useMediaQuery('(min-width: 768px) and (hover: hover) and (point
 const desktopNav = ref(null)
 const activeGroup = computed(() => getNavigationGroup(route.path))
 
+let hoverTimer
+const cancelHover = () => clearTimeout(hoverTimer)
+const hoverMenu = (key) => {
+  if (!canHover.value || clickedMenu.value) return
+  cancelHover()
+  if (openMenu.value) openMenu.value = key
+  else hoverTimer = setTimeout(() => { openMenu.value = key }, 80)
+}
+const leaveMenu = (event) => {
+  cancelHover()
+  if (canHover.value && !clickedMenu.value && !event.currentTarget.contains(document.activeElement)) {
+    hoverTimer = setTimeout(closeMenu, 80)
+  }
+}
+onBeforeUnmount(cancelHover)
+
 const toggleMenu = (key) => {
+  cancelHover()
   if (clickedMenu.value === key && openMenu.value === key) {
     closeMenu()
     return
@@ -35,6 +52,7 @@ const toggleMenu = (key) => {
 }
 
 const closeMenu = () => {
+  cancelHover()
   openMenu.value = null
   clickedMenu.value = null
 }
@@ -113,8 +131,8 @@ const navLogoUrl = '/pwa/nav-logo.webp'
               open: openMenu === group.key
             }"
             @focusout="!$event.currentTarget.contains($event.relatedTarget) && closeMenu()"
-            @mouseenter="canHover && !clickedMenu && (openMenu = group.key)"
-            @mouseleave="canHover && !clickedMenu && !$event.currentTarget.contains($event.currentTarget.ownerDocument.activeElement) && closeMenu()"
+            @mouseenter="hoverMenu(group.key)"
+            @mouseleave="leaveMenu"
           >
             <button
               type="button"
@@ -336,12 +354,17 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   opacity: 0;
   transform: translateY(-5px);
   transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
+    opacity var(--motion-duration-fast) var(--motion-ease-out),
+    transform var(--motion-duration-fast) var(--motion-ease-out),
+    visibility 0s linear var(--motion-duration-fast);
   display: flex;
   z-index: 100;
 }
+.nav-disclosure:focus-visible + .dt-dropdown {
+  transition: none;
+}
 .dt-dropdown.visible {
+  transition-delay: 0s;
   visibility: visible;
   opacity: 1;
   transform: translateY(0);
@@ -501,8 +524,8 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   background: color-mix(in srgb, var(--card-bg-solid) 92%, transparent);
   border-bottom: 1px solid var(--bd);
   box-shadow: none;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .nav-container {
@@ -585,7 +608,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   padding: 8px;
   background: var(--card-bg-solid);
   border-radius: 4px;
-  box-shadow: 0 22px 55px rgba(18, 16, 12, 0.14);
+  box-shadow: 0 10px 28px rgb(18 16 12 / 12%);
 }
 
 .dt-dropdown a {
@@ -627,7 +650,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
       opacity var(--motion-duration-fast) var(--motion-ease-out),
       transform var(--motion-duration-ui) var(--motion-ease-out);
   }
-  .dt-dropdown a:is(:hover, :focus-visible, [aria-current='page']) .nav-menu-arrow {
+  .dt-dropdown a:is(:hover, [aria-current='page']) .nav-menu-arrow {
     opacity: 1;
     transform: translate(0, 0);
   }

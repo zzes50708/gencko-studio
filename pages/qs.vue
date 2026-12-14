@@ -3,7 +3,6 @@ import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
 import { useHead } from '#imports'
 import { QUIZ_DATA, QUIZ_DIMENSIONS, QUIZ_READINESS_ACTIONS, QUIZ_TRACKS } from '~/utils/quiz'
 import { readinessConclusion } from '~/utils/assessment-safety'
@@ -160,19 +159,14 @@ const finished = ref(false)
 const editingResult = ref(false)
 const questionHeading = ref(null)
 const resultHeading = ref(null)
-let advanceTimer = null
-const cancelAdvance = () => {
-  clearTimeout(advanceTimer)
-  advanceTimer = null
-}
-// 開始離頁就停止換題，避免等待下一頁載入時仍推進並覆寫進度。
-onBeforeRouteLeave(cancelAdvance)
-const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const focusCurrent = async () => {
   await nextTick()
   const target = finished.value ? resultHeading.value : questionHeading.value
   target?.focus({ preventScroll: true })
-  target?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' })
+  const rect = target?.getBoundingClientRect()
+  if (rect && (rect.top < 96 || rect.bottom > window.innerHeight - 80)) {
+    target.scrollIntoView({ behavior: 'instant', block: 'center' })
+  }
 }
 const selectedOptionId = ref(null)
 const hydrated = ref(false)
@@ -206,8 +200,8 @@ const currentOptions = computed(
 
 // ============ 選項點擊 ============
 const selectOption = (qId, opt) => {
-  cancelAdvance()
-  const q = questions.find((x) => x.id === qId)
+  const q = currentQ.value
+  if (finished.value || q?.id !== qId) return
   selectedOptionId.value = opt.id
   answers.value[qId] = {
     qId,
@@ -220,24 +214,19 @@ const selectOption = (qId, opt) => {
     note: opt.note,
     trackTag: opt.trackTag
   }
+  if (editingResult.value || step.value === totalQs - 1) {
+    finished.value = true
+    editingResult.value = false
+  } else {
+    step.value++
+    selectedOptionId.value = answers.value[currentQ.value.id]?.optionId || null
+  }
   saveProgress()
-  advanceTimer = setTimeout(() => {
-    advanceTimer = null
-    if (editingResult.value || step.value === totalQs - 1) {
-      finished.value = true
-      editingResult.value = false
-    } else {
-      step.value++
-      selectedOptionId.value = answers.value[currentQ.value.id]?.optionId || null
-    }
-    saveProgress()
-    focusCurrent()
-  }, 200)
+  void focusCurrent()
 }
 
 const prevStep = () => {
   if (step.value === 0) return
-  cancelAdvance()
   step.value--
   selectedOptionId.value = answers.value[currentQ.value.id]?.optionId || null
   saveProgress()
@@ -245,7 +234,6 @@ const prevStep = () => {
 }
 
 const resetQuiz = () => {
-  cancelAdvance()
   editingResult.value = false
   answers.value = {}
   step.value = 0
@@ -258,7 +246,6 @@ const resetQuiz = () => {
 
 const jumpToQuestion = (idx) => {
   if (idx < 0) return
-  cancelAdvance()
   editingResult.value = true
   finished.value = false
   step.value = idx
@@ -268,7 +255,6 @@ const jumpToQuestion = (idx) => {
 }
 
 const returnToResult = () => {
-  cancelAdvance()
   editingResult.value = false
   finished.value = true
   saveProgress()
@@ -459,7 +445,7 @@ const ensureChart = async () => {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: reduceMotion() ? 0 : 800 },
+      animation: false,
       plugins: {
         legend: { display: false },
         tooltip: { callbacks: { label: (ctx) => ` ${ctx.parsed.r} / 10` } }
@@ -511,7 +497,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  cancelAdvance()
   if (chartInstance) chartInstance.destroy()
   if (themeObserver) themeObserver.disconnect()
 })
@@ -1008,7 +993,6 @@ onBeforeUnmount(() => {
 }
 /* ============ 結果頁 ============ */
 .qs-result-wrap {
-  animation: slideUp 0.6s ease;
 }
 .qs-result-box {
   text-align: center;
@@ -1326,16 +1310,6 @@ onBeforeUnmount(() => {
   }
 }
 
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 /* 購買評估以表單與報告的閱讀感取代大面積裝飾。 */
 .qs-container,
 .qs-tool-nav,

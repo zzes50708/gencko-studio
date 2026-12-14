@@ -20,11 +20,7 @@ const go = (event: MouseEvent, index: number) => {
     target.getBoundingClientRect().top + window.scrollY - (window.innerWidth < 768 ? 20 : 88)
   )
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const lenis = (window as any).__lenis
-  if (lenis) {
-    lenis.resize()
-    lenis.scrollTo(top, { duration: 0.65, immediate: reduced, force: true })
-  } else window.scrollTo({ top, behavior: reduced ? 'instant' : 'smooth' })
+  window.scrollTo({ top, behavior: reduced || event.detail === 0 ? 'instant' : 'smooth' })
   target.tabIndex = -1
   target.focus({ preventScroll: true })
 }

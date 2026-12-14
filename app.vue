@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { computed, onMounted, onUnmounted, onBeforeUnmount, watch, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHead, useNuxtApp, useLoadingIndicator } from '#imports'
@@ -9,8 +9,6 @@ import { getWishlistInquiryLink } from '~/utils/animal-inquiry'
 import { useOnline } from '@vueuse/core'
 import { parseHospitalFavorites } from '~/utils/hospitalFavorites'
 import { readStoredJson } from '~/utils/browser-storage'
-// #U6：Lenis / gsap 改為動態 import（見 initGlobalLenis），把 ~528KB 移出每頁初始關鍵路徑，
-// 平滑捲動於 mount 後才啟用（漸進增強，不阻擋 LCP）。首頁（about）本就不啟用全域 Lenis。
 
 const store = useMainStore()
 const hospitalFavoriteStorageError = useState('hospital-favorite-storage-error', () => false)
@@ -86,87 +84,37 @@ onBeforeUnmount(() => {
 const iosDialog = useNativeModal(() => store.showIOSGuide)
 const isDevelopment = import.meta.dev
 
-// ── 全域 Lenis Smooth Scroll（非自訂 scroll-driven 場景使用）────────────────
-// /about 與 /hero-lab 都有自己的滾動/時間軸系統，此處必須讓路
-let globalLenis = null
-let globalLenisTicker = null
-let gsapLib = null
-
 const isCustomScrollPage = computed(
   () => route.path === '/' || route.path.startsWith('/about') || route.path.startsWith('/hero-lab')
 )
+const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+let direction = 0
+let distance = 0
 
-const handleLenisScroll = ({ scroll }) => {
-  const st = Math.max(0, scroll)
-  const delta = st - store.lastScrollY
-  if (st <= 100) {
-    store.navHidden = false
-  } else if (delta > 2) {
-    store.navHidden = true
-  } else if (delta < -2) {
-    store.navHidden = false
-  }
-  store.lastScrollY = st
-  if (route.path.startsWith('/articles/') && store.readingArticle) {
-    const docH = document.documentElement.scrollHeight
-    const winH = window.innerHeight
-    store.readingProgress = Math.min(100, Math.max(0, (st / Math.max(1, docH - winH)) * 100))
-  }
-}
 const handleNativeScroll = () => {
-  if (!globalLenis && !isCustomScrollPage.value) handleLenisScroll({ scroll: window.scrollY })
-}
-
-const destroyGlobalLenis = () => {
-  if (globalLenisTicker) {
-    gsapLib?.ticker.remove(globalLenisTicker)
-    globalLenisTicker = null
-  }
-  if (globalLenis) {
-    try {
-      globalLenis.off('scroll', handleLenisScroll)
-    } catch (e) {}
-    globalLenis.destroy()
-    globalLenis = null
-  }
-  // 讓 router.options.ts 的 scrollBehavior 能取得（或得知已無）全域 Lenis
-  if (import.meta.client) window.__lenis = null
-}
-
-const initGlobalLenis = async () => {
-  if (!import.meta.client || isCustomScrollPage.value) return
-  destroyGlobalLenis()
-  // 觸控裝置使用原生捲動，省下平滑捲動載入與常駐 ticker；自訂動畫頁不受影響。
-  if (!window.matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine)').matches)
-    return
-  // 動態載入，避免 ~528KB 進入初始關鍵路徑（#U6）
-  const [{ default: Lenis }, gsapMod] = await Promise.all([import('lenis'), import('gsap')])
-  gsapLib = gsapMod.gsap
-  // 競態保護：載入期間若切到自訂 scroll 頁或已被銷毀，就不啟用
   if (isCustomScrollPage.value) return
-  globalLenis = new Lenis({
-    duration: 1.2,
-    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // expo ease-out
-    orientation: 'vertical',
-    gestureOrientation: 'vertical',
-    smoothWheel: true,
-    wheelMultiplier: 1.0,
-    touchMultiplier: 2.0,
-    infinite: false
-  })
-  globalLenisTicker = (time) => globalLenis.raf(time * 1000)
-  gsapLib.ticker.add(globalLenisTicker)
-  gsapLib.ticker.lagSmoothing(0)
-  globalLenis.on('scroll', handleLenisScroll)
-  // 暴露給 router scrollBehavior：換頁歸零 / 返回還原捲動位置
-  window.__lenis = globalLenis
+  const scroll = Math.max(0, window.scrollY)
+  const delta = scroll - store.lastScrollY
+  const nextDirection = Math.sign(delta)
+  if (scroll <= 100) {
+    store.navHidden = false
+    distance = 0
+  } else if (nextDirection) {
+    distance = nextDirection === direction ? distance + Math.abs(delta) : Math.abs(delta)
+    if (distance >= 24) store.navHidden = nextDirection > 0
+  }
+  direction = nextDirection || direction
+  store.lastScrollY = scroll
+  if (route.path.startsWith('/articles/') && store.readingArticle) {
+    const available = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
+    store.readingProgress = Math.min(100, Math.max(0, (scroll / available) * 100))
+  }
 }
 
-// 自訂 scroll 頁 ↔ 其他頁切換時：啟停全域 Lenis
-watch(isCustomScrollPage, (isCustomScrollPageNow) => {
-  if (!import.meta.client) return
-  if (isCustomScrollPageNow) destroyGlobalLenis()
-  else initGlobalLenis()
+watch(() => route.path, () => {
+  direction = 0
+  distance = 0
+  store.navHidden = false
 })
 
 // 收集 Vue / JS runtime error（用於除錯用的 overlay）
@@ -229,11 +177,11 @@ watch(
 )
 
 const scrollToTop = () => {
-  if (globalLenis) globalLenis.scrollTo(0, { duration: 1.0 })
-  else window.scrollTo({ top: 0, behavior: 'smooth' })
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion.value ? 'instant' : 'smooth' })
 }
 
 onMounted(() => {
+  window.__lenis = null
   window.addEventListener('scroll', handleNativeScroll, { passive: true })
   store.initTheme()
   void store.loadPageData(route.path)
@@ -294,12 +242,10 @@ onMounted(() => {
   }
 
   // 啟動全域 Lenis（/about 頁有自己的 Lenis，非 about 頁由此接管）
-  initGlobalLenis()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleNativeScroll)
-  destroyGlobalLenis()
 })
 </script>
 
@@ -309,7 +255,7 @@ onBeforeUnmount(() => {
   <a href="#main-content" class="skip-to-content">跳至主要內容</a>
 
   <div class="cont" :class="{ 'cont--document': stableDocumentShell }">
-    <VitePwaManifest />
+    <VitePwaManifest v-if="!isDevelopment" />
 
     <!-- 除錯 overlay：顯示執行階段錯誤的詳細內容，方便定位問題 -->
     <div

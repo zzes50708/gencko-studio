@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useIntersectionObserver, useMediaQuery } from '@vueuse/core'
-withDefaults(defineProps<{ as?: 'div' | 'section' | 'article' | 'figure'; lift?: boolean }>(), {
+const props = withDefaults(defineProps<{ as?: 'div' | 'section' | 'article' | 'figure'; lift?: boolean }>(), {
   as: 'div',
   lift: true
 })
@@ -22,7 +22,7 @@ const { stop } = useIntersectionObserver(
 )
 
 onMounted(() => {
-  if (!reduceMotion.value && 'IntersectionObserver' in window && root.value) {
+  if (props.lift && !reduceMotion.value && 'IntersectionObserver' in window && root.value) {
     hidden.value = root.value.getBoundingClientRect().top > window.innerHeight
   }
 })

@@ -94,11 +94,7 @@ const goToChapter = async (id) => {
       const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset)
       target.tabIndex = -1
       target.focus({ preventScroll: true })
-      const lenis = window.__lenis
-      if (lenis) {
-        lenis.resize()
-        lenis.scrollTo(top, { immediate: true, force: true })
-      } else window.scrollTo({ top, behavior: 'instant' })
+      window.scrollTo({ top, behavior: 'instant' })
     })
   })
 }

@@ -486,7 +486,6 @@
     scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
   }
   body {
-    padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: var(--mobile-nav-height);
   }
   #main-content .qs-container {

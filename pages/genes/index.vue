@@ -632,7 +632,7 @@ useHead({
   color: var(--txt);
   opacity: 0.6;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: color var(--transition), background-color var(--transition), opacity var(--transition);
   background: transparent;
   border: none;
   font-family: inherit;

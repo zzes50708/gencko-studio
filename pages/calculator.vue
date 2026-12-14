@@ -2415,7 +2415,7 @@ const formatPercent = (probability) => {
   background: var(--card-bg);
   color: var(--txt);
   cursor: pointer;
-  transition: all 0.3s;
+  transition: color var(--transition), background-color var(--transition), border-color var(--transition);
   font-weight: 700;
   font-size: 0.9rem;
   font-family: inherit;
@@ -2467,14 +2467,13 @@ const formatPercent = (probability) => {
   border: 1px solid var(--bd);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color var(--transition), border-color var(--transition);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .calc-outcome-preview-item:hover {
     border-color: var(--pri);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    transform: translateX(5px);
   }
 }
 
@@ -2570,7 +2569,7 @@ const formatPercent = (probability) => {
 
 .panel-anim-enter-active,
 .panel-anim-leave-active {
-  transition: all 0.3s ease;
+  transition: opacity var(--transition), transform var(--transition);
 }
 
 .panel-anim-enter-from,

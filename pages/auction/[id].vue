@@ -1642,7 +1642,6 @@ const closePromo = () => promoModal.close()
   color: #fff;
   background: #e74c3c;
   border-color: #c0392b;
-  animation: pulse 1.5s infinite;
 }
 .timer-box.ending-soon .timer-title,
 .timer-box.ending-soon .timer-value,
@@ -1651,17 +1650,6 @@ const closePromo = () => promoModal.close()
   opacity: 1;
 }
 
-@keyframes pulse {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.8;
-  }
-  100% {
-    opacity: 1;
-  }
-}
 
 .action-box {
   background: var(--card-bg);

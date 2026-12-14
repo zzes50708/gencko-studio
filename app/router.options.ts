@@ -3,10 +3,7 @@ import { useNuxtApp } from '#app'
 import { useArticleListContext } from '~/composables/useArticleListContext'
 import { pageRenderKey } from '~/utils/page-render-key'
 
-// 全站 scrollBehavior（Lenis-aware）
-// 背景：全站以 Lenis 接管捲動，原生 savedPosition 還原不可靠；且 <NuxtPage :page-key>
-// 會整頁重掛載。因此換頁後要等 page:finish + rAF，Lenis 量得到新高度，再用
-// lenis.scrollTo(immediate) 精準定位。
+// Restore scroll after the next page finishes rendering.
 // 規則：
 //  - 同頁只變 query（篩選/分頁）且無 hash → 不動捲動（保留使用者當前位置）
 //  - 有 hash → 捲到對應元素
@@ -79,7 +76,6 @@ export default <RouterConfig>{
         done = true
         observer?.disconnect()
 
-        const lenis = import.meta.client ? (window as any).__lenis : null
         let top = 0
 
         if (to.hash) {
@@ -97,18 +93,13 @@ export default <RouterConfig>{
           top = articleListContext.value.scrollY
         }
 
-        if (lenis) {
-          lenis.resize()
-          lenis.scrollTo(top, { immediate: true })
-        } else if (import.meta.client) {
-          window.scrollTo({ top, behavior: 'auto' })
-        }
+        window.scrollTo({ top, behavior: 'instant' })
 
-        // 已手動處理，回傳 false 讓 vue-router 不再自行捲動（避免與 Lenis 打架）
+        // Keep one owner for history restoration.
         resolve(false)
       }
 
-      // 等頁面內容 render 完成，Lenis 才量得到新高度
+      // 等頁面內容 render 完成，才能按新高度定位
       if (focusAnchor || pageRenderKey(to) === pageRenderKey(from)) {
         requestAnimationFrame(() => requestAnimationFrame(run))
         return

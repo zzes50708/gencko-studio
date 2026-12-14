@@ -64,7 +64,6 @@ const openCertificate = async () => {
         例如 S-53518。個體 ID 可在商品詳情頁或交接紀錄取得；若不確定，請向工作室詢問。
       </p>
       <p
-        v-if="searchError"
         id="certificate-search-error"
         class="certificate-search-error"
         role="alert"
@@ -170,6 +169,7 @@ const openCertificate = async () => {
   cursor: wait;
 }
 .certificate-search-error {
+  min-block-size: 1.5em;
   color: var(--pri);
   font-size: 13px;
   line-height: 1.5;

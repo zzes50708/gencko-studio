@@ -163,12 +163,9 @@ const finished = ref(false)
 const season = getSeasonContext()
 const questionCards = ref([])
 const resultPanel = ref(null)
-let scrollTimer = null
 let copyTimer = null
 let copyRequest = 0
-const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const cancelPending = () => {
-  clearTimeout(scrollTimer)
   clearTimeout(highlightTimer)
   clearTimeout(copyTimer)
   copyRequest++
@@ -301,7 +298,10 @@ const scrollToQuestionIndex = (index) => {
     highlightedQuestionIndex.value = -1
     highlightTimer = null
   }, 1800)
-  targetEl.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' })
+  const bounds = targetEl.getBoundingClientRect()
+  if (bounds.top < 96 || bounds.bottom > window.innerHeight - 80) {
+    targetEl.scrollIntoView({ behavior: 'instant', block: 'start' })
+  }
   targetEl.focus({ preventScroll: true })
 }
 
@@ -317,7 +317,6 @@ const scrollToNextUnanswered = (currentQid) => {
 }
 
 const selectOption = (qId, optId) => {
-  clearTimeout(scrollTimer)
   const q = currentQs.value.find((x) => x.id === qId)
   if (!q) return
   if (q.type === 'multi') {
@@ -334,19 +333,21 @@ const selectOption = (qId, optId) => {
     }
   } else {
     currentAnswers.value[qId] = optId
-    scrollTimer = setTimeout(() => scrollToNextUnanswered(qId), 200)
   }
   if (
     q.options.find((option) => option.id === optId)?.severity === 'critical' &&
     isSelected(qId, optId)
   ) {
-    clearTimeout(scrollTimer)
-    nextTick(() => {
+    void nextTick(() => {
       urgentNotice.value?.scrollIntoView({
         block: 'center',
-        behavior: reduceMotion() ? 'auto' : 'smooth'
+        behavior: 'instant'
       })
       urgentNotice.value?.focus({ preventScroll: true })
+    })
+  } else if (q.type !== 'multi') {
+    void nextTick(() => {
+      if (currentAnswers.value[qId] === optId) scrollToNextUnanswered(qId)
     })
   }
 }
@@ -1768,7 +1769,6 @@ const copied = ref(false)
 
 /* ============ 結果頁 ============ */
 .h-result {
-  animation: slideUp 0.5s ease;
 }
 .h-verdict-card {
   position: relative;
@@ -2529,16 +2529,6 @@ const copied = ref(false)
   }
 }
 
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(15px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
 @media (hover: none), (pointer: coarse), (max-width: 768px) {
   .h-entry-card:hover {

@@ -326,7 +326,7 @@ html.day-mode body::before {
 
 /* 🌟 Body 上方內距加上系統頂部安全區 (瀏海) */
 body {
-  padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
 }
 .cont {
   max-width: 1380px;
@@ -335,6 +335,12 @@ body {
   position: relative;
   z-index: 2;
   width: 100%;
+}
+
+@media (min-width: 768px) {
+  body {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  }
 }
 
 /* Loader & Lightbox */
