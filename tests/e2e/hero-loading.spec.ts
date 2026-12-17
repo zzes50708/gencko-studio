@@ -30,24 +30,24 @@ for (const { width, touch } of [
         await expect(exit).toBeInViewport()
         await expect(exit).toHaveAttribute('href', '/home')
         expect((await exit.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-        await expect(page.locator('.hero-lab-brand, .hero-canvas-shell')).toHaveCount(0)
-        await expect(page.locator('.hero-lab-status[role="status"]')).toHaveCount(0)
-        await expect(page.locator('.hero-underlay')).toBeHidden()
-        await expect(page.locator('#hero-lab-progress')).toHaveCount(0)
+        await expect(page.locator('.dive nav, .dive canvas, .dive .caption')).toHaveCount(0)
+        await expect(page.locator('.scene-status[role="status"]')).toBeInViewport()
+        await expect(page.locator('.dive .tools')).toHaveCount(0)
+        await expect(page.locator('.dive nav')).toHaveCount(0)
       } finally {
         resumeScripts()
       }
 
-      const canvas = page.locator('.hero-composite--ready canvas.hero-canvas')
+      const canvas = page.locator('.screen.ready .film canvas')
       await expect(canvas).toBeVisible({ timeout: 60000 })
-      expect(await page.locator('#hero-lab-progress').count()).toBe(1)
-      await expect(page.locator('.hero-lab-status[role="status"]')).toHaveCount(0)
+      await expect(page.locator('.dive nav button')).toHaveCount(6)
+      await expect(page.locator('.scene-status[role="status"]')).toHaveCount(0)
       await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
       if (touch) {
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
         await expect
           .poll(() => canvas.evaluate((element: HTMLCanvasElement) =>
-            Math.abs(element.width - element.clientWidth)
+            Math.abs(element.width - element.clientWidth * Math.min(devicePixelRatio, 1.6))
           ))
           .toBeLessThanOrEqual(1)
       }
@@ -56,8 +56,8 @@ for (const { width, touch } of [
 }
 
 for (const { model, width, touch } of [
-  { model: 'gecko-embryo.glb', width: 1440, touch: false },
-  { model: 'gecko-embryo-mobile.glb', width: 390, touch: true }
+  { model: 'gecko-tripo.glb', width: 1440, touch: false },
+  { model: 'gecko-tripo-mobile.glb', width: 390, touch: true }
 ]) {
   test.describe(model, () => {
     test.use({
@@ -68,7 +68,7 @@ for (const { model, width, touch } of [
       serviceWorkers: 'block'
     })
 
-    test('離開旅程會取消尚未完成的後段模型請求', async ({ page }) => {
+    test('離開旅程會取消尚未完成的開場模型請求', async ({ page }) => {
       test.setTimeout(90000)
       const modelPath = `/models/${model}`
       let intercepted = false
@@ -88,20 +88,13 @@ for (const { model, width, touch } of [
 
       try {
         await page.goto('/')
-        await expect(page.locator('.hero-composite--ready canvas.hero-canvas')).toBeVisible({
-          timeout: 60000
-        })
-        const progress = page.locator('#hero-lab-progress')
-        await expect(progress).toBeVisible()
-        expect(intercepted).toBe(false)
-        await progress.press('End')
-        await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
-        await expect.poll(() => intercepted).toBe(true)
+        await expect.poll(() => intercepted, {timeout:30000}).toBe(true)
+        await expect(page.locator('.scene-status')).toHaveText('正在準備 3D 品牌動畫。')
         expect(failed).toBe(false)
         await page.getByRole('link', { name: '前往首頁', exact: true }).click()
         await expect(page).toHaveURL(/\/home$/)
         await expect.poll(() => failed).toBe(true)
-        await expect(page.locator('.hero-canvas,.logo-disc,.hsp__canvas')).toHaveCount(0)
+        await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
       } finally {
         release()
       }
@@ -137,7 +130,7 @@ for (const width of [390, 1024]) {
           .$nuxt
         return app && !app.isHydrating
       })
-      await expect(page.locator('.hero-lab-status[role="status"]')).toBeVisible()
+      await expect(page.locator('.scene-status[role="status"]')).toBeVisible()
       await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
       await expect(page.locator('canvas')).toHaveCount(0)
       expect((await Promise.all(vendorChecks)).some(Boolean)).toBe(false)
@@ -156,11 +149,11 @@ test('WebGL context 遺失後只保留狀態說明與首頁出口', async ({ pag
   test.setTimeout(90000)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
-  const canvas = page.locator('.hero-composite--ready canvas.hero-canvas')
+  const canvas = page.locator('.screen.ready .film canvas')
   await expect(canvas).toBeVisible({ timeout: 60000 })
   await canvas.dispatchEvent('webglcontextlost', { bubbles: false, cancelable: true })
-  await expect(page.locator('.hero-lab-status[role="status"]')).toBeVisible()
-  await expect(page.locator('.hero-composite, .hero-lab-brand, .hero-lab-scroll-space')).toHaveCount(0)
+  await expect(page.locator('.scene-status[role="status"]')).toBeVisible()
+  await expect(page.locator('.dive canvas, .dive nav, .dive .caption')).toHaveCount(0)
   await page.getByRole('link', { name: '前往首頁', exact: true }).click()
   await expect(page).toHaveURL(/\/home$/)
 })
@@ -206,13 +199,11 @@ test('桌面 3D 延遲載入後仍可用鍵盤切換旅程並離頁清理', asyn
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('.hero-canvas')).toBeVisible()
-  await expect(page.locator('.logo-disc')).toHaveCount(1)
-  const progress = page.locator('#hero-lab-progress')
-  await expect(progress).toHaveAttribute('aria-valuetext', /DNA 起始場景/)
-  await progress.focus()
-  await progress.press('End')
-  await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
+  await expect(page.locator('.screen.ready canvas')).toBeVisible({timeout:60000})
+  const title = page.locator('.caption h2')
+  await expect(title).toHaveText('GENCKO')
+  await page.keyboard.press('End')
+  await expect(title).toHaveText('SELECT')
   // A normal late pageshow must preserve the visitor's completed scroll.
   await page.evaluate(() =>
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
@@ -226,17 +217,17 @@ test('桌面 3D 延遲載入後仍可用鍵盤切換旅程並離頁清理', asyn
   await page.evaluate(() =>
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   )
-  await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
+  await expect(title).toHaveText('GENCKO')
   // Explicit input also wins over the restore's short initial clamp.
-  await progress.press('End')
-  await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
-  await progress.press('Home')
-  await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
-  await progress.press('PageUp')
-  await expect(progress).toHaveAttribute('aria-valuetext', /10%/)
+  await page.keyboard.press('End')
+  await expect(title).toHaveText('SELECT')
+  await page.keyboard.press('Home')
+  await expect(title).toHaveText('GENCKO')
+  await page.keyboard.press('PageDown')
+  await expect(title).toHaveText('PAIR')
   await page.screenshot({ path: 'output/hero-loading/hero-journey-keyboard.png' })
   await page.getByRole('link', { name: '前往首頁', exact: true }).click()
   await expect(page).toHaveURL(/\/home$/)
-  await expect(page.locator('.hero-canvas,.logo-disc,.hsp__canvas')).toHaveCount(0)
+  await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
   expect(errors).toEqual([])
 })

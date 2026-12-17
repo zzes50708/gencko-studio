@@ -4,7 +4,7 @@ import { chapters, exhibits, last } from './exhibits'
 import { useLobby } from './lobby'
 import { useSound } from './sound'
 import { useTour } from './controls'
-defineProps<{ standalone?: boolean }>()
+const props = defineProps<{ standalone?: boolean }>()
 const Canvas = defineAsyncComponent({
   loader: () => import('./PreviewCanvas.vue'),
   onError(_, __, reject) {
@@ -20,6 +20,13 @@ const { facts, hospitals } = useLobby(active)
 const rendered = ref(0)
 const progress = ref(0)
 const ready = ref(false)
+const minimal = computed(() => !ready.value && !props.standalone)
+watch(minimal, (value) => {
+  if (value) menu.value?.close()
+})
+useEventListener('pageshow', (event: PageTransitionEvent) => {
+  if (event.persisted) go(0)
+})
 const index = computed(() => (ready.value ? rendered.value : Math.round(progress.value * last)))
 const { enabled, failed, toggle, cue } = useSound(active, index)
 const runtime = reactive({ active, hospitals, fps: 0, quality: 1, mode: 'auto' })
@@ -103,7 +110,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
 })
 </script>
 <template>
-  <component :is="standalone ? 'main' : 'div'" class="dive" :style="{ '--steps': last }">
+  <component :is="standalone ? 'main' : 'div'" class="dive" :class="{ minimal }" :style="{ '--steps': last }">
     <slot />
     <section
       ref="screen"
@@ -120,7 +127,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
       :class="{ ready, macro: index === 3, lineage: index === 4 }"
       v-on="compact ? {} : { pointermove: point, pointerleave: reset }"
     >
-      <span v-if="!ready" class="sr-only" role="status">
+      <span v-if="!ready" :class="minimal ? 'scene-status' : 'sr-only'" role="status">
         {{
           !mounted
             ? '3D 品牌動畫需要 JavaScript 與 WebGL 2。'
@@ -130,7 +137,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
         }}
       </span>
       <div class="film" aria-hidden="true">
-        <svg v-if="!ready" viewBox="0 0 40 40" class="seal">
+        <svg v-if="!ready && !minimal" viewBox="0 0 40 40" class="seal">
           <path
             v-for="n in 15"
             :key="n"
@@ -155,7 +162,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
       </div>
       <header :id="standalone ? 'main-content' : undefined" tabindex="-1">
         <NuxtLink to="/home" class="ui-press mark" aria-label="前往首頁">
-          <svg viewBox="0 0 40 40" width="35" aria-hidden="true">
+          <svg v-if="!minimal" viewBox="0 0 40 40" width="35" aria-hidden="true">
             <path
               v-for="n in 15"
               :key="n"
@@ -165,9 +172,9 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
               stroke-width="3.2"
             />
           </svg>
-          GENCKO
+          {{ minimal ? '前往首頁' : 'GENCKO' }}
         </NuxtLink>
-        <div class="tools">
+        <div v-if="!minimal" class="tools">
           <button
             class="ui-press"
             :aria-pressed="enabled"
@@ -195,7 +202,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
           </button>
         </div>
       </header>
-      <div class="caption" :style="captionStyle">
+      <div v-if="!minimal" class="caption" :style="captionStyle">
         <div class="label">
           <b>ACT 0{{ index + 1 }}</b>
           <i />
@@ -225,7 +232,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
           <span v-else class="fact">{{ facts[index] }}</span>
         </div>
       </div>
-      <nav aria-label="場景">
+      <nav v-if="!minimal" aria-label="場景">
         <button
           v-for="(item, i) in chapters"
           :key="item.title"
@@ -239,7 +246,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
           <small aria-hidden="true">0{{ i + 1 }}</small>
         </button>
       </nav>
-      <footer>
+      <footer v-if="!minimal">
         <button class="ui-press" @click="go((index + 1) % chapters.length)">
           <span class="arrow">{{ index === last ? '↑' : '↓' }}</span>
           {{ index === last ? 'BACK TO START' : 'SCROLL TO DIVE' }}
@@ -254,7 +261,7 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
         </span>
       </footer>
     </section>
-    <dialog ref="menu" aria-label="網站索引" @click.self="menu?.close()">
+    <dialog v-if="!minimal" ref="menu" aria-label="網站索引" @click.self="menu?.close()">
       <button autofocus class="ui-press" @click="menu?.close()">CLOSE　×</button>
       <NuxtLink v-for="(item, i) in menuItems" :key="item.to" :to="item.to" @click="menu?.close()">
         <b>0{{ i + 1 }}</b>
@@ -712,5 +719,33 @@ nav small {
     outline: none;
     box-shadow: 0 0 9px #ff641c;
   }
+}
+
+.dive.minimal { height: 100dvh; }
+.minimal .screen {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding-inline: 12px;
+  font: 500 1rem/1.5 system-ui, sans-serif;
+  letter-spacing: normal;
+}
+.minimal .film { visibility: hidden; }
+.minimal .screen header {
+  position: static;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  width: auto;
+  transform: none;
+}
+.minimal .mark {
+  min-height: var(--control-min-height, 44px);
+  color: #ff9658;
+  font: inherit;
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 </style>

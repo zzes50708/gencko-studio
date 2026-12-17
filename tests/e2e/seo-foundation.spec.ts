@@ -89,11 +89,21 @@ test('私人頁及不存在的內容維持不索引，查詢參數不進 canonic
 })
 
 test('真實商品標記沒有虛構運送、退貨或售價期限', async ({ request }) => {
-  const response = await request.get('/product/S-36564')
-  expect(response.status()).toBe(200)
-  const { ld } = headData(await response.text())
-  const product = ld.find((item) => item.mainEntity?.['@type'] === 'Product')?.mainEntity
-  expect(product).toBeTruthy()
+  // 在售商品會售出或改為詢價，從本次公開清單挑選仍有標價的個體。
+  const urls: { loc: string }[] = await (await request.get('/api/_sitemap-urls')).json()
+  const entries = urls.filter(item => item.loc.startsWith('/product/'))
+  expect(entries.length).toBeGreaterThan(0)
+  let product
+  for (const {loc} of entries.slice(0, 12)) {
+    const response = await request.get(loc)
+    expect(response.status()).toBe(200)
+    const { ld } = headData(await response.text())
+    product = ld.find(item => item.mainEntity?.['@type'] === 'Product')?.mainEntity
+    expect(product).toBeTruthy()
+    if (product.offers) break
+    expect(product.description).toContain('售價請向官方確認')
+  }
+  expect(product?.offers).toBeTruthy()
   expect(product.offers.price).toBeGreaterThan(0)
   expect(product.offers).not.toHaveProperty('priceValidUntil')
   expect(product.offers).not.toHaveProperty('shippingDetails')

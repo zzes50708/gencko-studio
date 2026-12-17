@@ -19,7 +19,7 @@ const emit = defineEmits<{
 </script>
 <template>
   <TresCanvas
-    :dpr="compact ? Math.min(dpr, 1.32) : dpr"
+    :dpr="dpr"
     clear-color="#080809"
     :antialias="false"
     :style="{ pointerEvents: 'none', touchAction: 'auto' }"

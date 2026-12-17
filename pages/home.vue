@@ -187,6 +187,7 @@ watch(gallery, () => {
             v-if="!reducedMotion"
             type="button"
             class="btn-app btn-app--secondary btn-app--icon"
+            :aria-pressed="paused"
             :aria-label="paused ? '繼續自動輪播' : '暫停自動輪播'"
             :title="paused ? '繼續自動輪播' : '暫停自動輪播'"
             @click="paused = !paused"
@@ -218,7 +219,7 @@ watch(gallery, () => {
             </svg>
           </button>
         </div>
-        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--text">查看商店 ↗</NuxtLink>
+        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--text">查看商店 <span aria-hidden="true">↗</span></NuxtLink>
       </header>
       <div v-if="loading && !hotList.length" role="status" class="wait">正在載入精選個體…</div>
       <div v-else-if="store.dataError" role="alert" class="wait">

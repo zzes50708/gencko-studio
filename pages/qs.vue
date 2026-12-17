@@ -267,12 +267,6 @@ const returnToResult = () => {
 }
 
 // ============ localStorage ============
-// 主動返回新手頁時，保留最後確認的答案，方便下次接續核對。
-const saveOnExit = () => {
-  if (!editingResult.value && !answers.value[currentQ.value.id] && step.value > 0) {
-    saveProgress(step.value - 1)
-  }
-}
 const saveProgress = (position = step.value) => {
   if (typeof window === 'undefined') return
   try {
@@ -531,7 +525,6 @@ onBeforeUnmount(() => {
           <NuxtLink
             no-prefetch
             to="/start-here"
-            @click="saveOnExit"
             class="qs-toolbar-back btn-app btn-app--ghost btn-app--sm"
           >
             ← 返回

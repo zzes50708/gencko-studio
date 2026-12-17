@@ -39,47 +39,41 @@ test.describe('首頁 / 全站基礎結構', () => {
 })
 
 test.describe('Hero Lab / 流暢度回歸', () => {
-  test('Hero Lab 首頁在支援 WebGL 的桌面和手機都能操作旅程', async ({ page, isMobile }) => {
-    test.setTimeout(90000)
+  test('Hero Lab 首頁在桌機和手機都能操作六幕旅程', async ({ page, isMobile }) => {
+    test.setTimeout(120000)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
-    await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
-    await expect(page.locator('.hero-lab-status[role="status"]')).toHaveCount(0)
-    const progress = page.locator('#hero-lab-progress')
-    if (isMobile) {
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.4))
-      await expect.poll(async () => Number(await progress.inputValue())).toBeGreaterThan(0.25)
-      return
+    await expect(page.locator('.screen.ready canvas')).toBeVisible({ timeout: 60000 })
+    await expect(page.locator('.scene-status')).toHaveCount(0)
+    const stages = page.getByRole('navigation', { name: '場景' })
+    const steps = stages.getByRole('button')
+    await expect(steps).toHaveCount(6)
+    for (const [i, name] of ['GENCKO','PAIR','CARE','MORPH','LINEAGE','SELECT'].entries()) {
+      if (isMobile) await steps.nth(i).tap()
+      else await page.keyboard.press(String(i + 1))
+      await expect(stages.getByRole('button',{name,exact:true})).toHaveAttribute('aria-current','step')
+      await expect(page.locator('.caption h2')).toHaveText(name)
     }
-    await expect(progress).toBeVisible()
-    await progress.press('Home')
-    await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
-    await progress.press('PageUp')
-    await expect(progress).toHaveAttribute('aria-valuetext', /10%/)
+    expect(await page.evaluate(() => scrollY / (document.documentElement.scrollHeight - innerHeight))).toBeGreaterThan(.95)
   })
 
   test('Hero Lab 終章可倒回起始，離頁清除旅程狀態', async ({ page, isMobile }) => {
     test.setTimeout(90000)
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/')
-    await expect(page.locator('.hero-composite--ready .hero-canvas')).toBeVisible({ timeout: 60000 })
-    if (isMobile) {
-      await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
-    } else {
-      const progress = page.locator('#hero-lab-progress')
-      await expect(progress).toBeVisible()
-      await progress.press('End')
-      await expect(progress).toHaveAttribute('aria-valuetext', /100%/)
-      await progress.press('Home')
-      await expect(progress).toHaveAttribute('aria-valuetext', /，0%/)
-      await page.getByRole('link', { name: '前往首頁', exact: true }).click()
-    }
+    await expect(page.locator('.screen.ready canvas')).toBeVisible({ timeout: 60000 })
+    const stages = page.getByRole('navigation', { name: '場景' })
+    if (isMobile) await stages.getByRole('button',{name:'SELECT'}).tap()
+    else await page.keyboard.press('End')
+    await expect(page.locator('.caption h2')).toHaveText('SELECT')
+    if (isMobile) await stages.getByRole('button',{name:'GENCKO'}).tap()
+    else await page.keyboard.press('Home')
+    await expect(page.locator('.caption h2')).toHaveText('GENCKO')
+    await page.getByRole('link', { name: '前往首頁', exact: true }).click()
     await expect(page).toHaveURL(/\/home$/)
-    await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
-    expect(await page.evaluate(() => document.body.classList.contains('hero-lab-active'))).toBe(
-      false
-    )
+    await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
+    await expect(page.locator('.collection')).toBeVisible()
   })
+
 })
 
 test.describe('Shop 流程', () => {

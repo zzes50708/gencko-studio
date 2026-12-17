@@ -27,6 +27,6 @@
 
 [StudioLanding](../../components/hero-preview/StudioLanding.vue) 同時被根頁和開發預覽引用。預覽路由在正式建置移除，無法隔離共用元件的修改。另一視窗負責這些場景時，請勿修改它們。
 
-[現行規範](../design-rule.md) 要求根頁各裝置共用模型精度、粒子上限、材質、光影、後製與 DPR 上限。[PreviewPage](../../components/hero-preview/PreviewPage.vue) 會依裝置傳入 compact，[PreviewCanvas](../../components/hero-preview/PreviewCanvas.vue) 一般上限 1.6、緊湊裝置 1.32。這是待修正的實作差異，保留同級規範。
+[現行規範](../design-rule.md) 要求根頁各裝置共用模型精度、粒子上限、材質、光影、後製與 DPR 上限。[PreviewCanvas](../../components/hero-preview/PreviewCanvas.vue) 的 DPR 上限已統一為 1.6。[PreviewScene](../../components/hero-preview/PreviewScene.vue) 仍依 compact 選擇開場模型及粒子數量，須另外核對同級規範。
 
-備援模板仍包含章節說明與操作。請場景負責人核對 WebGL 2 不可用、減少動態、載入失敗或逾時、context 遺失與停用 JavaScript 時的實際畫面，確保一行狀態及 /home 出口可用。完整來回 60 fps 是實機驗收目標，未據此推定已達成或部署。
+[根頁備援](../../components/hero-preview/PreviewPage.vue) 在首幀前顯示一行狀態與 /home 出口。請核對 WebGL 2 不可用、減少動態、載入失敗或逾時、context 遺失與停用 JavaScript。開發預覽保留獨立的章節操作。完整來回 60 fps 是實機驗收目標，瀏覽器模擬測試無法代替實機量測。

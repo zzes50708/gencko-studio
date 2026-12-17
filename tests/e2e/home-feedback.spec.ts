@@ -27,16 +27,14 @@ for (const width of [320, 390, 767, 768, 1440]) {
     await page.setViewportSize({ width, height: 950 })
     await page.route('**/rest/v1/*animals**', (route) =>
       route.fulfill({
-        json: [
-          {
-            id: 'SHOWCASE-01',
+        json: Array.from({ length: 6 }, (_, index) => ({
+            id: 'SHOWCASE-0' + index,
             morph: '展示測試',
             is_hot: true,
             status: 'ForSale',
             species: '豹紋守宮',
             genes: []
-          }
-        ]
+          }))
       })
     )
     await page.goto('/home')
@@ -45,12 +43,12 @@ for (const width of [320, 390, 767, 768, 1440]) {
     const region = page.getByRole('region', { name: '熱門精選' })
     const heading = region.getByRole('heading', { name: '熱門精選', exact: true })
     const shop = region.getByRole('link', { name: '查看商店', exact: true })
-    const pause = region.getByRole('button', { name: '暫停個體展示' })
+    const pause = region.getByRole('button', { name: '暫停自動輪播' })
     await expect(heading).toBeVisible()
     await expect(shop).toBeVisible()
     await expect(shop).toHaveAttribute('href', '/shop')
     await expect(pause).toBeVisible()
-    const marquee = region.locator('.home-product-marquee')
+    const marquee = region.locator('.gallery')
     await expect(marquee).toBeVisible()
     await shop.scrollIntoViewIfNeeded()
     const controls = [
@@ -73,7 +71,7 @@ for (const width of [320, 390, 767, 768, 1440]) {
     }
     await pause.click()
     await expect(
-      page.locator('.hot-picks-head').getByRole('button', { name: '繼續個體展示' })
+      region.locator('.chapter').getByRole('button', { name: '繼續自動輪播' })
     ).toHaveAttribute('aria-pressed', 'true')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
@@ -86,7 +84,7 @@ test('沒有熱門個體時，窄版與手機仍可從熱門精選前往商店�
   const region = page.getByRole('region', { name: '熱門精選' })
   const shop = region.getByRole('link', { name: '查看商店', exact: true })
   await expect(region.getByText('暫無熱門精選商品')).toBeVisible()
-  await expect(region.getByRole('button', { name: '暫停個體展示' })).toHaveCount(0)
+  await expect(region.getByRole('button', { name: '暫停自動輪播' })).toHaveCount(0)
 
   for (const width of [767, 390, 320]) {
     await page.setViewportSize({ width, height: 950 })
@@ -110,9 +108,9 @@ for (const width of [390, 1440]) {
       isMobile: width < 768
     })
     const page = await context.newPage()
-    await page.goto('/home')
+    await page.goto('/start-here#guide-species')
     await ready(page)
-    const region = page.getByRole('region', { name: '認識豹紋與肥尾守宮' })
+    const region = page.locator('#guide-species .dossiers')
     await expect(region.getByRole('heading', { name: '豹紋守宮', exact: true })).toBeVisible()
     await expect(region.getByRole('heading', { name: '肥尾守宮', exact: true })).toBeVisible()
     const fatTail = region.getByRole('link', { name: '查看肥尾守宮個體' })
@@ -126,8 +124,8 @@ for (const width of [390, 1440]) {
       )
       .toBe(1)
     if (width >= 768) {
-      const card = region.locator('.species-route').last()
-      await card.hover()
+      const card = region.locator('article').last()
+      await fatTail.hover()
       await expect
         .poll(() => card.locator('img').evaluate((el) => getComputedStyle(el).transform))
         .not.toBe('none')

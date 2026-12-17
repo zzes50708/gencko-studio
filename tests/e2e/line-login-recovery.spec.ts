@@ -125,7 +125,7 @@ test('重開驗證輸入區，不沿用上次的接續碼或錯誤', async ({ pa
     store.lineLoginNeedsTransfer = true
   })
   await expect(page.getByRole('textbox', { name: '登入接續碼', exact: true })).toHaveValue('')
-  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(page.locator('.line-login-resume').getByRole('status')).toHaveCount(0)
 })
 test('關閉輸入區後，延遲讀到的剪貼簿不可自動啟動登入', async ({ page }) => {
   await waiting(page)

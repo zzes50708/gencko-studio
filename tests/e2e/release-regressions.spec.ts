@@ -373,12 +373,14 @@ test('停用 JavaScript 時，品牌動畫仍提供一行說明與可用的首�
   try {
     const page = await context.newPage()
     await page.goto('/')
-    await expect(page.locator('noscript.hero-lab-status')).toBeVisible()
+    const status = page.locator('.dive .scene-status[role="status"]')
+    await expect(status).toBeInViewport()
+    await expect(status).toHaveText('3D 品牌動畫需要 JavaScript 與 WebGL 2。')
     const exit = page.getByRole('link', { name: '前往首頁', exact: true })
     await expect(exit).toBeInViewport()
     await expect(exit).toHaveAttribute('href', '/home')
-    await expect(page.locator('.hero-lab nav, .hero-lab img, .hero-canvas-shell')).toHaveCount(0)
-    const hidden = await page.locator('.hero-lab .sr-only').evaluate((element) => ({
+    await expect(page.locator('.dive nav, .dive img, .dive canvas, .dive .caption')).toHaveCount(0)
+    const hidden = await page.locator('.dive .sr-only').evaluate((element) => ({
       height: element.getBoundingClientRect().height,
       overflow: getComputedStyle(element).overflow
     }))
@@ -392,7 +394,7 @@ test('停用 JavaScript 時，品牌動畫仍提供一行說明與可用的首�
 })
 
 for (const width of [390, 1440, 1920]) {
-  test(`${width}px 資料庫 HTML 文章保持單欄滿版`, async ({ page }) => {
+  test(`${width}px 資料庫 HTML 文章外框滿版且正文填滿單欄閱讀區`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await articleFixture(page)
     await page.goto('/certificates')
@@ -405,12 +407,14 @@ for (const width of [390, 1440, 1920]) {
         reader: element.getBoundingClientRect().width,
         paragraph: paragraph.getBoundingClientRect().width,
         columns: getComputedStyle(element).columnCount,
-        max: document.querySelector('.article-page')!.getBoundingClientRect().width,
+        shell: document.querySelector('.article-page')!.getBoundingClientRect().width,
+        max: Math.min(parseFloat(getComputedStyle(element).fontSize) * 46, (element.closest('.spread')!.getBoundingClientRect().width - innerWidth * 0.04) * 2 / 3),
         scroll: document.documentElement.scrollWidth,
         viewport: innerWidth
       }
     })
     expect(['1', 'auto']).toContain(geometry.columns)
+    expect(geometry.shell).toBeGreaterThan(geometry.viewport * 0.9)
     expect(geometry.reader).toBeGreaterThan(geometry.max * 0.95)
     expect(geometry.paragraph).toBeGreaterThan(geometry.reader * 0.95)
     expect(geometry.scroll).toBeLessThanOrEqual(geometry.viewport + 1)

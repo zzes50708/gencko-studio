@@ -1,7 +1,16 @@
 <script setup lang="ts">
+import { injectHead } from '@unhead/vue'
 import StudioLanding from '~/components/hero-preview/StudioLanding.vue'
 
 definePageMeta({ pageTransition: false, layoutTransition: false })
+
+// 品牌頁使用固定底色，主題腳本不應阻塞首屏說明與離開連結。
+if (import.meta.server) {
+  injectHead().hooks.hook('tags:resolve', ({ tags }) => {
+    const init = tags.find(tag => tag.tag === 'script' && tag.props.src === '/theme-init.js')
+    if (init) init.props.defer = 'defer'
+  })
+}
 </script>
 
 <template>
