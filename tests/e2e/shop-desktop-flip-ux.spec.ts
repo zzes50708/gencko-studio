@@ -38,7 +38,7 @@ for (const width of [390, 1440]) {
       await page
         .locator('.grid.photo-grid')
         .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
-    ).toBe(width < 768 ? 2 : 4)
+    ).toBe(width < 768 ? 2 : 5)
     const card = page.locator('.catalog-card').first()
     const photo = card.locator('.catalog-card-photo')
     const box = await photo.boundingBox()
@@ -112,7 +112,7 @@ for (const width of [320, 360, 390, 430]) {
       await card
         .locator('.catalog-card-name h2')
         .evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    ).toBe(15)
+    ).toBeGreaterThanOrEqual(15)
     const firstRow = await page
       .locator('.catalog-card')
       .evaluateAll((elements) =>

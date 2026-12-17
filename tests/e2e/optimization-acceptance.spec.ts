@@ -148,8 +148,8 @@ test('個體建檔日期不會冒充照片更新日期', async ({ page }) => {
     )
   )
   await expect(page.locator('.prod-title')).toContainText('日期驗收')
-  await expect(page.locator('.specimen-facts')).toContainText('未登錄，購買前可索取最新影像')
-  await expect(page.locator('.specimen-facts')).not.toContainText('1990-01-01')
+  await expect(page.locator('.record-facts')).toContainText('未登錄，購買前可索取最新影像')
+  await expect(page.locator('.record-facts')).not.toContainText('1990-01-01')
 })
 
 test('重疊的 Zero 與無紋模型不顯示獨立相乘機率，移除衝突後可恢復', async ({ page }) => {

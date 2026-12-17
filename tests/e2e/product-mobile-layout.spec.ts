@@ -46,10 +46,10 @@ for (const width of [320, 360, 390, 430, 1440]) {
     await expect(page.locator('.related-card')).toHaveCount(8)
     const measurements = await page.evaluate(() => {
       const selectors = [
-        '.product-root-container',
+        '.prod-container',
         '.prod-header',
         '.prod-note',
-        '.specimen-facts',
+        '.record-facts',
         '.prod-img-box',
         '.prod-actions',
         '.related-grid'
@@ -78,12 +78,12 @@ for (const width of [320, 360, 390, 430, 1440]) {
     expect(measurements.scrollWidth, JSON.stringify(measurements)).toBeLessThanOrEqual(width)
     if (width < 768) {
       expect(measurements.boxes['.prod-header'].left).toBeCloseTo(
-        measurements.boxes['.product-root-container'].left,
+        measurements.boxes['.prod-container'].left,
         0
       )
       for (const box of Object.values(measurements.boxes)) {
         expect(box.right).toBeLessThanOrEqual(
-          measurements.boxes['.product-root-container'].right + 1
+          measurements.boxes['.prod-container'].right + 1
         )
         expect(box.scrollWidth).toBeLessThanOrEqual(Math.ceil(box.width))
       }

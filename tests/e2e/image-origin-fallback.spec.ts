@@ -28,7 +28,7 @@ test('手機停用 JavaScript 仍可前往首頁，型錄骨架照片保持正�
   try {
     const page = await context.newPage()
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('noscript.hero-lab-status')).toBeVisible()
+    await expect(page.locator('.dive .scene-status[role="status"]')).toBeVisible()
     await expect(page.locator('canvas')).toHaveCount(0)
     await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
     await expect(page).toHaveURL(/\/home$/)

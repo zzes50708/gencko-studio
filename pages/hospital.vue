@@ -758,7 +758,6 @@ useHead({
       </LazyHospitalUnifiedMap>
       <div v-else class="hosp-map-placeholder" role="status">正在準備醫院地圖與搜尋…</div>
       <p
-        v-if="hospitalsStatus === 'pending' || hospitalsError"
         class="hosp-refresh-status"
         :role="hospitalsError ? 'alert' : 'status'"
       >
@@ -876,7 +875,7 @@ useHead({
   flex: none;
 }
 .directory .hosp-map-section {
-  display: block;
+  grid-template-columns: minmax(0, 1fr);
   scroll-margin-top: 86px;
 }
 .directory .hosp-map-placeholder {

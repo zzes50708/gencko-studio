@@ -46,6 +46,10 @@ test('醫院客戶端讀取逾時可重試，離頁取消後不阻擋其他頁�
   })
   try {
     await page.goto('/care')
+    // 等待 Vue 接管連結，避免整頁換頁直接讀取伺服器資料。
+    await page.waitForFunction(() =>
+      (document.querySelector('#__nuxt') as any)?.__vue_app__?.config.globalProperties.$nuxt?.isHydrating === false
+    )
     await page.getByRole('link', { name: '特寵醫院', exact: true }).last().click()
     await expect(page).toHaveURL(/\/hospital$/)
     const alert = page.locator('.hosp-refresh-status')
