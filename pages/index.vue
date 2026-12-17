@@ -6,7 +6,7 @@ definePageMeta({ pageTransition: false, layoutTransition: false })
 
 // 品牌頁使用固定底色，主題腳本不應阻塞首屏說明與離開連結。
 if (import.meta.server) {
-  injectHead().hooks.hook('tags:resolve', ({ tags }) => {
+  injectHead().hooks?.hook('tags:resolve', ({ tags }) => {
     // 伺服器不知道使用者是否偏好減少動態，等瀏覽器確認後才下載場景依賴。
     for (let i = tags.length - 1; i >= 0; i--) {
       const tag = tags[i]
