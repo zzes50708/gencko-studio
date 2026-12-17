@@ -22,7 +22,7 @@ const attrs = useAttrs()
       :is="to ? 'NuxtLink' : 'div'"
       :to="to || undefined"
       :no-prefetch="to ? true : undefined"
-      class="scenario-card stack-tilt-card"
+      class="scenario-card stack-tilt-card ui-card"
       :style="{ '--stack-i': String(index) }"
       v-bind="attrs"
     >

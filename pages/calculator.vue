@@ -185,6 +185,9 @@ useHead({
 const calcSp = useState('calculator-species', () => '豹紋守宮')
 const calcSpeciesGroup = useState('calculator-group', () => 'terrestrial_gecko')
 const calcSpeciesGroupMenuOpen = ref(false)
+const calcSpeciesGroupTrigger = ref(null)
+const calcSpeciesTrigger = ref(null)
+const calcMenuKeyboard = ref(false)
 const calcSpeciesMenuOpen = ref(false)
 const calcMale = useState('calculator-male', () => [])
 const calcFemale = useState('calculator-female', () => [])
@@ -202,7 +205,9 @@ const showResults = async () => {
   resultSection.value?.focus({ preventScroll: true })
 }
 const calcActiveInfo = ref(null)
+const calcInfoContent = ref('types')
 const toggleCalcInfo = (key) => {
+  calcInfoContent.value = key
   calcActiveInfo.value = calcActiveInfo.value === key ? null : key
 }
 const calcExpandedCategories = useState('calculator-categories', () => ({
@@ -350,25 +355,19 @@ const calcSelectSpecies = (species) => {
   calcSp.value = species
 }
 
-const closeCalcSpeciesMenu = () => {
+const closeCalcSpeciesMenu = (restoreFocus = true) => {
   const expanded = calcSpeciesGroupMenuOpen.value || calcSpeciesMenuOpen.value
   if (!expanded) return
-  const active = document.activeElement
-  active
-    ?.closest('.calc-species-group-col, .calc-species-item-col')
-    ?.querySelector('.calc-selector-chip')
-    ?.focus()
+  const trigger = calcSpeciesGroupMenuOpen.value ? calcSpeciesGroupTrigger : calcSpeciesTrigger
   calcSpeciesGroupMenuOpen.value = false
   calcSpeciesMenuOpen.value = false
+  if (restoreFocus) trigger.value?.focus({ preventScroll: true })
 }
 
 const handleCalcOutsideClick = (event) => {
   const target = event.target
   if (!(target instanceof Element)) return
-  if (!target.closest('.calc-species-selector')) {
-    calcSpeciesGroupMenuOpen.value = false
-    calcSpeciesMenuOpen.value = false
-  }
+  if (!target.closest('.calc-species-selector')) closeCalcSpeciesMenu(false)
 }
 
 onMounted(() => {
@@ -740,37 +739,61 @@ const formatWarningText = (text) => {
   if (!text) return ''
   return text.replace(/Lethal/gi, '致死').replace(/Super/gi, '超級')
 }
-const formatPercent = (probability) => {
-  if (probability > 0 && probability * 100 < 0.01) return '<0.01'
-  return Number((probability * 100).toFixed(2)).toString()
+const peakProbability = computed(() => {
+  if (calcModelConflict.value) return null
+  const rows = calcIsReverseMode.value ? calcReverseMatches.value : calcAllOutcomes.value
+  return rows.reduce((peak, row) => Math.max(peak ?? 0, row.prob), null)
+})
+
+const percent = (value) =>
+  value > 0 && value < 0.0001 ? '<0.01' : String(Number((value * 100).toFixed(2)))
+const exampleGene = computed(() =>
+  getFilteredGenesForCategory('recessive').find(
+    gene => gene.type === CALC_TYPES.REC && !['normal', 'aft_normal'].includes(gene.id)
+  )
+)
+const applyExample = () => {
+  const gene = exampleGene.value
+  if (!gene || calcIsReverseMode.value || calcMale.value.length || calcFemale.value.length) return
+  for (const { key } of calcParentCards) {
+    calcExpandedCategories.value[key] = 'recessive'
+    calcAddGene(gene.id, key)
+    calcSetGeneZygosity(key, gene.id, ZYG.HET)
+  }
+  showResults()
 }
 </script>
 
 <template>
-  <div class="site-document-page calc-container">
+  <div class="site-document-page lab">
     <div class="calc-header">
-      <div class="calc-document-meta" aria-label="基因計算流程說明">
-        <span>GENCKO BREEDING DESK</span>
-        <span>INPUT / CROSS / REVIEW</span>
+      <div class="lab-head">
+        <div>
+          <p class="eyebrow">GENCKO　/　GENETICS</p>
+          <h1>基因配對工作台</h1>
+        </div>
+        <NuxtLink to="/genes" no-prefetch class="btn-app btn-app--secondary">基因圖鑑 ↗</NuxtLink>
       </div>
-      <div class="calc-heading-block">
-        <span class="calc-kicker">BREEDING PROBABILITY CONSOLE</span>
-        <h1>基因配對工作台</h1>
-      </div>
-
-      <section class="calc-stage calc-stage--species" aria-labelledby="calc-stage-species-title">
-        <header class="calc-stage-heading">
-          <span>01</span>
-          <div>
-            <h2 id="calc-stage-species-title">選擇物種</h2>
-          </div>
-        </header>
-        <div class="calc-species-selector" @keydown.esc="closeCalcSpeciesMenu">
+      <section class="setup" aria-labelledby="calc-stage-species-title">
+        <h2 id="calc-stage-species-title" class="sr-only">選擇物種</h2>
+        <div
+          class="calc-species-selector"
+          :class="{ 'calc-species-selector--keyboard': calcMenuKeyboard }"
+          @pointerdown="calcMenuKeyboard = false"
+          @keydown="calcMenuKeyboard = true"
+          @keydown.esc="closeCalcSpeciesMenu()"
+          @focusout="
+            $event.relatedTarget &&
+            !$event.currentTarget.contains($event.relatedTarget) &&
+            closeCalcSpeciesMenu(false)
+          "
+        >
           <div class="calc-species-row">
             <div class="calc-species-group-col">
               <button
+                ref="calcSpeciesGroupTrigger"
                 type="button"
-                class="calc-selector-chip calc-selector-chip--dropdown"
+                class="calc-selector-chip calc-selector-chip--dropdown btn-app btn-app--ghost btn-app--sm"
                 :aria-label="'物種群組：' + calcCurrentSpeciesGroupLabel"
                 :aria-expanded="calcSpeciesGroupMenuOpen"
                 aria-controls="calc-menu-speciesgroup"
@@ -780,15 +803,16 @@ const formatPercent = (probability) => {
                 <span class="calc-selector-arrow" aria-hidden="true">⌄</span>
               </button>
               <div
-                v-show="calcSpeciesGroupMenuOpen"
                 id="calc-menu-speciesgroup"
                 class="calc-selector-menu"
+                :class="{ 'calc-selector-menu--open': calcSpeciesGroupMenuOpen }"
+                :inert="!calcSpeciesGroupMenuOpen"
               >
                 <button
                   v-for="option in calcSpeciesGroups"
                   :key="option.id"
                   type="button"
-                  class="calc-selector-menu-item"
+                  class="calc-selector-menu-item ui-press ui-compact ui-choice"
                   :aria-pressed="calcSpeciesGroup === option.id"
                   @click="calcSelectSpeciesGroup(option.id)"
                 >
@@ -799,8 +823,9 @@ const formatPercent = (probability) => {
             </div>
             <div class="calc-species-item-col">
               <button
+                ref="calcSpeciesTrigger"
                 type="button"
-                class="calc-selector-chip calc-selector-chip--dropdown"
+                class="calc-selector-chip calc-selector-chip--dropdown btn-app btn-app--ghost btn-app--sm"
                 :aria-label="'物種：' + calcCurrentSpeciesLabel"
                 :aria-expanded="calcSpeciesMenuOpen"
                 aria-controls="calc-menu-species"
@@ -809,12 +834,17 @@ const formatPercent = (probability) => {
                 <span>{{ calcCurrentSpeciesLabel }}</span>
                 <span class="calc-selector-arrow" aria-hidden="true">⌄</span>
               </button>
-              <div v-show="calcSpeciesMenuOpen" id="calc-menu-species" class="calc-selector-menu">
+              <div
+                id="calc-menu-species"
+                class="calc-selector-menu"
+                :class="{ 'calc-selector-menu--open': calcSpeciesMenuOpen }"
+                :inert="!calcSpeciesMenuOpen"
+              >
                 <button
                   v-for="option in calcSpeciesOptions"
                   :key="option"
                   type="button"
-                  class="calc-selector-menu-item"
+                  class="calc-selector-menu-item ui-press ui-compact ui-choice"
                   :aria-pressed="calcSp === option"
                   @click="calcSelectSpecies(option)"
                 >
@@ -830,7 +860,7 @@ const formatPercent = (probability) => {
           <div class="calc-help-btn-wrapper">
             <button
               type="button"
-              class="calc-help-btn"
+              class="calc-help-btn btn-app btn-app--text btn-app--sm"
               :aria-expanded="calcActiveInfo === 'types'"
               aria-controls="calc-inline-info"
               @click="toggleCalcInfo('types')"
@@ -839,7 +869,7 @@ const formatPercent = (probability) => {
             </button>
             <button
               type="button"
-              class="calc-help-btn"
+              class="calc-help-btn btn-app btn-app--text btn-app--sm"
               :aria-expanded="calcActiveInfo === 'poly'"
               aria-controls="calc-inline-info"
               @click="toggleCalcInfo('poly')"
@@ -847,82 +877,77 @@ const formatPercent = (probability) => {
               多遺傳說明
             </button>
           </div>
-          <div class="calc-help-hint">
-            <span class="calc-help-hint-line">
-              <span class="calc-help-hint-text">其中一張選擇子代時為反向匹配</span>
-            </span>
-            <span class="calc-help-hint-line">
-              <span class="calc-help-hint-text">預期子代所需要的親代為何</span>
-            </span>
+        </div>
+        <div
+          id="calc-inline-info"
+          class="ui-disclosure"
+          :data-expanded="!!calcActiveInfo"
+          :inert="!calcActiveInfo"
+        >
+          <div class="ui-disclosure-clip">
+            <section class="calc-info-inline" aria-labelledby="calc-info-title">
+              <h3 id="calc-info-title">
+                {{ calcInfoContent === 'types' ? '基因觀念' : '多基因與選育品系' }}
+              </h3>
+              <div v-if="calcInfoContent === 'types'" class="calc-info-notes">
+                <p>
+                  ⚠️ 提醒：
+                  不同物種的遺傳法則與基因交互作用（如等位基因）可能存在差異，請依據對應物種的專屬基因庫進行判讀。
+                </p>
+                <section class="calc-info-note">
+                  <h4>完全顯性</h4>
+                  <p>
+                    只要遺傳到一份基因，就會在視覺上表現出來。其最大特徵是：單基因與雙基因的外觀表現完全相同，不存在進階的超級型態。
+                  </p>
+                </section>
+                <section class="calc-info-note">
+                  <h4>不完全顯性 / 共顯性</h4>
+                  <p>
+                    只要帶有一份基因就會改變外觀。若同時遺傳到兩份相同的基因，則會疊加表現出更極端的「超級」型態。
+                  </p>
+                </section>
+                <section class="calc-info-note">
+                  <h4>隱性</h4>
+                  <p>
+                    必須同時具備兩份相同的基因，才能在視覺上表現出來。若體內只有一份隱性基因，外觀會與普通原色無異，這在繁育上被稱為「帶基因
+                    (Het)」。
+                  </p>
+                </section>
+              </div>
+
+              <div v-else class="calc-info-notes calc-info-notes--poly">
+                <p>
+                  多基因特徵無法用單基因遺傳機率推算。繁育者透過多代選育強化體色或紋路，子代的表現仍有差異。
+                </p>
+                <section class="calc-info-note">
+                  <h4>體色強化</h4>
+                  <p>透過選育讓特定底色加深、提亮或擴大覆蓋面積。</p>
+                  <p>常見舉例：豹紋/肥尾守宮的橘化、黑夜；豬鼻蛇的極端紅、綠。</p>
+                </section>
+                <section class="calc-info-note">
+                  <h4>紋路改造</h4>
+                  <p>透過代代挑選，改變頭部、背部或尾部的斑塊排列與粗細。</p>
+                  <p>常見舉例：豹紋守宮的土匪、直線；豬鼻蛇的老虎、雙斑。</p>
+                </section>
+              </div>
+            </section>
           </div>
         </div>
-        <section
-          v-show="calcActiveInfo"
-          id="calc-inline-info"
-          class="calc-info-inline"
-          aria-labelledby="calc-info-title"
-        >
-          <h3 id="calc-info-title">
-            {{ calcActiveInfo === 'types' ? '基因觀念' : '多基因與選育品系' }}
-          </h3>
-          <div v-if="calcActiveInfo === 'types'" class="calc-info-notes">
-            <p>
-              ⚠️ 提醒：
-              不同物種的遺傳法則與基因交互作用（如等位基因）可能存在差異，請依據對應物種的專屬基因庫進行判讀。
-            </p>
-            <section class="calc-info-note">
-              <h4>完全顯性</h4>
-              <p>
-                只要遺傳到一份基因，就會在視覺上表現出來。其最大特徵是：單基因與雙基因的外觀表現完全相同，不存在進階的超級型態。
-              </p>
-            </section>
-            <section class="calc-info-note">
-              <h4>不完全顯性 / 共顯性</h4>
-              <p>
-                只要帶有一份基因就會改變外觀。若同時遺傳到兩份相同的基因，則會疊加表現出更極端的「超級」型態。
-              </p>
-            </section>
-            <section class="calc-info-note">
-              <h4>隱性</h4>
-              <p>
-                必須同時具備兩份相同的基因，才能在視覺上表現出來。若體內只有一份隱性基因，外觀會與普通原色無異，這在繁育上被稱為「帶基因
-                (Het)」。
-              </p>
-            </section>
-          </div>
-
-          <div v-else class="calc-info-notes calc-info-notes--poly">
-            <p>
-              多基因特徵無法用單基因遺傳機率推算。繁育者透過多代選育強化體色或紋路，子代的表現仍有差異。
-            </p>
-            <section class="calc-info-note">
-              <h4>體色強化</h4>
-              <p>透過選育讓特定底色加深、提亮或擴大覆蓋面積。</p>
-              <p>常見舉例：豹紋/肥尾守宮的橘化、黑夜；豬鼻蛇的極端紅、綠。</p>
-            </section>
-            <section class="calc-info-note">
-              <h4>紋路改造</h4>
-              <p>透過代代挑選，改變頭部、背部或尾部的斑塊排列與粗細。</p>
-              <p>常見舉例：豹紋守宮的土匪、直線；豬鼻蛇的老虎、雙斑。</p>
-            </section>
-          </div>
-        </section>
       </section>
     </div>
 
-    <section
-      class="calc-stage calc-stage--parents"
-      role="region"
-      aria-labelledby="calc-stage-parents-title"
-    >
-      <header class="calc-stage-heading">
-        <span>02</span>
-        <div>
-          <h2 id="calc-stage-parents-title">設定雙親基因</h2>
-        </div>
-      </header>
+    <section class="parents" role="region" aria-labelledby="calc-stage-parents-title">
+      <div class="pair-label">
+        <h2 id="calc-stage-parents-title">
+          {{ calcIsReverseMode ? '設定親代與目標子代' : '設定雙親基因' }}
+        </h2>
+        <button class="btn-app btn-app--text btn-app--sm" type="button" @click="showResults">
+          查看結果 ↓
+        </button>
+      </div>
       <div class="calc-mobile-parents" aria-label="切換親代設定">
         <button
+          class="ui-press ui-compact ui-choice"
           v-for="parent in calcParentCards"
           :key="parent.key"
           type="button"
@@ -941,7 +966,15 @@ const formatPercent = (probability) => {
           :class="{ 'mobile-parent-inactive': activeParent !== parent.key }"
         >
           <div class="calc-p-header">
-            <div class="calc-role-switch">
+            <span class="parent-label">
+              {{ calcCardRoles[parent.key] === 'child' ? '子代' : parent.icon }}　{{
+                parent.key === 'Male' ? 'A' : 'B'
+              }}
+            </span>
+            <div
+              class="calc-role-switch ui-segments"
+              :style="{ '--selected': calcCardRoles[parent.key] === 'child' ? 1 : 0 }"
+            >
               <button
                 type="button"
                 :class="[
@@ -965,11 +998,27 @@ const formatPercent = (probability) => {
           </div>
 
           <div class="calc-p-body">
-            <div class="calc-selected-summary">{{ calcSelectedGeneSummary(parent.key) }}</div>
+            <div class="selection">
+              <div class="calc-selected-summary">{{ calcSelectedGeneSummary(parent.key) }}</div>
+              <button
+                v-if="getGeneListBySex(parent.key).length"
+                class="btn-app btn-app--text btn-app--sm"
+                type="button"
+                :aria-label="
+                  '清空' +
+                  (calcCardRoles[parent.key] === 'child' ? '子代' : parent.label + '方') +
+                  '基因'
+                "
+                @click="setGeneListBySex(parent.key, [])"
+              >
+                清空
+              </button>
+            </div>
 
             <div class="calc-gene-category-panel">
               <div class="calc-gene-category-list">
                 <button
+                  class="ui-press ui-compact ui-choice"
                   v-for="category in calcDisplayCategories"
                   :key="`${parent.key}-${category.id}`"
                   type="button"
@@ -1000,7 +1049,8 @@ const formatPercent = (probability) => {
                         v-for="morph in calcPresetMorphs"
                         :key="`${parent.key}-morph-${morph.id}`"
                         type="button"
-                        class="calc-dd-item"
+                        class="calc-dd-item ui-press ui-compact ui-choice"
+                        :aria-pressed="calcMatchedMorph(parent.key)?.id === morph.id"
                         :class="{ selected: calcMatchedMorph(parent.key)?.id === morph.id }"
                         @click="calcApplyMorph(parent.key, morph)"
                       >
@@ -1042,6 +1092,9 @@ const formatPercent = (probability) => {
                         @keydown.space.prevent="calcToggleGene(gene.id, parent.key)"
                       >
                         <div class="calc-dd-item-main">
+                          <span aria-hidden="true" class="tick">
+                            {{ calcIsGeneSelected(gene.id, parent.key) ? '✓' : '+' }}
+                          </span>
                           <span>{{ gene.name }}</span>
                         </div>
                       </div>
@@ -1054,6 +1107,7 @@ const formatPercent = (probability) => {
                         @click.stop
                       >
                         <button
+                          class="ui-press ui-compact ui-choice"
                           v-if="gene.type === CALC_TYPES.REC"
                           type="button"
                           :aria-pressed="
@@ -1079,6 +1133,7 @@ const formatPercent = (probability) => {
                           Het
                         </button>
                         <button
+                          class="ui-press ui-compact ui-choice"
                           v-else-if="gene.type === CALC_TYPES.CODOM"
                           type="button"
                           :aria-pressed="
@@ -1123,14 +1178,41 @@ const formatPercent = (probability) => {
       aria-label="配對結果"
     >
       <header class="calc-result-heading">
-        <span class="calc-result-index">03</span>
-        <div>
-          <span class="calc-kicker">RESULT MATRIX</span>
-          <h2>配對結果</h2>
-        </div>
+        <h2>配對結果</h2>
         <span class="calc-result-mode">{{ calcIsReverseMode ? '反向匹配' : '子代機率' }}</span>
       </header>
-
+      <div v-if="peakProbability != null" class="readout">
+        <div class="ring">
+          <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke-width="8">
+            <circle cx="50" cy="50" r="44" stroke="var(--bd)" />
+            <circle
+              class="arc"
+              cx="50"
+              cy="50"
+              r="44"
+              stroke="var(--pri)"
+              pathLength="100"
+              stroke-dasharray="100"
+              :stroke-dashoffset="100 * (1 - peakProbability)"
+              transform="rotate(-90 50 50)"
+            />
+          </svg>
+          <strong>
+            {{ percent(peakProbability) }}
+            <small>%</small>
+          </strong>
+        </div>
+        <div>
+          <strong>{{ calcIsReverseMode ? '最高匹配機率' : '最高子代機率' }}</strong>
+          <p>
+            {{
+              calcIsReverseMode
+                ? calcReverseMatches.length + ' 組建議配對'
+                : calcAllOutcomes.length + ' 種可能結果'
+            }}
+          </p>
+        </div>
+      </div>
       <div v-if="calcIsReverseMode || calcResult" class="calc-result-area">
         <div v-if="calcModelConflict" class="calc-warn" role="alert">{{ calcModelConflict }}</div>
         <template v-else-if="calcIsReverseMode">
@@ -1163,36 +1245,26 @@ const formatPercent = (probability) => {
             </h3>
             <div class="calc-res-card-grid">
               <div
-                v-for="(match, idx) in calcReverseMatches"
-                :key="`reverse-${idx}`"
+                v-for="match in calcReverseMatches"
+                :key="JSON.stringify([match.genes, match.childLabel])"
                 class="calc-reverse-card"
-                style="cursor: pointer"
               >
                 <div style="flex: 1">
                   <div style="font-size: 0.95rem; font-weight: 500; color: var(--txt); margin: 0">
                     {{ match.label }}
                   </div>
                   <button
-                    class="calc-apply-pair"
+                    class="calc-apply-pair btn-app btn-app--secondary btn-app--sm"
                     type="button"
                     @click="calcApplyRecommendedParent(match.genes)"
                   >
                     套用此配對
                   </button>
                 </div>
-                <div style="text-align: right; margin-left: 12px">
-                  <div
-                    style="
-                      font-size: 1.4rem;
-                      font-weight: bold;
-                      color: var(--pri);
-                      margin-bottom: 4px;
-                    "
-                  >
-                    {{ formatPercent(match.prob) }}
-                    <small style="font-size: 0.8rem">%</small>
-                  </div>
-                  <div style="font-size: 0.9rem; color: #666">出現 {{ match.childLabel }}</div>
+                <div class="match-outcome">出現 {{ match.childLabel }}</div>
+                <strong class="calc-prob-val">{{ percent(match.prob) }}%</strong>
+                <div class="meter" aria-hidden="true">
+                  <i :style="{ transform: 'scaleX(' + match.prob + ')' }"></i>
                 </div>
               </div>
             </div>
@@ -1201,16 +1273,23 @@ const formatPercent = (probability) => {
 
         <template v-else>
           <div v-if="calcIsShowingRecommended" class="calc-reverse-return">
-            <button type="button" @click="calcReturnToReverse">← 返回反向匹配</button>
+            <span class="ui-refresh" role="status">✓ 已套用建議配對</span>
+            <button
+              class="btn-app btn-app--secondary btn-app--sm"
+              type="button"
+              @click="calcReturnToReverse"
+            >
+              ← 返回反向匹配
+            </button>
           </div>
 
           <div v-if="calcResult.warning" class="calc-warn">
-            <div style="font-size: 1.8rem; line-height: 1">⚠️</div>
+            <strong>配對提醒</strong>
             <div style="white-space: pre-line">{{ formatWarningText(calcResult.warning) }}</div>
           </div>
 
           <div v-if="calcResult.notices && calcResult.notices.length" class="calc-notice">
-            <div style="font-size: 1.8rem; line-height: 1">ℹ️</div>
+            <strong>機率判讀</strong>
             <div>
               <div v-for="n in calcResult.notices" :key="n">• {{ n }}</div>
             </div>
@@ -1219,18 +1298,16 @@ const formatPercent = (probability) => {
           <div class="calc-results-grouped">
             <div v-if="calcAllOutcomes.length" class="calc-res-card-grid">
               <div
-                v-for="(o, idx) in calcAllOutcomes"
-                :key="idx"
+                v-for="o in calcAllOutcomes"
+                :key="JSON.stringify([o.fullLabel, o.description])"
                 :class="[
                   'calc-res-card',
                   { lethal: o.description && o.description.includes('致死') }
                 ]"
               >
-                <div class="calc-prob-box">
-                  <div class="calc-prob-val">
-                    {{ formatPercent(o.prob) }}
-                    <small style="font-size: 0.8rem">%</small>
-                  </div>
+                <strong class="calc-prob-val">{{ percent(o.prob) }}%</strong>
+                <div class="meter" aria-hidden="true">
+                  <i :style="{ transform: 'scaleX(' + o.prob + ')' }"></i>
                 </div>
                 <div class="calc-res-info" style="display: flex; align-items: center">
                   <div class="calc-res-name" style="margin: 0; line-height: 1.4">
@@ -1243,2400 +1320,657 @@ const formatPercent = (probability) => {
         </template>
       </div>
       <div v-else class="calc-result-empty">
-        <strong>結果會顯示在這裡</strong>
+        <svg class="cross" viewBox="0 0 240 118" fill="none" aria-hidden="true">
+          <g stroke="var(--bd)" stroke-width="2">
+            <path d="M60 26V52H180V26M120 52V76M35 97V76H205V97M92 76V97M148 76V97" />
+          </g>
+          <g v-for="x in [60, 180]" :key="x">
+            <circle :cx="x" cy="24" r="18" stroke="var(--pri)" stroke-width="2" />
+            <path :d="'M' + x + ' 6a18 18 0 0 0 0 36z'" fill="var(--pri)" />
+          </g>
+          <g v-for="(x, i) in [35, 92, 148, 205]" :key="x">
+            <circle
+              :cx="x"
+              cy="98"
+              r="13"
+              fill="var(--card-bg-solid)"
+              stroke="var(--pri)"
+              stroke-width="2"
+            />
+            <circle v-if="i === 0" :cx="x" cy="98" r="13" fill="var(--pri)" />
+            <path v-else-if="i !== 3" :d="'M' + x + ' 85a13 13 0 0 0 0 26z'" fill="var(--pri)" />
+          </g>
+        </svg>
+        <strong>選擇基因，立即試算</strong>
         <span>完成雙親基因設定後，可在此比較機率、Het 與致死組合警示。</span>
+        <button
+          v-if="exampleGene"
+          class="btn-app btn-app--primary"
+          type="button"
+          @click="applyExample"
+        >
+          試算雙親皆帶有 {{ exampleGene.name }} Het
+        </button>
+      </div>
+    </section>
+    <section class="tips">
+      <h2>怎麼使用配對工作台？</h2>
+      <div>
+        <strong>設定帶因</strong>
+        <p>選取隱性基因後，若個體只帶有一份，請再選 Het。</p>
+      </div>
+      <div>
+        <strong>反向匹配</strong>
+        <p>將其中一方切換為子代，設定想要的表現，查看另一方的建議基因。</p>
+      </div>
+      <div>
+        <strong>判讀結果</strong>
+        <p>每個百分比代表單次繁殖的理論機率。多基因特徵請搭配選育紀錄判斷。</p>
       </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-/*
-  計算機頁面樣式
-  顏色盡量沿用全站 CSS 變數，避免直接寫死色碼。
-*/
-.calc-container {
-  max-width: 1100px;
-  margin: 0 auto;
-  position: relative;
-  padding-top: 15px;
-}
-
-.calc-heading-block {
-  max-width: 760px;
-  margin-bottom: 18px;
-}
-.calc-kicker {
-  color: var(--pri);
-  font-size: 0.7rem;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-}
-.calc-heading-block h1 {
-  margin: 8px 0;
+.lab {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --wash: color-mix(in srgb, var(--pri) 8%, var(--bg-dark));
   color: var(--txt);
-  font-size: clamp(2rem, 5vw, 4rem);
-  line-height: 1;
-  letter-spacing: -0.055em;
-}
-.calc-heading-block p {
-  max-width: 62ch;
-  margin: 0;
-  color: var(--txt-muted);
-  line-height: 1.65;
-}
-.calc-stage-rail {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  margin: 0 0 22px;
-  padding: 1px;
-  list-style: none;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-md);
-  background: var(--bd);
-  overflow: hidden;
+  grid-template-columns: minmax(0, 2.2fr) minmax(320px, 1fr);
+  gap: 18px 24px;
+  align-items: start;
+  padding-block: clamp(18px, 2vw, 40px) 40px;
 }
-.calc-stage-rail li {
+.calc-header,
+.tips {
+  grid-column: 1/-1;
+}
+.lab-head,
+.setup,
+.calc-help-btn-wrapper,
+.pair-label,
+.calc-p-header,
+.selection,
+.calc-result-heading,
+.readout,
+.calc-reverse-return {
   display: flex;
-  gap: 10px;
   align-items: center;
-  padding: 12px 14px;
-  background: var(--card-bg-solid);
-  color: var(--txt-muted);
-  font-size: 0.82rem;
-  font-weight: 800;
-}
-.calc-stage-rail span {
-  color: var(--pri);
-  font-variant-numeric: tabular-nums;
-}
-
-.calc-header {
-  text-align: center;
-  margin-bottom: 0;
-}
-/* h1 重設：visually 與舊版 div 完全一致（無 margin、繼承字級顏色，由外層 .calc-top-desc 等決定樣式） */
-.seo-hint {
-  margin: 0;
-  padding: 0;
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: inherit;
-  color: inherit;
-  text-align: inherit;
-  letter-spacing: inherit;
-}
-.calc-top-desc {
-  text-align: center;
-  color: var(--pri);
-  font-weight: 700;
-  margin-bottom: 0;
-  font-size: 0.95rem;
-  letter-spacing: 1px;
-}
-.calc-sub-desc {
-  text-align: center;
-  color: var(--txt);
-  opacity: 0.6;
-  font-size: 0.85rem;
-  margin-bottom: 0;
-}
-
-.calc-species-selector {
-  display: flex;
-  flex-direction: column;
   gap: 12px;
-  margin: 20px 0 16px;
+  justify-content: space-between;
 }
-.calc-species-row {
+.lab-head {
+  flex-wrap: wrap;
+}
+.eyebrow {
+  font: 700 12px/1.5 var(--font-body-zh);
+  letter-spacing: 0.14em;
+  color: var(--pri);
+  margin: 0 0 6px;
+}
+#main-content .lab-head h1 {
+  margin: 0 !important;
+}
+.lab h2 {
+  font: 700 clamp(21px, 1.7vw, 32px)/1.35 var(--font-heading-zh);
+  margin: 0;
+}
+.lab p:not(.eyebrow) {
+  line-height: 1.7;
+  font-size: 15px;
+  margin: 6px 0 0;
+  color: var(--txt-muted);
+}
+.setup {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: var(--soft);
+  row-gap: 0;
+}
+.calc-species-row,
+.calc-parent-grid,
+.calc-dd-grid,
+.calc-mobile-parents {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  align-items: start;
 }
-.calc-species-group-col,
-.calc-species-item-col {
+.calc-species-selector {
   min-width: 0;
-  display: flex;
-  justify-content: flex-start;
+  width: min(50%, 560px);
 }
-.calc-selector-dropdown {
+.calc-species-row > div {
   position: relative;
-  width: 100%;
 }
-.calc-selector-chip,
-.calc-selector-menu-item,
-.calc-help-btn,
-.calc-role-chip,
-.calc-category-chip,
-.calc-dd-item,
-.calc-dd-badge,
-.calc-add-btn,
-.calc-dd-group-btn,
-.calc-mode-btn,
-.calc-reverse-close {
-  min-height: var(--control-min-height);
-}
-
-.calc-selector-chip:focus-visible,
-.calc-selector-menu-item:focus-visible,
-.calc-help-btn:focus-visible,
-.calc-role-chip:focus-visible,
-.calc-category-chip:focus-visible,
-.calc-dd-item-row--trigger:focus-visible,
-.calc-dd-badge:focus-visible,
-.calc-add-btn:focus-visible,
-.calc-dd-group-btn:focus-visible,
-.calc-mode-btn:focus-visible,
-.calc-reverse-card:focus-visible,
-.calc-reverse-close:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-
 .calc-selector-chip {
-  padding: 10px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg);
-  color: var(--txt);
-  font-weight: 700;
-  font-size: 0.9rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: 0.2s;
-  margin: 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-selector-chip:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-  }
-}
-.calc-selector-chip.active {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(255, 69, 0, 0.18);
-}
-.calc-selector-chip--species {
-  min-width: 110px;
-}
-.calc-selector-chip--dropdown {
   width: 100%;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  text-align: left;
-}
-.calc-selector-arrow {
-  flex-shrink: 0;
-  font-size: 0.7rem;
 }
 .calc-selector-menu {
   position: absolute;
-  top: calc(100% + 8px);
+  z-index: 65;
+  top: calc(100% + 6px);
   left: 0;
   right: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  padding: 6px;
+  background: var(--card-bg-solid);
   border: 1px solid var(--bd);
-  border-radius: 14px;
-  background: var(--card-bg);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 12px 26px #0002;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 -4px;
+  pointer-events: none;
+}
+.calc-selector-menu--open {
+  visibility: visible;
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
 }
 .calc-selector-menu-item {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--txt);
-  font-size: 0.85rem;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: 0.2s;
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-selector-menu-item:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-    background: rgba(255, 69, 0, 0.05);
-  }
-}
-.calc-selector-menu-item.active {
-  border-color: var(--pri);
-  color: var(--pri);
-  background: rgba(255, 69, 0, 0.08);
-}
-
-.calc-helper-btns {
   display: flex;
   justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-  margin: 0;
-  align-items: center;
-}
-.calc-help-btn-wrapper {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.calc-help-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 12px;
-  border-radius: 20px;
-  border: 1px dashed var(--bd);
-  font-size: 0.85rem;
-  color: var(--txt);
-  opacity: 0.7;
-  cursor: pointer;
-  transition: 0.2s;
-  background: var(--card-bg);
-  font-family: inherit;
-  line-height: 1.4;
-  margin: 0;
-  white-space: nowrap;
-}
-.calc-help-hint {
-  font-size: 0.85rem;
-  color: var(--txt);
-  opacity: 0.85;
-  font-weight: 500;
-  text-align: right;
-}
-.calc-help-hint-line {
-  display: inline;
-}
-.calc-help-hint-line + .calc-help-hint-line::before {
-  content: '，';
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-help-btn:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-    opacity: 1;
-    background: rgba(255, 69, 0, 0.05);
-  }
-}
-
-.calc-parent-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px;
-  margin-bottom: 0;
-}
-.calc-parent-card {
-  min-width: 0;
-  max-width: 100%;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  overflow: visible;
-  border-top: 3px solid var(--pri);
-  transition: 0.3s;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
-}
-.calc-p-header {
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-bottom: 1px solid var(--bd);
-}
-.calc-role-switch {
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.calc-role-chip {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg);
-  color: var(--txt);
-  font-size: 0.8rem;
-  font-family: inherit;
-  cursor: pointer;
-  transition: 0.2s;
-}
-.calc-role-chip.active {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: #fff;
-}
-
-.calc-p-body {
-  padding: 12px;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.calc-selected-summary {
+  align-items: center;
   min-height: 44px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(255, 69, 0, 0.06);
-  border: 1px solid rgba(255, 69, 0, 0.14);
+  padding: 8px 12px;
+  font-size: 15px;
   color: var(--txt);
-  font-size: 0.85rem;
-  line-height: 1.55;
+  background: none;
+  border: 0;
+  border-radius: 12px;
 }
-.calc-morph-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.calc-selector-menu-item[aria-pressed='true'] {
+  color: var(--pri);
+  background: var(--wash);
 }
-.calc-morph-chip {
-  padding: 8px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg);
-  color: var(--txt);
-  font-size: 0.76rem;
-  white-space: nowrap;
-  font-family: inherit;
-  cursor: pointer;
-  transition: 0.2s;
+#calc-inline-info {
+  flex: 0 0 100%;
+  min-width: 0;
 }
-@media (hover: hover) and (pointer: fine) {
-  .calc-morph-chip:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-  }
-}
-.calc-morph-chip.active {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(255, 69, 0, 0.18);
-}
-.calc-gene-category-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.calc-gene-category-list {
+.calc-info-notes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
 }
-.calc-category-chip {
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg);
-  color: var(--txt);
-  font-size: 0.76rem;
-  white-space: nowrap;
-  font-family: inherit;
-  cursor: pointer;
-  transition: 0.2s;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-category-chip:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-  }
-}
-.calc-category-chip.active {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(255, 69, 0, 0.18);
-}
-.calc-inline-hint {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(33, 150, 243, 0.08);
-  border: 1px solid rgba(33, 150, 243, 0.18);
-  color: var(--txt);
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-.calc-inline-hint--warn {
-  background: rgba(255, 193, 7, 0.08);
-  border-color: rgba(255, 193, 7, 0.28);
-}
-.calc-inline-panel {
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--card-bg);
-}
-.calc-dd-sub--inline {
-  padding: 8px;
-}
-
-.calc-dropdown-container {
-  position: relative;
-  z-index: 20;
-  width: 100%;
-  max-width: 100%;
-}
-.calc-add-btn {
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 10px;
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--txt);
-  font-weight: bold;
-  font-size: 0.85rem;
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  transition: 0.2s;
-  white-space: nowrap;
-  overflow: hidden;
-  opacity: 0.8;
-}
-.calc-add-btn span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding-right: 5px;
-}
-@media (hover: hover) {
-  .calc-add-btn:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-    opacity: 1;
-    box-shadow: 0 0 10px rgba(255, 69, 0, 0.1);
-  }
-}
-.calc-add-btn.open {
-  border-color: var(--pri);
-  color: var(--pri);
-  opacity: 1;
-  box-shadow: 0 0 10px rgba(255, 69, 0, 0.1);
-}
-.calc-dropdown-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  width: 100%;
-  box-sizing: border-box;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-  z-index: 100;
-  max-height: 250px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  margin-top: 0;
-}
-.calc-dd-group-btn {
-  width: 100%;
-  padding: 10px 12px;
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt);
-  opacity: 0.9;
-  font-weight: bold;
-  font-size: 0.85rem;
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  box-sizing: border-box;
-  transition: 0.2s;
-}
-@media (hover: hover) {
-  .calc-dd-group-btn:hover {
-    background: rgba(255, 69, 0, 0.05);
-    color: var(--pri);
-    opacity: 1;
-  }
-}
-.calc-dd-group-btn.active {
-  background: rgba(255, 69, 0, 0.05);
-  color: var(--pri);
-  opacity: 1;
-}
-
-.calc-dd-sub {
-  background: rgba(128, 128, 128, 0.05);
-  border-bottom: 1px solid var(--bd);
-  width: 100%;
-  box-sizing: border-box;
-}
-.calc-dd-grid {
-  display: grid;
+.calc-info-notes--poly {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
 }
-.calc-dd-item {
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  text-align: left;
-  background: transparent;
-  border: 1px solid var(--bd);
-  border-radius: 10px;
-  color: var(--txt);
-  opacity: 0.95;
-  font-size: 0.78rem;
-  cursor: pointer;
-  display: flex;
-  box-sizing: border-box;
-  line-height: 1.25;
-  transition: 0.2s;
+.calc-info-notes > p {
+  grid-column: 1/-1;
 }
-@media (hover: hover) {
-  .calc-dd-item:hover {
-    color: var(--pri);
-    opacity: 1;
-    border-color: var(--pri);
-    background: rgba(255, 69, 0, 0.05);
-  }
+.calc-info-note {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card-bg-solid);
 }
-.calc-dd-item.selected {
-  border-color: var(--pri);
-  background: rgba(255, 69, 0, 0.06);
-}
-.calc-dd-item.expanded {
-  border-color: var(--pri);
-  background: rgba(255, 69, 0, 0.08);
-}
-.calc-dd-item-row {
-  min-width: 0;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.calc-dd-item-row--trigger {
-  cursor: pointer;
-  border-radius: 6px;
-}
-.calc-dd-item-main {
-  min-width: 0;
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-.calc-dd-item-main > span:first-child {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.calc-dd-flags {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 0;
-  width: 100%;
-}
-.calc-dd-badge {
-  padding: 4px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--bd);
-  font-size: 0.68rem;
-  line-height: 1;
-  color: var(--txt);
-  background: var(--card-bg);
-  cursor: pointer;
-  font-family: inherit;
-  transition: 0.2s;
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-dd-badge:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-  }
-}
-.calc-dd-badge.active {
-  border-color: var(--pri);
-  color: var(--pri);
-  background: rgba(255, 69, 0, 0.08);
-}
-.calc-dd-combo-group {
-  padding: 8px 15px;
-  font-size: 0.8rem;
-  font-weight: bold;
-  color: var(--txt);
-  opacity: 0.7;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  border-bottom: 1px solid var(--bd);
-  width: 100%;
-  box-sizing: border-box;
-  transition: 0.2s;
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-dd-combo-group:hover {
-    color: var(--pri);
-    opacity: 1;
-    background: rgba(255, 69, 0, 0.05);
-  }
-}
-
-.calc-tag.super {
-  background: rgba(156, 39, 176, 0.1);
-  color: #ce93d8;
-  border-color: rgba(156, 39, 176, 0.4);
-  font-weight: bold;
-}
-.calc-tag.het {
-  font-size: 0.75rem;
-}
-
-.calc-result-area {
-  margin-top: 0;
-  animation: fadeUp 0.5s ease;
-  padding-bottom: 40px;
-}
-
-.calc-result-shell {
-  margin-top: 26px;
-  padding: 18px;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 100% 0%, var(--pri-glow-soft), transparent 34%), var(--card-bg);
-  box-shadow: var(--shadow-card);
-}
-.calc-result-heading {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: end;
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--bd);
-}
-.calc-result-heading h2 {
-  margin: 4px 0 0;
-  color: var(--txt);
-  font-size: 1.45rem;
-}
-.calc-result-mode {
-  padding: 5px 9px;
-  border: 1px solid var(--bd-hover);
-  border-radius: 999px;
-  color: var(--pri);
-  font-size: 0.74rem;
-  font-weight: 900;
-}
-.calc-result-empty {
-  display: grid;
-  gap: 5px;
-  padding: 34px 20px;
-  color: var(--txt);
-  text-align: center;
-}
-.calc-result-empty span {
-  color: var(--txt-muted);
-  line-height: 1.55;
-}
-/* 結果提示 */
-.calc-warn,
-.calc-notice {
-  padding: 15px;
-  border-radius: 6px;
-  margin-bottom: 15px;
-  border-left: 5px solid;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  font-weight: bold;
-  line-height: 1.5;
-  color: var(--txt);
-}
-
-.calc-warn {
-  background: rgba(244, 67, 54, 0.1);
-  border-color: #f44336;
-}
-
-.calc-notice {
-  background: rgba(255, 193, 7, 0.1);
-  border-color: #ffc107;
-}
-
-.calc-res-card {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  margin-bottom: 0;
-  display: flex;
-  overflow: visible;
-  transition: 0.3s;
-  position: relative;
-}
-.calc-reverse-card {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  margin-bottom: 0;
-  display: flex;
-  overflow: visible;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px;
-  min-height: var(--control-min-height);
-  transition: 0.3s;
-  position: relative;
-}
-.calc-reverse-card::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 0;
-  height: 0;
-  border-left: 15px solid transparent;
-  border-top: 15px solid transparent;
-  border-right: 15px solid var(--pri);
-  border-bottom: 15px solid var(--pri);
-  border-radius: 0 0 8px 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .calc-res-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-    border-color: var(--pri);
-  }
-}
-.calc-res-card.lethal {
-  border-top-color: #f44336;
-  background: rgba(244, 67, 54, 0.05);
-}
-.calc-prob-box {
-  width: 90px;
-  background: rgba(128, 128, 128, 0.05);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-right: 1px solid var(--bd);
-  flex-shrink: 0;
-  padding: 8px;
-}
-.calc-prob-val {
-  font-size: 1.4rem;
-  font-weight: 900;
-  color: var(--pri);
-  line-height: 1;
-}
-.calc-res-card.lethal .calc-prob-val {
-  color: #f44336;
-}
-.calc-res-info {
-  padding: 12px;
-  flex: 1;
-}
-.calc-res-name {
-  font-size: 1rem;
-  font-weight: bold;
-  margin-bottom: 0;
-  color: var(--txt);
-  word-break: break-word;
-}
-.calc-reverse-tier {
-  font-size: 0.8rem;
-  color: var(--txt);
-  opacity: 0.65;
-}
-
-/* Mobile View Overrides */
-@media (max-width: 768px) {
-  .calc-heading-block h1 {
-    font-size: 2.3rem;
-  }
-  .calc-stage-rail {
-    grid-template-columns: 1fr;
-  }
-  .calc-stage-rail li {
-    padding: 9px 12px;
-  }
-  .calc-result-shell {
-    margin-top: 18px;
-    padding: 12px;
-  }
-  .calc-container {
-    padding-top: 0 !important;
-    margin-top: -10px;
-  }
-  .calc-header {
-    margin-bottom: 0 !important;
-  }
-  .calc-top-desc {
-    font-size: 0.95rem;
-    margin-bottom: 0;
-  }
-  .calc-sub-desc {
-    font-size: 0.75rem;
-    margin-bottom: 0;
-    opacity: 0.8;
-    line-height: 1.2;
-  }
-
-  .calc-species-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .calc-selector-chip {
-    font-size: 0.8rem;
-    padding: 8px 12px;
-  }
-  .calc-selector-menu {
-    padding: 6px;
-    border-radius: 12px;
-  }
-  .calc-selector-menu-item {
-    font-size: 0.8rem;
-    padding: 8px 10px;
-  }
-  .calc-helper-btns {
-    display: flex;
-    width: 100%;
-    gap: 10px;
-    margin-bottom: 0;
-    padding: 0 2px;
-    align-items: center;
-    flex-wrap: nowrap;
-  }
-  .calc-help-btn-wrapper {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-  .calc-help-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    white-space: nowrap;
-    font-size: 0.8rem;
-    padding: 6px 10px;
-    border-radius: 6px;
-  }
-  .calc-help-hint {
-    display: block;
-    text-align: left;
-    font-size: 0.75rem;
-    line-height: 1.5;
-    margin-left: auto;
-  }
-  .calc-help-hint-line {
-    display: block;
-  }
-  .calc-help-hint-line + .calc-help-hint-line::before {
-    content: '';
-  }
-
-  .calc-parent-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 6px;
-    margin-bottom: 0;
-  }
-
-  .calc-parent-card {
-    overflow: visible;
-    display: flex;
-    flex-direction: column;
-    transform: none !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    border: none !important;
-  }
-
-  .calc-p-header {
-    border-radius: 8px 8px 0 0;
-    background: var(--card-bg);
-    border: 1px solid var(--bd);
-    border-bottom: none;
-    padding: 8px;
-  }
-  .calc-role-switch {
-    gap: 6px;
-  }
-
-  .calc-p-body {
-    background: var(--card-bg);
-    border: 1px solid var(--bd);
-    border-top: none;
-    border-radius: 0 0 8px 8px;
-    padding: 8px;
-    gap: 8px;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-  }
-  .calc-selected-summary {
-    min-height: 64px;
-    font-size: 0.8rem;
-    padding: 8px 10px;
-  }
-  .calc-morph-list {
-    gap: 4px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    justify-content: flex-start;
-    scrollbar-width: none;
-  }
-  .calc-morph-list::-webkit-scrollbar {
-    display: none;
-  }
-  .calc-morph-chip {
-    font-size: 0.68rem;
-    padding: 7px 8px;
-  }
-  .calc-gene-category-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .calc-category-chip {
-    width: auto;
-    font-size: 0.68rem;
-    padding: 7px 10px;
-    white-space: nowrap;
-    overflow: visible;
-    text-overflow: clip;
-    flex: 0 0 auto;
-  }
-  .calc-inline-hint {
-    font-size: 0.75rem;
-    padding: 7px 9px;
-  }
-  .calc-dd-grid {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-  .calc-dd-item {
-    padding: 8px;
-    font-size: 0.74rem;
-    flex-direction: column;
-  }
-  .calc-dd-item-row {
-    gap: 3px;
-  }
-  .calc-dd-badge {
-    font-size: 0.62rem;
-    padding: 4px 6px;
-  }
-  .calc-dd-flags {
-    display: none !important;
-    margin-top: 0;
-  }
-  .calc-dd-item.mobile-expanded .calc-dd-flags {
-    display: flex !important;
-  }
-
-  .calc-dropdown-container {
-    position: static;
-  }
-  .calc-add-btn {
-    width: 100%;
-    padding: 10px;
-    font-size: 0.85rem;
-    text-align: center;
-    justify-content: center;
-  }
-
-  .calc-dropdown-menu {
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important;
-    width: 85% !important;
-    max-height: 75vh !important;
-    height: auto !important;
-    z-index: 2147483647 !important;
-    border-radius: 12px !important;
-    border: 1px solid var(--bd) !important;
-    background: var(--card-bg);
-    padding: 0 !important;
-    overflow-y: auto;
-    display: block;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4) !important;
-    will-change: transform, opacity;
-    backface-visibility: hidden;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .mobile-close-x {
-    font-size: 1.5rem;
-    cursor: pointer;
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: rgba(128, 128, 128, 0.1);
-  }
-
-  .mobile-close-hint {
-    display: flex !important;
-    position: sticky !important;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 50px;
-    background: var(--card-bg);
-    border-bottom: 1px solid var(--bd);
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 15px;
-    z-index: 100000;
-    font-weight: bold;
-    color: var(--txt);
-    border-radius: 12px 12px 0 0;
-  }
-
-  .calc-dd-group-btn {
-    padding: 15px;
-    font-size: 1rem;
-    border-bottom: 1px solid var(--bd);
-  }
-
-  .calc-result-area {
-    padding-bottom: 80px;
-  }
-  .calc-res-card {
-    flex-direction: row;
-    align-items: center;
-    padding: 5px;
-    min-height: 70px;
-  }
-  .calc-prob-box {
-    width: 60px;
-    height: 100%;
-    border-right: 1px solid var(--bd);
-    border-bottom: none;
-    background: transparent;
-    padding: 0 5px;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0;
-  }
-  .calc-res-info {
-    padding: 5px 10px;
-    overflow: hidden;
-  }
-}
-
-@media (min-width: 769px) {
-  .mobile-close-hint {
-    display: none !important;
-  }
-}
-
-.dropdown-anim-enter-active,
-.dropdown-anim-leave-active {
-  transition: all 0.2s ease-out;
-}
-.dropdown-anim-enter-from,
-.dropdown-anim-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-@media (max-width: 768px) {
-  .dropdown-anim-enter-active {
-    animation: mobile-zoom-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  .dropdown-anim-leave-active {
-    transition:
-      opacity 0.2s ease,
-      transform 0.2s ease;
-  }
-  .dropdown-anim-enter-from,
-  .dropdown-anim-leave-to {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.9) !important;
-  }
-}
-
-@keyframes mobile-zoom-in {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.85);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-.slide-anim-enter-active,
-.slide-anim-leave-active {
-  transition: all 0.2s ease;
-  max-height: 500px;
-  overflow: hidden;
-}
-.slide-anim-enter-from,
-.slide-anim-leave-to {
-  opacity: 0;
-  max-height: 0;
-}
-
-/* 卡片資訊區 */
-.calc-mode-selector {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 20px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.calc-mode-btn {
-  padding: 10px 18px;
-  border: 2px solid var(--bd);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--txt);
-  cursor: pointer;
-  transition: color var(--transition), background-color var(--transition), border-color var(--transition);
-  font-weight: 700;
-  font-size: 0.9rem;
-  font-family: inherit;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .calc-mode-btn:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-  }
-}
-
-.calc-mode-btn.active {
-  background: var(--pri);
-  color: #fff;
-  border-color: var(--pri);
-  box-shadow: 0 4px 12px rgba(255, 69, 0, 0.3);
-}
-
-/* 結果卡強化 */
-.calc-reverse-mode {
-  margin-bottom: 25px;
-}
-
-.calc-outcome-preview {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 10px;
-  padding: 20px;
-  border-top: 3px solid var(--pri);
-}
-
-.calc-outcome-preview h3 {
-  color: var(--txt);
-  font-size: 1.2rem;
-  font-weight: 900;
-  margin: 0 0 10px 0;
-}
-
-.calc-outcome-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.calc-outcome-preview-item {
-  padding: 15px;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color var(--transition), border-color var(--transition);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .calc-outcome-preview-item:hover {
-    border-color: var(--pri);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  }
-}
-
-.calc-outcome-preview-item.tier-1 {
-  border-left: 4px solid var(--pri);
-  background: rgba(255, 69, 0, 0.08);
-  font-weight: 700;
-}
-
-.calc-outcome-preview-item.tier-2 {
-  border-left: 2px solid var(--pri);
-}
-
-.calc-outcome-preview-item.tier-3 {
-  border-left: 1px solid var(--bd);
-  opacity: 0.7;
-}
-
-.calc-outcome-preview-item.selected {
-  border: 2px solid var(--pri);
-  box-shadow: 0 0 12px rgba(255, 69, 0, 0.3);
-}
-
-/* 結果卡狀態樣式 */
-.calc-reverse-parents-panel {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--card-bg);
-  border-top: 2px solid var(--pri);
-  border-radius: 20px 20px 0 0;
-  padding: 20px;
-  max-height: 70vh;
-  overflow-y: auto;
-  z-index: 100;
-  box-shadow: 0 -5px 30px rgba(0, 0, 0, 0.15);
-  animation: slideUp 0.3s ease;
-}
-
-.calc-reverse-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 20px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid var(--bd);
-}
-
-.calc-reverse-panel-header h3 {
-  margin: 0 0 5px 0;
-  font-size: 1.2rem;
-  word-break: break-word;
-  white-space: normal;
-}
-
-.calc-reverse-close {
-  background: transparent;
-  border: none;
-  font-size: 1.5rem;
-  cursor: pointer;
-  color: var(--txt);
-  opacity: 0.6;
-  transition: 0.2s;
-  padding: 5px;
-  line-height: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .calc-reverse-close:hover {
-    opacity: 1;
-    color: var(--pri);
-    transform: scale(1.1);
-  }
-}
-
-.calc-reverse-panel-content {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.panel-anim-enter-active,
-.panel-anim-leave-active {
-  transition: opacity var(--transition), transform var(--transition);
-}
-
-.panel-anim-enter-from,
-.panel-anim-leave-to {
-  transform: translateY(100%);
-  opacity: 0;
-}
-
-@media (max-width: 768px) {
-  .calc-reverse-parents-panel {
-    padding: 15px;
-    max-height: 60vh;
-  }
-
-  .calc-reverse-panel-header {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .calc-reverse-close {
-    position: absolute;
-    top: 10px;
-    right: 15px;
-  }
-}
-
-/* 詳細資料區 */
-.calc-res-card-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-  margin-bottom: 0;
-}
-
-.calc-res-card-grid-tier2 {
-  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-}
-
-.calc-res-card-grid-tier3 {
-  grid-template-columns: 1fr;
-}
-
-/* Tier 1: 擃?? */
-.calc-res-card.tier-1 {
-  border-left: 4px solid var(--pri) !important;
-  background: rgba(255, 69, 0, 0.08) !important;
-  min-height: 90px;
-  position: relative;
-}
-
-.calc-res-card.tier-1::before {
-  content: '結果';
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: rgba(255, 69, 0, 0.2);
-  color: var(--pri);
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: bold;
-  z-index: 1;
-}
-
-.calc-res-card.tier-1 .calc-res-name {
-  font-weight: 900 !important;
-  font-size: 1.05rem !important;
-}
-
-.calc-res-card.tier-1 .calc-prob-val {
-  color: var(--pri);
-  font-size: 1.5rem !important;
-}
-
-/* Tier 2: 銝剖?? */
-.calc-res-card.tier-2 {
-  border-left: 2px solid var(--pri) !important;
-  background: var(--card-bg) !important;
-}
-
-.calc-res-card.tier-2 .calc-prob-val {
-  color: var(--pri);
-}
-
-/* Tier 3: 雿?? */
-.calc-res-card.tier-3 {
-  border-left: 1px solid var(--bd) !important;
-  background: rgba(128, 128, 128, 0.03) !important;
-  opacity: 0.8;
-}
-
-.calc-res-card.tier-3 .calc-prob-val {
-  color: var(--txt);
-  opacity: 0.6;
-}
-
-.calc-res-card.tier-3 .calc-res-name {
-  opacity: 0.7;
-}
-
-/* 結果區塊間距 */
-.calc-results-tier-1,
-.calc-results-tier-2,
-.calc-results-tier-3 {
-  margin-bottom: 20px;
-}
-
-.calc-results-grouped {
-  /* 右上角標記 */
-}
-
-/* 行動版細節調整 */
-@media (max-width: 768px) {
-  .calc-mode-selector {
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .calc-mode-btn {
-    width: 100%;
-    padding: 12px;
-  }
-
-  .calc-res-card-grid-tier2 {
-    grid-template-columns: 1fr;
-  }
-
-  .calc-res-card.tier-1 {
-    min-height: 70px;
-  }
-
-  .calc-res-card.tier-1::before {
-    font-size: 0.7rem;
-    padding: 3px 8px;
-  }
-
-  .calc-outcome-preview-item {
-    padding: 12px;
-  }
-}
-
-/* 動畫 */
-.calc-res-card.lethal .calc-prob-val {
-  color: #f44336 !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .calc-selector-chip,
-  .calc-selector-menu-item,
-  .calc-help-btn,
-  .calc-role-chip,
-  .calc-category-chip,
-  .calc-dd-item,
-  .calc-dd-badge,
-  .calc-add-btn,
-  .calc-dd-group-btn,
-  .calc-mode-btn,
-  .calc-reverse-card,
-  .calc-reverse-close,
-  .calc-result-area,
-  .calc-reverse-parents-panel,
-  .dropdown-anim-enter-active,
-  .dropdown-anim-leave-active,
-  .panel-anim-enter-active,
-  .panel-anim-leave-active,
-  .slide-anim-enter-active,
-  .slide-anim-leave-active {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-/* 計算工具改以清楚分區與資料層級呈現，結果分級語意不變。 */
-.calculator-page,
-.calc-tool-nav,
-.calc-main-card,
-.calc-result-area,
-.calc-reverse-card,
-.calc-res-card,
-.calc-gene-category-panel {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.calc-title,
-.calc-section-title,
-.calc-result-title {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.03em;
-}
-
-.calc-mode-btn,
-.calc-selector-chip,
-.calc-add-btn,
-.calc-dd-item,
-.calc-role-chip {
-  border-radius: 2px;
-  box-shadow: none;
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .calc-res-card:hover,
-  .calc-reverse-card:hover {
-    transform: none;
-    box-shadow: none;
-  }
-}
-
-/* 計算工作台以方形控制與細線分區呈現，保留原有計算與鍵盤流程。 */
-.calc-selector-menu,
-.calc-parent-card,
-.calc-role-switch,
-.calc-gene-category-panel,
-.calc-result-shell,
-.calc-result-area,
-.calc-result-empty,
-.calc-res-card,
-.calc-reverse-card {
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
-.calc-document-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  grid-column: 1 / -1;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.calc-document-meta span:first-child {
-  color: var(--pri);
-}
-
-/* 以工作流程切開原本連續的控制項，保留所有既有計算與選取邏輯。 */
-.calc-stage {
-  margin-top: clamp(32px, 5vw, 64px);
-  padding-top: 20px;
-  border-top: 1px solid var(--bd);
-}
-
-.calc-stage-heading {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  margin-bottom: 22px;
-}
-
-.calc-stage-heading > span,
-.calc-result-index {
-  display: inline-grid;
-  place-items: center;
-  width: 38px;
-  height: 28px;
-  border: 1px solid var(--pri);
-  color: var(--pri);
-  font-size: 0.72rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-
-.calc-stage-heading p {
-  margin: 0 0 4px;
-  color: var(--txt-muted);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-.calc-stage-heading h2 {
+.calc-info-note h4 {
   margin: 0;
-  color: var(--txt);
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(1.35rem, 2.5vw, 2rem);
-  letter-spacing: -0.04em;
-}
-
-.calc-stage--species .calc-species-selector {
-  margin-top: 0;
-}
-
-.calc-stage--parents .calc-parent-grid {
-  margin-top: 0;
-}
-
-.calc-result-heading {
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: start;
-}
-
-@media (max-width: 640px) {
-  .calc-stage-heading {
-    grid-template-columns: 38px minmax(0, 1fr);
-    gap: 12px;
-  }
-
-  .calc-result-heading {
-    grid-template-columns: 38px minmax(0, 1fr);
-    gap: 12px;
-  }
-
-  .calc-result-mode {
-    grid-column: 2;
-  }
-}
-
-.calc-selector-chip,
-.calc-help-btn,
-.calc-role-chip,
-.calc-category-chip,
-.calc-mode-btn {
-  background: transparent;
-  border-color: var(--bd);
-}
-
-.calc-selector-chip.active,
-.calc-role-chip.active,
-.calc-category-chip.active,
-.calc-mode-btn.active {
-  border-color: var(--pri);
-  background: var(--pri);
-  color: #fff;
-  box-shadow: none;
-}
-
-.calc-parent-card,
-.calc-result-shell {
-  border-width: 1px;
-  border-color: var(--bd);
-  background: transparent;
-}
-
-.calc-role-switch,
-.calc-gene-category-panel {
-  border-color: var(--bd);
-  background: transparent;
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .calc-parent-card:hover,
-  .calc-selector-chip:hover,
-  .calc-role-chip:hover,
-  .calc-category-chip:hover,
-  .calc-mode-btn:hover {
-    transform: none;
-    box-shadow: none;
-  }
-}
-/* 計算介面保留選項邊界，縮短階段間距並統一操作。 */
-.calc-container {
-  padding-top: 8px;
-  padding-bottom: 28px;
-}
-.calc-header {
-  margin-bottom: 18px;
-  padding-block: 18px;
-}
-.calc-header h1 {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(2rem, 4.5vw, 3.5rem);
-  line-height: 1.3;
-}
-.calc-stage {
-  margin-top: 22px;
-  padding-top: 16px;
-}
-.calc-stage-heading {
-  margin-bottom: 16px;
-}
-.calc-parent-card,
-.calc-result-shell,
-.calc-inline-panel {
-  border-radius: 0;
-  box-shadow: none;
-}
-.calc-parent-card {
-  border: 0;
-  border-block: 1px solid var(--bd);
-}
-.calc-notice,
-.calc-inline-hint {
-  border-radius: 0;
-  box-shadow: none;
-}
-.calc-selector-chip,
-.calc-role-chip,
-.calc-category-chip,
-.calc-help-btn,
-.calc-selector-menu,
-.calc-selector-menu-item,
-.calc-dd-item,
-.calc-dd-badge {
-  border-radius: 2px;
-  box-shadow: none;
-}
-.calc-selector-chip,
-.calc-role-chip,
-.calc-category-chip,
-.calc-help-btn {
-  min-height: 44px;
-}
-.calc-res-card {
-  border-radius: 0;
-  box-shadow: none;
-}
-.calc-res-name {
-  font-family: var(--font-heading-zh);
-  line-height: 1.5;
-}
-.calc-prob-val {
-  font-family: var(--font-body-zh);
-  font-variant-numeric: tabular-nums;
-}
-.calc-help-hint {
-  display: none;
-}
-.calc-heading-block,
-.calc-stage-heading,
-.calc-stage-heading h2,
-.calc-stage-heading p,
-.calc-header {
-  text-align: left;
-}
-.calc-stage--species .calc-stage-heading {
-  display: grid;
-}
-.calc-stage-rail {
-  border: 0;
-  border-block: 1px solid var(--bd);
-  border-radius: 0;
-}
-.calc-selected-summary {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  border-radius: 0;
-  background: transparent;
-  padding-inline: 0;
-}
-.calc-help-btn {
-  border-style: solid;
-  color: var(--txt);
-  border-color: var(--txt);
-}
-
-/* 計算工具的控制統一為緊湊高度，避免窄欄按鈕堆疊出大面積留白。 */
-.calc-container button {
-  box-sizing: border-box;
-  min-height: 36px !important;
-  height: 36px;
-  padding-block: 0 !important;
-  line-height: 1.2;
-}
-.calc-help-btn-wrapper {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(100%, 280px);
-  gap: 8px;
-}
-.calc-help-btn {
-  justify-content: center;
-  width: 100%;
-  padding-inline: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.calc-dd-grid {
-  gap: 5px;
-}
-.calc-dd-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: 36px !important;
-  height: 36px;
-  padding: 0 7px;
-  overflow: hidden;
-}
-.calc-dd-item-row {
-  width: auto;
-  min-width: 0;
-}
-.calc-dd-item-row--trigger {
-  height: 34px;
-  border-radius: 0;
-}
-.calc-dd-flags {
-  display: flex !important;
-  width: auto;
-  min-width: 0;
-  margin: 0 0 0 5px;
-  align-items: center;
-  align-self: center;
-}
-.calc-dd-badge {
-  min-width: 42px;
-  padding-inline: 7px;
-  white-space: nowrap;
-}
-.calc-prob-val {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-  white-space: nowrap;
-}
-@media (max-width: 767px) {
-  .calc-help-btn-wrapper {
-    flex-direction: row;
-  }
-  .calc-prob-box {
-    width: 68px;
-    padding-inline: 5px;
-  }
-}
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
-}
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
 }
 </style>
-
 <style scoped>
+.parents,
+.calc-parent-card,
+.calc-result-shell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pair-label,
+.calc-result-heading {
+  min-height: 46px;
+  margin-bottom: 12px;
+}
 .calc-mobile-parents {
   display: none;
 }
-.calc-view-result {
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid var(--bd);
+.calc-parent-grid {
+  gap: 18px;
+}
+#main-content .lab .calc-parent-card {
+  border-radius: 22px;
+  padding: clamp(14px, 1.25vw, 28px);
+  background: var(--soft);
+}
+.parent-label {
+  font-weight: 700;
+  color: var(--pri);
+  font-size: 20px;
+}
+.calc-role-switch {
+  font: 600 15px/1.4 var(--font-body-zh);
+  min-width: 150px;
+}
+.selection {
+  margin: 14px 0 10px;
   background: var(--card-bg-solid);
+  padding: 4px 12px;
+  border-radius: 12px;
+  min-height: 52px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.selection .btn-app {
+  flex: none;
+}
+.calc-gene-category-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 10px;
+}
+.calc-category-chip,
+.calc-dd-badge,
+.calc-mobile-parents button {
+  min-height: 44px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--txt);
-  font: inherit;
-  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px clamp(6px, 0.65vw, 14px);
+  border-radius: 12px;
 }
+.calc-category-chip.active,
+.calc-mobile-parents button[aria-pressed='true'] {
+  color: var(--pri);
+  background: var(--card-bg-solid);
+  box-shadow: var(--ui-rim);
+}
+.calc-dd-grid {
+  gap: 8px;
+}
+.calc-dd-item {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  background: var(--card-bg-solid);
+  border-radius: 12px;
+  border: 1px solid transparent;
+  padding: 0;
+  color: var(--txt);
+  font: 500 15px/1.45 var(--font-body-zh);
+}
+.calc-dd-item.selected {
+  background: var(--wash);
+  border-color: var(--pri);
+}
+.calc-dd-item-row {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  padding: 6px 10px;
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  border-radius: 11px;
+}
+.calc-dd-item-main {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.tick {
+  color: var(--txt-muted);
+  font-size: 16px;
+}
+.selected .tick,
+.calc-dd-item.selected {
+  color: var(--pri);
+}
+.calc-dd-flags {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+}
+.calc-dd-badge {
+  padding: 4px 8px;
+  min-width: 44px;
+  color: var(--pri);
+  border-left: 1px solid var(--bd);
+  border-radius: 0 10px 10px 0;
+}
+#main-content .lab .calc-dd-badge.active {
+  color: white;
+  background: var(--pri-btn);
+}
+.lab button {
+  cursor: pointer;
+}
+</style>
+<style scoped>
 .calc-result-shell {
-  scroll-margin-top: 80px;
+  scroll-margin-top: 100px;
 }
-@media (max-width: 767px), (pointer: coarse) {
+.calc-result-mode {
+  color: var(--pri);
+  font-size: 14px;
+  font-weight: 650;
+}
+.calc-result-empty,
+.readout,
+.calc-reverse-card,
+.calc-res-card,
+.calc-warn,
+.calc-notice,
+.calc-inline-hint {
+  background: var(--soft);
+  border-radius: 20px;
+  padding: 20px;
+}
+.calc-result-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  align-items: center;
+  padding-block: 36px;
+}
+.calc-result-empty strong {
+  font: 700 22px/1.5 var(--font-heading-zh);
+}
+.calc-result-empty > span {
+  font-size: 15px;
+  color: var(--txt-muted);
+  line-height: 1.65;
+  max-width: 28em;
+}
+.cross {
+  width: min(75%, 245px);
+  margin-bottom: 12px;
+}
+.readout {
+  justify-content: flex-start;
+  gap: 22px;
+  margin-bottom: 12px;
+}
+.ring {
+  position: relative;
+  width: 36%;
+  max-width: 148px;
+  flex: none;
+  container-type: inline-size;
+}
+.ring svg {
+  display: block;
+  width: 100%;
+}
+.ring strong {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  grid-auto-flow: column;
+  align-items: baseline;
+  letter-spacing: -0.05em;
+  font-size: 19cqw;
+  color: var(--pri);
+  font-variant-numeric: tabular-nums;
+}
+.ring small {
+  font-size: 0.65em;
+}
+.calc-result-area,
+.calc-res-card-grid,
+.calc-results-grouped {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.calc-notice,
+.calc-warn,
+.calc-inline-hint {
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 14px 18px;
+}
+.calc-notice {
+  order: 2;
+  color: var(--txt-muted);
+}
+.calc-notice strong {
+  color: var(--txt);
+}
+.calc-warn,
+.lethal,
+.calc-inline-hint--warn {
+  border: 1px solid var(--pri);
+  background: var(--wash);
+}
+.calc-res-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.calc-res-info {
+  grid-column: 1;
+  grid-row: 1;
+  font-weight: 600;
+}
+.calc-prob-val {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 22px;
+  color: var(--pri);
+  font-variant-numeric: tabular-nums;
+}
+.meter {
+  grid-column: 1/-1;
+  height: 7px;
+  overflow: hidden;
+  background: var(--bd);
+  border-radius: 8px;
+}
+.meter i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+  background: var(--pri);
+  border-radius: inherit;
+}
+.calc-reverse-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.calc-apply-pair {
+  margin-top: 10px;
+}
+.match-outcome {
+  grid-column: 1/-1;
+  font-size: 14px;
+}
+.calc-reverse-return {
+  flex-wrap: wrap;
+}
+</style>
+<style scoped>
+.tips {
+  margin-top: 16px;
+  padding-top: 26px;
+  border-top: 1px solid var(--bd);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.tips h2 {
+  grid-column: 1/-1;
+}
+.tips > div {
+  padding: 20px;
+  background: var(--soft);
+  border-radius: 18px;
+}
+.tips strong {
+  color: var(--pri);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arc {
+    transition: stroke-dashoffset var(--motion-duration-scene) var(--motion-ease-out);
+  }
+  .meter i {
+    transition: transform var(--motion-duration-scene) var(--motion-ease-out);
+  }
+  .calc-result-area,
+  .calc-dd-grid {
+    animation: show-values var(--motion-duration-ui) var(--motion-ease-out);
+  }
+  @keyframes show-values {
+    from {
+      opacity: 0.6;
+      translate: 0 4px;
+    }
+  }
+  .calc-selector-menu {
+    transition:
+      opacity var(--motion-duration-fast) var(--motion-ease-out),
+      translate var(--ui-settle) var(--ui-spring);
+  }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .calc-dd-item:hover,
+  .calc-category-chip:hover {
+    border-color: var(--pri);
+  }
+}
+</style>
+<style scoped>
+@media (max-width: 1180px) {
+  .lab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .calc-res-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .readout {
+    justify-content: center;
+  }
+  .ring {
+    max-width: 100px;
+  }
+  .calc-result-empty {
+    padding: 18px;
+  }
+  .cross {
+    max-width: 180px;
+  }
+}
+</style>
+<style scoped>
+@media (max-width: 767px) {
+  .lab {
+    gap: 14px;
+  }
+  .lab-head .btn-app {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  .setup {
+    padding: 10px;
+  }
+  .calc-species-selector,
+  .calc-helper-btns {
+    width: 100%;
+  }
+  .calc-help-btn-wrapper {
+    justify-content: space-evenly;
+    margin-top: 4px;
+  }
+  .calc-species-row {
+    gap: 8px;
+  }
+  .calc-selector-chip {
+    padding-inline: 10px;
+  }
   .calc-mobile-parents {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 10px;
   }
   .calc-mobile-parents button {
-    min-width: 0;
-    min-height: 52px !important;
-    height: auto !important;
-    overflow: visible;
+    display: grid;
+    gap: 4px;
+    background: var(--soft);
     border: 1px solid var(--bd);
-    background: var(--card-bg-solid);
-    color: var(--txt);
-    padding: 8px;
-    font: inherit;
-    text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .calc-mobile-parents button[aria-pressed='true'] {
     border-color: var(--pri);
   }
   .calc-mobile-parents span {
-    display: block;
     font-size: 12px;
-    overflow-wrap: anywhere;
   }
-  .calc-stage--parents .calc-parent-grid {
-    grid-template-columns: minmax(0, 1fr) !important;
+  .calc-parent-grid,
+  .calc-res-card-grid,
+  .tips,
+  .calc-info-notes {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .calc-parent-card.mobile-parent-inactive {
+  .mobile-parent-inactive {
     display: none;
   }
-  .calc-dd-item-row--trigger {
-    min-height: 44px !important;
-    height: auto !important;
+  .calc-gene-category-list {
+    gap: 3px;
+  }
+  .calc-category-chip {
+    padding-inline: 7px;
+    font-size: 13px;
   }
   .calc-dd-item {
-    min-height: 44px !important;
-    height: auto !important;
+    font-size: 14px;
   }
-  .calc-result-shell {
-    scroll-margin-top: 12px;
+  .calc-dd-item-row {
+    padding-inline: 7px;
   }
-}
-</style>
-
-<style scoped>
-/* 物種與說明共用緊湊網格，縮短進入基因設定前的距離。 */
-.calc-stage--species .calc-species-selector {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.calc-stage--species .calc-species-row,
-.calc-stage--species .calc-help-btn-wrapper {
-  display: contents;
-}
-.calc-stage--species .calc-selector-chip {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  height: 44px;
-  padding: 6px 10px;
-  box-sizing: border-box;
-}
-.calc-stage--species .calc-help-btn {
-  min-height: 44px !important;
-  height: 44px;
-  margin: 0;
-}
-.calc-stage {
-  margin-top: 12px;
-  padding-top: 10px;
-}
-.calc-stage-heading {
-  margin-bottom: 10px;
-  gap: 10px;
-  align-items: center;
-}
-.calc-stage-heading > div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-.calc-stage-heading p {
-  margin: 0;
-}
-.calc-stage-heading h2 {
-  font-size: 1.35rem;
-  line-height: 1.3;
-}
-@media (max-width: 767px) {
-  .calc-stage--species .calc-species-selector {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+  .calc-dd-item-main {
+    gap: 4px;
   }
-  .calc-stage-heading {
-    grid-template-columns: 38px minmax(0, 1fr);
-  }
-  .calc-stage-heading h2 {
-    font-size: 1.2rem;
-  }
-}
-</style>
-<style scoped>
-.calc-stage--species .calc-species-selector {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.calc-stage--species .calc-help-btn-wrapper {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  gap: 6px;
-}
-.calc-stage--species .calc-helper-btns {
-  margin: 6px 0 0;
-  padding: 0;
-}
-@media (min-width: 768px) {
-  .calc-stage--species {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 8px;
-  }
-  .calc-stage--species .calc-stage-heading {
-    grid-column: 1 / -1;
-  }
-  .calc-stage--species .calc-helper-btns {
-    margin: 0;
-  }
-}
-</style>
-
-<style scoped>
-/* 保留原有基因／Het 按鈕，讓清單緊湊且保有觸控空間。 */
-.calc-gene-category-panel {
-  padding: 0;
-  border: 0;
-}
-.calc-gene-category-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.calc-container .calc-category-chip,
-.calc-container .calc-dd-badge,
-.calc-container .calc-role-chip {
-  min-height: 44px !important;
-  height: 44px;
-}
-.calc-dd-badge {
-  min-width: 44px;
-}
-.calc-dd-item {
-  min-width: 0;
-}
-.calc-dd-item-main {
-  min-width: 0;
-}
-.calc-dd-item-main span {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 767px), (pointer: coarse) {
-  .calc-stage--parents .calc-selected-summary {
+  .calc-dd-item.selected .tick {
     display: none;
   }
-  .calc-p-body {
-    padding: 8px;
-    gap: 8px;
+  .tips {
+    gap: 10px;
   }
-  .calc-parent-card .calc-dd-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 5px;
+  .calc-result-heading,
+  .pair-label {
+    margin-bottom: 8px;
   }
-  .calc-dd-sub--inline {
-    padding: 0;
+  .calc-result-empty button {
+    max-width: 100%;
+    white-space: normal;
   }
-  .calc-dd-item-row--trigger {
-    display: flex;
-    align-items: center;
-    padding-block: 4px;
-    box-sizing: border-box;
+  .calc-reverse-card {
+    padding: 14px;
   }
-  .calc-dd-item {
+}
+</style>
+<style scoped>
+@media (max-width: 375px) {
+  .calc-dd-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .calc-role-switch {
+    min-width: 130px;
+  }
+  .calc-parent-card {
+    padding: 10px;
+  }
+  .calc-category-chip {
     padding-inline: 5px;
   }
-  .calc-dd-flags {
-    margin-left: 3px;
+  .readout {
+    padding: 14px;
+    gap: 12px;
   }
-  .calc-mobile-parents {
-    align-items: start;
-  }
-}
-</style>
-<style scoped>
-.calc-gene-category-list .calc-category-chip {
-  width: auto;
-  flex: 0 0 auto;
-  padding-inline: 10px;
-}
-</style>
-
-<style scoped>
-/* 結果直接顯示百分比與原本文字，移除重複資訊及固定空白。 */
-.calc-result-heading {
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  gap: 8px;
-}
-.calc-result-shell {
-  padding: 10px;
-}
-.calc-res-card-grid {
-  gap: 6px;
-}
-.calc-res-card {
-  min-height: 44px;
-  padding: 0;
-  align-items: stretch;
-}
-.calc-prob-box {
-  width: 76px;
-  box-sizing: border-box;
-  padding: 6px 4px;
-  height: auto;
-}
-.calc-prob-val {
-  font-size: 20px;
-}
-.calc-res-info {
-  min-width: 0;
-  padding: 8px;
-  overflow: visible;
-}
-.calc-res-name {
-  font-size: 15px;
-}
-.calc-container .calc-apply-pair {
-  min-height: 44px !important;
-  height: auto;
-  padding: 6px 10px !important;
-  margin-top: 6px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font: inherit;
-  cursor: pointer;
-}
-.calc-reverse-card {
-  cursor: default !important;
-}
-@media (max-width: 767px), (pointer: coarse) {
-  .calc-result-area {
-    padding-bottom: 0;
-  }
-  .calc-res-card {
-    min-height: 44px;
-  }
-  .calc-prob-box {
-    width: 76px;
-  }
-  .calc-res-info {
-    padding: 8px;
-  }
-}
-
-/* 緊湊工具列與共用按鈕回饋。 */
-.calc-stage {
-  margin-top: 8px;
-  padding-top: 8px;
-}
-.calc-stage-heading {
-  margin-bottom: 6px;
-}
-.calc-stage--parents .calc-parent-grid {
-  gap: 8px;
-}
-.calc-stage--parents .calc-p-body {
-  padding: 6px;
-  gap: 6px;
-}
-.calc-dd-sub--inline,
-.calc-result-shell {
-  padding: 6px;
-}
-.calc-reverse-return {
-  margin-bottom: 8px;
-}
-.calc-reverse-return button {
-  padding-inline: 12px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-}
-.calc-container :is(button, select, [role='button']) {
-  border-radius: 5px;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease;
-}
-.calc-container :is(button, select, [role='button']):focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: -2px;
-}
-.calc-container button:disabled {
-  cursor: not-allowed;
-}
-.calc-container .calc-dd-item {
-  border-radius: var(--calc-control-radius);
-}
-.calc-container .calc-dd-item-row--trigger:focus-visible {
-  outline: none;
-}
-.calc-container .calc-dd-item:has(> .calc-dd-item-row--trigger:focus-visible),
-.calc-container button.calc-dd-item:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: -2px;
-}
-@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-  .calc-container :is(button, select):not(:disabled, .calc-dd-item):hover {
-    box-shadow: inset 0 0 0 1px var(--pri);
-  }
-  .calc-container
-    :is(button, select):not(
-      :disabled,
-      .active,
-      .selected,
-      .calc-dd-item,
-      [aria-pressed='true']
-    ):hover {
-    background-color: color-mix(in srgb, var(--pri) 9%, var(--card-bg-solid));
-    color: var(--txt);
-  }
-  .calc-container button:not(:disabled, .calc-dd-item):active {
-    box-shadow: inset 0 0 0 2px var(--pri);
-  }
-  .calc-stage--species {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    column-gap: 8px;
-  }
-  .calc-stage--species .calc-stage-heading {
-    grid-column: auto;
-    margin: 0 4px 0 0;
-  }
-  .calc-container
-    :is(.calc-role-chip, .calc-category-chip, .calc-dd-badge, .calc-stage--species .calc-help-btn) {
-    min-height: 36px !important;
-    height: 36px;
-  }
-  .calc-stage--species .calc-selector-chip {
-    min-height: 36px;
-    height: 36px;
-  }
-}
-@media (max-width: 767px), (pointer: coarse) {
-  .calc-container :is(button, select, [role='button']) {
-    min-height: 44px !important;
-    height: auto;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .calc-container :is(button, select, [role='button']) {
-    transition: none;
-  }
-}
-
-/* 計算工作台與說明共用 Gencko 的紙面、細邊線與品牌色。 */
-.calc-container {
-  --calc-control-radius: 8px;
-  --calc-panel-radius: 12px;
-  --calc-tint: color-mix(in srgb, var(--pri) 8%, var(--card-bg-solid));
-}
-.calc-container :is(button, [role='button']) {
-  border-radius: var(--calc-control-radius);
-}
-.calc-container
-  :is(
-    .calc-parent-card,
-    .calc-result-shell,
-    .calc-result-area,
-    .calc-res-card,
-    .calc-reverse-card,
-    .calc-selector-menu,
-    .calc-inline-panel,
-    .calc-inline-hint,
-    .calc-selected-summary,
-    .calc-notice,
-    .calc-result-empty
-  ) {
-  border-radius: var(--calc-panel-radius) !important;
-}
-.calc-container .calc-parent-card {
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-}
-.calc-container :is(.calc-inline-panel, .calc-result-shell, .calc-res-card) {
-  background: var(--card-bg-solid);
-  border: 1px solid var(--bd);
-}
-.calc-stage--species .calc-selector-chip {
-  height: auto;
-  min-height: 36px;
-  padding-inline: 10px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-}
-.calc-selector-chip[aria-expanded='true'] {
-  border-color: var(--pri);
-  background: var(--calc-tint);
-}
-.calc-selector-arrow {
-  color: var(--pri);
-  font-size: 1rem;
-  display: inline-block;
-  transition: transform var(--motion-duration-ui) var(--motion-ease-out);
-}
-.calc-selector-chip[aria-expanded='true'] .calc-selector-arrow {
-  transform: rotate(180deg);
-}
-.calc-container .calc-res-card:not(.lethal) .calc-prob-box {
-  background: var(--calc-tint);
-  border-radius: var(--calc-panel-radius) 0 0 var(--calc-panel-radius);
-}
-@media (prefers-reduced-motion: reduce) {
-  .calc-selector-arrow {
-    transition: none;
-  }
-}
-.calc-species-group-col,
-.calc-species-item-col {
-  position: relative;
-}
-.calc-container .calc-selector-menu {
-  z-index: 60;
-  top: calc(100% + 5px);
-  gap: 3px;
-  max-height: min(42vh, 280px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 5px;
-  background: var(--card-bg-solid);
-  box-shadow: 0 12px 28px rgb(0 0 0 / 16%) !important;
-}
-.calc-container .calc-selector-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  height: auto;
-  padding-inline: 8px;
-}
-.calc-selector-menu-item[aria-pressed='true'] {
-  color: var(--pri);
-  background: var(--calc-tint);
-  font-weight: 750;
-}
-.calc-info-inline {
-  grid-column: 1 / -1;
-  margin-top: 8px;
-  padding: 10px;
-  border: 1px solid var(--bd);
-  border-radius: var(--calc-panel-radius);
-  background: var(--card-bg-solid);
-}
-.calc-info-inline h3 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-.calc-help-btn[aria-expanded='true'] {
-  border-color: var(--pri);
-  background: var(--calc-tint);
-  color: var(--pri);
-}
-@media (min-width: 768px) {
-  .calc-info-notes {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .calc-info-notes--poly {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .calc-info-notes > p:first-child {
-    grid-column: 1 / -1;
-    max-inline-size: 68em;
-  }
-}
-.calc-info-notes {
-  display: grid;
-  gap: 8px;
-}
-.calc-info-notes > p:first-child {
-  margin: 0;
-  padding: 8px 10px;
-  border-inline-start: 2px solid var(--pri);
-  border-radius: 0 6px 6px 0;
-  background: var(--calc-tint);
-  color: var(--txt);
-}
-.calc-info-note {
-  padding: 8px 10px;
-  border: 1px solid var(--bd);
-  border-radius: var(--calc-control-radius);
-}
-.calc-info-note h4,
-.calc-info-note p {
-  margin: 0;
-}
-.calc-info-note h4 {
-  padding: 0;
-  border: 0;
-  margin-bottom: 4px;
-}
-.calc-info-note p + p {
-  margin-top: 4px;
-  color: var(--txt-muted);
 }
 </style>

@@ -113,6 +113,29 @@ test('三張照片可點選、鍵盤切換，背景更新保留選擇', async ({
   await expect(page.locator('.lightbox-img')).toHaveAttribute('src', /photo3/)
 })
 
+test('A deliberate tap can open the photo immediately after a swipe', async ({ page }) => {
+  await fixture(page)
+  const photo = page.locator('.main-img')
+  const previewOpenedBySwipe = await photo.evaluate(async (el) => {
+    const start = new Touch({ identifier: 1, target: el, clientX: 160, clientY: 100 })
+    const end = new Touch({ identifier: 1, target: el, clientX: 40, clientY: 100 })
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }))
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [end] }))
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await Promise.resolve()
+    const openedBySwipe = Boolean(document.querySelector('dialog.lightbox-overlay[open]'))
+    const touch = new Touch({ identifier: 2, target: el, clientX: 80, clientY: 100 })
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch] }))
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch] }))
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    return openedBySwipe
+  })
+  expect(previewOpenedBySwipe).toBe(false)
+  await expect(photo.locator('img')).toHaveAttribute('src', /photo2/)
+  await expect(page.locator('dialog.lightbox-overlay')).toBeVisible()
+  await expect(page.locator('.lightbox-img')).toHaveAttribute('src', /photo2/)
+})
+
 test('照片失敗可重試與換圖，控制維持44px', async ({ page }) => {
   const state = await fixture(page)
   state.failPhoto = true

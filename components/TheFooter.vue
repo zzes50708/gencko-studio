@@ -45,21 +45,21 @@ const route = useRoute()
 /* 單一樣式來源：保留既有品牌、密度與裝置斷點，避免歷史主題層疊覆蓋。 */
 .site-footer {
   width: 100%;
-  margin-top: clamp(24px, 3vw, 40px);
-  padding: clamp(36px, 4vw, 56px) max(20px, env(safe-area-inset-left, 0px)) 28px;
+  margin-top: var(--site-section-space);
+  padding: clamp(22px, 2.5vw, 34px) var(--site-content-gutter) 18px;
   color: var(--txt);
   background: var(--bg-dark);
   border-top: 1px solid var(--bd);
 }
 .footer-inner,
 .footer-bottom {
-  width: min(1240px, 100%);
+  width: 100%;
   margin-inline: auto;
 }
 .footer-inner {
   display: grid;
-  grid-template-columns: minmax(240px, 1.4fr) minmax(0, 2.6fr);
-  gap: clamp(54px, 8vw, 120px);
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 3fr);
+  gap: clamp(24px, 4vw, 64px);
 }
 .footer-brand,
 .footer-navigation,
@@ -70,6 +70,9 @@ const route = useRoute()
   text-align: center;
 }
 .brand-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--pri);
   font-size: clamp(1.6rem, 2.5vw, 2.5rem);
   font-weight: 800;
@@ -93,8 +96,10 @@ const route = useRoute()
   justify-content: center;
 }
 .social-links a {
-  min-height: auto;
-  padding: 0 0 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
   color: var(--txt);
   border: 0;
   border-bottom: 1px solid var(--bd);
@@ -106,8 +111,8 @@ const route = useRoute()
 }
 .footer-navigation {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(20px, 4vw, 52px);
+  grid-template-columns: .55fr repeat(5, minmax(0, 1fr));
+  gap: var(--site-grid-gap);
 }
 .footer-group {
   display: flex;
@@ -153,26 +158,23 @@ const route = useRoute()
   display: flex;
   justify-content: space-between;
   gap: 24px;
-  margin-top: clamp(24px, 3vw, 36px);
+  margin-top: var(--site-section-space);
   padding-top: 18px;
   color: var(--txt-muted);
   font-size: 0.68rem;
   border-top: 1px solid var(--bd);
 }
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .footer-inner {
     grid-template-columns: minmax(0, 1fr);
-    gap: 34px;
+    gap: var(--site-section-space);
   }
-  .footer-navigation {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 24px;
-  }
+
 }
 @media (max-width: 640px) {
   .site-footer {
     margin-top: 24px;
-    padding: 36px 18px calc(90px + env(safe-area-inset-bottom, 0px));
+    padding: 22px var(--site-content-gutter) calc(90px + env(safe-area-inset-bottom, 0px));
   }
   .footer-navigation {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -210,11 +212,6 @@ const route = useRoute()
   .footer-brand p {
     margin: 6px auto 4px;
   }
-  .social-links a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding-bottom: 0;
-  }
+
 }
 </style>

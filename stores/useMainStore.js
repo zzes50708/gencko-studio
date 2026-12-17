@@ -1,3 +1,4 @@
+import { showNotice } from '~/utils/brand-dialog'
 import { reviewedArticleSummary } from '~/utils/reviewed-article-summary'
 import { reviewedGeneContent } from '~/utils/reviewed-gene-content'
 import { defineStore } from 'pinia'
@@ -55,6 +56,7 @@ export const useMainStore = defineStore('main', () => {
   const dataError = ref(null)
   const inventoryLoaded = ref(false)
   const isDayMode = ref(true)
+  let themeTransitionTimer
   const curTab = ref('home')
 
   // --- 資料儲存 ---
@@ -91,6 +93,7 @@ export const useMainStore = defineStore('main', () => {
   const isAuctionSubscribed = ref(false)
 
   // --- 全域 UI 狀態 ---
+  const announceToast = ref(true)
   const showToast = ref(false)
   const lightboxItem = ref(null)
   const navHidden = ref(false)
@@ -594,7 +597,7 @@ export const useMainStore = defineStore('main', () => {
     } catch (error) {
       if (error?.message === 'LINE_LOGIN_RESTART') {
         lineLoginNeedsTransfer.value = false
-        alert('LINE 登入尚未完成或已逾時，請重新點選 LINE 登入。')
+        showNotice('LINE 登入尚未完成或已逾時，請重新點選 LINE 登入。')
       } else lineLoginError.value = '目前網路或登入服務不穩定，請稍後重試；不用重新取得接續碼。'
       return null
     }
@@ -610,7 +613,7 @@ export const useMainStore = defineStore('main', () => {
     } catch (error) {
       if (error?.message !== 'LINE_LOGIN_RESTART') throw error
       lineLoginNeedsTransfer.value = false
-      alert('LINE 登入尚未完成或已逾時，請重新點選 LINE 登入。')
+      showNotice('LINE 登入尚未完成或已逾時，請重新點選 LINE 登入。')
       return false
     }
     return !!(await resumeLineLogin())
@@ -667,7 +670,7 @@ export const useMainStore = defineStore('main', () => {
       })
     } catch (error) {
       if (error?.message === 'LINE_LOGIN_CANCELLED') return
-      alert('LINE 登入暫時無法完成，請稍後重試。')
+      showNotice('LINE 登入暫時無法完成，請稍後重試。')
     } finally {
       authLoginBusy = false
     }
@@ -688,7 +691,7 @@ export const useMainStore = defineStore('main', () => {
       })
     } catch (err) {
       console.error('Google 登入失敗:', err)
-      alert('登入失敗，請稍後再試！')
+      showNotice('登入失敗，請稍後再試！')
     } finally {
       authLoginBusy = false
     }
@@ -706,7 +709,7 @@ export const useMainStore = defineStore('main', () => {
         await signOutCurrentDevice(supabase.auth, () => authSessionReader.accept(null))
       })
     } catch {
-      alert('登出未完成，請確認網路後重試。')
+      showNotice('登出未完成，請確認網路後重試。')
       return
     } finally {
       authLogoutBusy = false
@@ -738,19 +741,29 @@ export const useMainStore = defineStore('main', () => {
   }
 
   function toggleTheme() {
-    isDayMode.value = !isDayMode.value
+    const nextDayMode = !isDayMode.value
     if (import.meta.client) {
-      if (isDayMode.value) {
-        document.documentElement.classList.add('day-mode')
+      const root = document.documentElement
+      clearTimeout(themeTransitionTimer)
+      if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        const duration = getComputedStyle(root).getPropertyValue('--motion-duration-ui').trim()
+        const durationMs = Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000)
+        root.classList.add('theme-changing')
+        themeTransitionTimer = setTimeout(
+          () => root.classList.remove('theme-changing'),
+          (Number.isFinite(durationMs) ? durationMs : 0) + 50
+        )
       } else {
-        document.documentElement.classList.remove('day-mode')
+        root.classList.remove('theme-changing')
       }
+      root.classList.toggle('day-mode', nextDayMode)
       try {
-        localStorage.setItem('gencko_theme', isDayMode.value ? 'light' : 'dark')
+        localStorage.setItem('gencko_theme', nextDayMode ? 'light' : 'dark')
       } catch {
         /* 本次瀏覽仍可切換主題。 */
       }
     }
+    isDayMode.value = nextDayMode
   }
 
   function initPWAInstallPrompt() {
@@ -788,7 +801,7 @@ export const useMainStore = defineStore('main', () => {
       }
       deferredPrompt.value = null
     } else {
-      alert(
+      showNotice(
         '您的瀏覽器目前不支援快捷安裝，請嘗試從瀏覽器選單中選擇「加到主畫面」或「安裝應用程式」。'
       )
     }
@@ -818,9 +831,16 @@ export const useMainStore = defineStore('main', () => {
     })
   }
 
-  function triggerToast() {
+  let toastTimer
+  function clearToast() {
+    clearTimeout(toastTimer)
+    showToast.value = false
+  }
+  function triggerToast(announce = true) {
+    announceToast.value = announce
     showToast.value = true
-    setTimeout(() => (showToast.value = false), 2000)
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(clearToast, 2000)
   }
 
   return {
@@ -849,6 +869,7 @@ export const useMainStore = defineStore('main', () => {
     hospWishlist,
     history,
     showToast,
+    announceToast,
     lightboxItem,
     navHidden,
     lastScrollY,
@@ -895,6 +916,7 @@ export const useMainStore = defineStore('main', () => {
     installApp,
     openLightbox,
     closeLightbox,
+    clearToast,
     triggerToast
   }
 })

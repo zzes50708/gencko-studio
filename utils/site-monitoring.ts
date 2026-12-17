@@ -20,7 +20,6 @@ const routes = new Set([
   'auction',
   'auction-management',
   'line-login-return',
-  'about',
   'hero-lab',
   'buying-guide'
 ])

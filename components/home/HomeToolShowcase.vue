@@ -1,342 +1,135 @@
-<script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { getHeroPreview } from '~/utils/hero-previews'
-
-// 圖片來自站內實際頁面；完整資訊及連結不依賴懸停或圖片成功載入。
+<script setup>
 const tools = [
+  {
+    to: '/genes',
+    name: '基因圖鑑',
+    text: '用名稱查特徵與遺傳方式',
+    icon: 'M4 3Q9 2 12 5Q15 2 20 3V19Q15 18 12 21Q9 18 4 19ZM12 5V21M7 8L9 9M7 12L9 13M15 9L17 8M15 13L17 12'
+  },
   {
     to: '/calculator',
     name: '基因計算',
-    category: 'GENETICS',
-    fallback: '選擇親代 → 查看組合',
-    action: '開啟計算機'
+    text: '選擇親代，預測後代的基因組合',
+    icon: 'M5 3C5 13 19 11 19 21M19 3C19 13 5 11 5 21M6 6H18M6 18H18M9 9H15M9 15H15'
   },
   {
     to: '/hospital',
     name: '特寵醫院',
-    category: 'CARE',
-    fallback: '搜尋地區 → 查看醫院',
-    action: '尋找特寵醫院'
-  },
-  {
-    to: '/genes',
-    name: '基因圖鑑',
-    category: 'REFERENCE',
-    fallback: '瀏覽基因 → 閱讀特徵',
-    action: '開啟基因圖鑑'
+    text: '依所在地區找院所與聯絡方式',
+    icon: 'M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10ZM9 10H15M12 7V13'
   }
 ]
-const failed = ref<Record<string, boolean>>({})
-const previews = ref<HTMLImageElement[]>([])
-// SSR 的圖片可能在 Vue 綁定事件前失敗，掛載時補查一次。
-onMounted(() => {
-  for (const image of previews.value) {
-    if (image.complete && image.naturalWidth === 0 && image.dataset.tool) {
-      failed.value[image.dataset.tool] = true
-    }
-  }
-})
 </script>
-
 <template>
-  <section class="home-tools" aria-labelledby="home-tools-title">
-    <header class="home-tools__head">
-      <div>
-        <p class="experience-eyebrow">EXPLORE THE TOOLS</p>
-        <h2 id="home-tools-title" class="sec-title">選育與照護工具</h2>
-      </div>
-    </header>
-    <!-- 結構參考 Inspira UI Bento Grid，依本專案直角與行動版可讀性調整。 -->
-    <div class="tool-preview-grid">
+  <section class="workbench section-arrival" aria-labelledby="home-tools-title">
+    <h2 id="home-tools-title">選育與照護工具</h2>
+    <div class="instruments">
       <NuxtLink
-        v-for="(tool, index) in tools"
+        v-for="tool in tools"
         :key="tool.to"
         no-prefetch
         :to="tool.to"
-        class="tool-preview interactive-card"
+        class="instrument ui-card"
       >
-        <div class="tool-preview__meta">
-          <span>0{{ index + 1 }} / {{ tool.category }}</span>
-          <span aria-hidden="true">↗</span>
-        </div>
-        <div class="tool-preview__media">
-          <div class="tool-preview__windowbar" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <span>{{ tool.category }} / GENCKO</span>
-          </div>
-          <img
-            v-if="!failed[tool.to]"
-            ref="previews"
-            :data-tool="tool.to"
-            :src="getHeroPreview(tool.to).poster"
-            :alt="`${tool.name}介面預覽`"
-            width="1280"
-            height="720"
-            loading="lazy"
-            decoding="async"
-            @error="failed[tool.to] = true"
-          />
-          <div v-else class="tool-preview__fallback">
-            <span>{{ tool.name }}</span>
-            <span>{{ tool.fallback }}</span>
-          </div>
-          <span class="tool-preview__caption">介面預覽</span>
-        </div>
-        <div class="tool-preview__body">
+        <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path :d="tool.icon" /></svg>
+        <div>
           <h3>{{ tool.name }}</h3>
-          <span class="tool-preview__action">
-            <HoverAction>{{ tool.action }}</HoverAction>
-          </span>
+          <p>{{ tool.text }}</p>
         </div>
+        <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 18 18 6M6 6h12v12" />
+        </svg>
       </NuxtLink>
     </div>
   </section>
 </template>
-
 <style scoped>
-.home-tools {
-  padding-block: 24px;
-  margin-block: 24px;
-  border-bottom: 1px solid var(--bd);
-}
-.home-tools__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-.experience-eyebrow {
-  margin: 0 0 8px;
-  color: var(--pri);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-.home-tools__intro {
+#main-content .workbench {
   margin: 0;
-  color: var(--txt-muted);
-  font-size: 0.85rem;
-  line-height: 1.7;
+  padding: var(--space) 0 0;
 }
-.sec-title {
-  margin: 0;
-  color: var(--txt);
-  font-family: var(--font-heading-zh);
-  font-size: clamp(1.4rem, 2.3vw, 1.85rem);
-  font-weight: 600;
+.workbench h2 {
+  font: 800 clamp(1.6rem, 2.6vw, 3.5rem)/1.25 var(--font-heading-zh);
+  margin: 0 0 18px;
 }
-.tool-preview-grid {
+.instruments {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: clamp(12px, 1.35vw, 26px);
 }
-.tool-preview {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  color: var(--txt);
-  background: var(--card-bg-solid);
-  border: 1px solid var(--bd);
-  border-radius: 10px;
-  text-decoration: none;
-  transition:
-    transform var(--motion-duration-ui) var(--motion-ease-out),
-    border-color var(--motion-duration-ui) var(--motion-ease-out);
-}
-.tool-preview__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-  color: var(--txt-muted);
-  font-size: 0.63rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-.tool-preview__meta > span:last-child {
-  color: var(--pri);
-  font-size: 1rem;
-}
-.tool-preview__media {
-  position: relative;
-  aspect-ratio: 16 / 10;
-  isolation: isolate;
-  background: #eeebe5;
-  margin: 12px 20px 8px;
-  padding-top: 24px;
-  border: 1px solid var(--bd-solid);
-  border-radius: 6px;
-  transition: transform 450ms var(--motion-ease-out);
-}
-.tool-preview__media::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 8px -8px -8px 8px;
-  border: 1px solid var(--bd);
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--pri) 10%, var(--card-bg-solid));
-  transition: transform 450ms var(--motion-ease-out);
-}
-.tool-preview__windowbar {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-inline: 9px;
-  background: var(--card-bg-solid);
-  border-radius: 5px 5px 0 0;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-}
-.tool-preview__windowbar i {
-  width: 4px;
-  height: 4px;
-  background: currentColor;
-  opacity: 0.6;
-  border-radius: 50%;
-}
-.tool-preview__windowbar > span {
-  margin-left: auto;
-  font-size: 0.5rem;
-  letter-spacing: 0.08em;
-}
-.tool-preview__media img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: top;
-  transition: transform var(--motion-duration-scene) var(--motion-ease-out);
-}
-.tool-preview__caption {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  padding: 4px 7px;
-  background: #fff;
-  color: #48433e;
-  font-size: 0.6rem;
-  border: 1px solid #d8d3ca;
-}
-.tool-preview__fallback {
-  display: flex;
-  height: 100%;
-  min-height: 140px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 16px;
-  color: #48433e;
-  font-size: 0.8rem;
-}
-.tool-preview__fallback > span:first-child {
-  font-family: var(--font-heading-zh);
-  font-size: 1.3rem;
-}
-.tool-preview__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  padding: 20px 18px 14px;
-}
-.tool-preview h3 {
-  margin: 0;
-  color: inherit;
-  font-family: var(--font-heading-zh);
-  font-size: 1.25rem;
-}
-.tool-preview__description {
-  margin: 12px 0;
-  color: var(--txt-muted);
-  font-size: 0.85rem;
-  line-height: 1.8;
-}
-.tool-preview__action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  margin-top: auto;
-  padding-top: 8px;
-  color: var(--pri);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.tool-preview__action .hover-action {
-  width: 100%;
-}
-.tool-preview__meta > span:last-child {
+.instrument {
   display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--bd);
-  border-radius: 50%;
-  transition:
-    transform 320ms var(--motion-ease-out),
-    background-color 180ms ease,
-    color 180ms ease;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: clamp(12px, 1.25vw, 22px);
+  padding: clamp(18px, 2vw, 34px);
+  text-decoration: none;
+  color: inherit;
 }
-.tool-preview:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 4px;
+.instrument svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.tool-preview:active {
-  transform: scale(0.99);
+.symbol {
+  width: clamp(44px, 4vw, 60px);
+  padding: 11px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--pri) 10%, transparent);
+  border-radius: 17px;
+  color: var(--lens-ink);
 }
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .tool-preview__media {
-    transform: perspective(900px) rotateY(-5deg) rotateX(3deg) rotateZ(-1deg);
+.arrow {
+  width: 20px;
+  color: var(--txt-muted);
+}
+.instrument h3 {
+  margin: 0;
+  font: 700 clamp(1.12rem, 1.45vw, 1.8rem)/1.35 var(--font-body-zh);
+}
+.instrument p {
+  margin: 4px 0 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--txt-muted);
+  text-wrap: pretty;
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .instrument {
+    grid-template-columns: 1fr auto;
+    align-content: start;
   }
-  .tool-preview:hover {
-    transform: translateY(-4px);
-    border-color: var(--pri);
-  }
-  .tool-preview:is(:hover, :focus-visible) .tool-preview__media {
-    transform: perspective(900px) rotateY(0) rotateX(0) rotateZ(0) translateY(-6px);
-  }
-  .tool-preview:is(:hover, :focus-visible) .tool-preview__media::before {
-    transform: translate(4px, 4px) rotate(2deg);
-  }
-  .tool-preview:is(:hover, :focus-visible) .tool-preview__meta > span:last-child {
-    transform: rotate(45deg);
-    background: var(--pri-btn);
-    color: white;
+  .instrument div {
+    grid-row: 2;
+    grid-column: 1/-1;
   }
 }
 @media (max-width: 767px) {
-  .tool-preview-grid {
+  .workbench h2 {
+    font-size: 1.35rem;
+    margin-bottom: 12px;
+  }
+  .instruments {
     grid-template-columns: 1fr;
-    gap: 16px;
   }
-  .home-tools__head {
-    display: block;
+  .instrument {
+    padding: 16px;
   }
-  .home-tools__intro {
-    margin-top: 12px;
-  }
-  .tool-preview__media {
-    aspect-ratio: 16 / 10;
-  }
-  .tool-preview__body {
-    padding-top: 16px;
+  .instrument p {
+    font-size: 0.87rem;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .tool-preview,
-  .tool-preview__media img,
-  .tool-preview__media,
-  .tool-preview__media::before,
-  .tool-preview__meta > span:last-child {
-    transition: none;
-    transform: none !important;
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .instrument svg {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .instrument:hover .symbol {
+    transform: rotate(-6deg) scale(1.06);
+  }
+  .instrument:hover .arrow {
+    transform: translate(3px, -3px);
   }
 }
 </style>

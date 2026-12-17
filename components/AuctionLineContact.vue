@@ -1,4 +1,6 @@
 <script setup>
+import { useCopyFeedback } from "~/composables/useCopyFeedback"
+const beginCopy = useCopyFeedback()
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useMainStore } from '~/stores/useMainStore'
 const props = defineProps({
@@ -19,11 +21,16 @@ async function copy() {
   const owner = revision
   const current = challenge.value
   if (!current || expireChallenge()) return
+  const feedback = beginCopy()
   try {
     await navigator.clipboard.writeText(bindingText.value)
-    if (owner === revision && current === challenge.value && !expireChallenge())
+    if (!feedback.current()) return
+    if (owner === revision && current === challenge.value && !expireChallenge()) {
+      feedback.success()
       copyMessage.value = '已複製，請貼到 Gencko 官方 LINE 並傳送。'
+    }
   } catch {
+    if (!feedback.current()) return
     if (owner === revision && current === challenge.value && !expireChallenge())
       copyMessage.value = '無法自動複製，請選取下方完整訊息後複製。'
   }

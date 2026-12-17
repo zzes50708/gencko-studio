@@ -136,7 +136,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
           >
             <button
               type="button"
-              class="nav-disclosure"
+              class="nav-disclosure ui-press"
               :aria-expanded="openMenu === group.key"
               :aria-controls="`nav-menu-${group.key}`"
               :aria-label="`${group.label}選單`"
@@ -147,8 +147,10 @@ const navLogoUrl = '/pwa/nav-logo.webp'
             </button>
             <div
               :id="`nav-menu-${group.key}`"
-              class="dt-dropdown"
+              class="dt-dropdown ui-popover"
+              :data-glass="['/home', '/shop'].includes(route.path)"
               :class="{ visible: openMenu === group.key }"
+              :inert="openMenu !== group.key"
             >
               <NuxtLink
                 no-prefetch
@@ -174,7 +176,6 @@ const navLogoUrl = '/pwa/nav-logo.webp'
             :class="{ active: activeGroup === 'home' }"
             :aria-current="activeGroup === 'home' ? 'page' : undefined"
             style="text-decoration: none; display: flex; align-items: center"
-            title="首頁"
           >
             {{ HOME_NAV_LINK.label }}
           </NuxtLink>
@@ -211,34 +212,19 @@ const navLogoUrl = '/pwa/nav-logo.webp'
             :class="{ active: activeGroup === 'profile' }"
             :aria-current="activeGroup === 'profile' ? 'page' : undefined"
             style="text-decoration: none; display: flex; align-items: center"
-            title="會員"
           >
             {{ PROFILE_NAV_LINK.label }}
           </NuxtLink>
 
           <!-- ?? ? ClientOnly 閫?捱隡箸??刻??汗?冽?摮?銝?渡? Mismatch -->
-          <button
-            type="button"
-            class="theme-toggle"
-            role="switch"
-            :aria-checked="isDayMode"
-            :aria-label="isDayMode ? '切換為暗色模式' : '切換為亮色模式'"
-            @click="$emit('toggle-theme')"
-          >
-            <ClientOnly>
-              {{ isDayMode ? '亮色' : '暗色' }}
-              <template #fallback>
-                <span>載入中</span>
-              </template>
-            </ClientOnly>
-          </button>
+          <ThemeSwitch class="theme-toggle" :is-day-mode="isDayMode" @toggle="$emit('toggle-theme')" />
         </div>
       </div>
     </div>
 
     <!-- Reading Progress Bar -->
     <div v-if="curTab === 'articles' && readingArticle" class="reading-progress-bar">
-      <div class="progress-fill" :style="{ width: readingProgress + '%' }"></div>
+      <div class="progress-fill" :style="{ transform: `scaleX(${readingProgress / 100})` }"></div>
     </div>
   </div>
 </template>
@@ -262,7 +248,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 }
 
 .nav-container {
-  max-width: 1300px;
+  max-width: none;
   margin: 0 auto;
   display: flex;
   justify-content: space-between;
@@ -301,7 +287,10 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   color: var(--txt);
   opacity: 0.8;
   cursor: pointer;
-  transition: 0.2s;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-out),
+    border-color var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out);
   position: relative;
   white-space: nowrap;
   text-decoration: none;
@@ -343,14 +332,11 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   position: absolute;
   top: 100%;
   left: 0;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
   min-width: 140px;
   flex-direction: column;
-  border-radius: 0 0 8px 8px;
   overflow: hidden;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
   visibility: hidden;
+  pointer-events: none;
   opacity: 0;
   transform: translateY(-5px);
   transition:
@@ -360,12 +346,12 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   display: flex;
   z-index: 100;
 }
-.nav-disclosure:focus-visible + .dt-dropdown {
-  transition: none;
-}
+
 .dt-dropdown.visible {
+  transition-duration: var(--motion-duration-ui), var(--motion-duration-ui), 0s;
   transition-delay: 0s;
   visibility: visible;
+  pointer-events: auto;
   opacity: 1;
   transform: translateY(0);
 }
@@ -375,7 +361,11 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   color: var(--txt);
   opacity: 0.8;
   cursor: pointer;
-  transition: 0.2s;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-out),
+    border-color var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out),
+    opacity var(--motion-duration-fast) var(--motion-ease-out);
   font-size: 0.95rem;
   font-weight: bold;
   border-bottom: 1px solid var(--bd);
@@ -416,20 +406,6 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   background: rgba(255, 88, 20, 0.08);
 }
 
-.theme-toggle {
-  cursor: pointer;
-  font-size: 1rem;
-  font-weight: bold;
-  color: var(--txt);
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--bd);
-  padding: 4px 10px;
-  border-radius: 20px;
-  background: transparent;
-  min-height: var(--control-min-height);
-  line-height: 1;
-}
 
 /* ?? 獢???鋆???*/
 .dt-install-btn {
@@ -461,8 +437,8 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 .progress-fill {
   height: 100%;
   background: var(--pri);
-  width: 0%;
-  transition: width 0.1s linear;
+  width: 100%;
+  transform-origin: left center;
   box-shadow: 0 0 10px var(--pri-glow);
 }
 
@@ -494,9 +470,6 @@ const navLogoUrl = '/pwa/nav-logo.webp'
     padding-right: 9px;
     font-size: 0.82rem;
   }
-  .theme-toggle {
-    margin-right: -10px;
-  }
 }
 
 @media (min-width: 768px) and (max-width: 1120px) {
@@ -520,7 +493,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 .sticky-nav {
   top: env(safe-area-inset-top, 0px);
   height: 64px;
-  padding-inline: clamp(16px, 3vw, 44px);
+  padding-inline: var(--site-content-gutter);
   background: color-mix(in srgb, var(--card-bg-solid) 92%, transparent);
   border-bottom: 1px solid var(--bd);
   box-shadow: none;
@@ -529,7 +502,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 }
 
 .nav-container {
-  max-width: 1380px;
+  max-width: none;
   height: 64px;
 }
 
@@ -606,9 +579,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   top: 100%;
   min-width: 176px;
   padding: 8px;
-  background: var(--card-bg-solid);
-  border-radius: 4px;
-  box-shadow: 0 10px 28px rgb(18 16 12 / 12%);
+
 }
 
 .dt-dropdown a {
@@ -621,7 +592,7 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   font-size: 0.78rem;
   font-weight: 600;
   border: 0;
-  border-radius: 2px;
+  border-radius: 11px;
 }
 .dt-dropdown a[aria-current='page'],
 .dt-dropdown a:focus-visible {
@@ -637,10 +608,11 @@ const navLogoUrl = '/pwa/nav-logo.webp'
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .dt-dropdown {
-    transform: translateY(8px) scale(0.98);
-    transform-origin: top left;
+    transform: translateY(-6px) scale(0.94);
+    transform-origin: 38px top;
   }
   .dt-dropdown.visible {
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out), transform var(--ui-settle) var(--ui-spring);
     transform: translateY(0) scale(1);
   }
   .nav-menu-arrow {
@@ -679,15 +651,6 @@ const navLogoUrl = '/pwa/nav-logo.webp'
   border-color: transparent;
 }
 
-.theme-toggle {
-  min-width: 46px;
-  min-height: 44px;
-  padding: 4px 8px;
-  color: var(--txt-muted);
-  border-radius: 2px;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
 
 .reading-progress-bar {
   height: 1px;
@@ -714,9 +677,6 @@ const navLogoUrl = '/pwa/nav-logo.webp'
     padding-inline: 8px;
   }
 
-  .theme-toggle {
-    margin-right: 0;
-  }
 }
 @media (max-width: 767px) {
   .sticky-nav {
@@ -731,12 +691,8 @@ const navLogoUrl = '/pwa/nav-logo.webp'
     min-width: 44px;
   }
 }
-/* 導覽與首頁共用收尾曲線，避免開合有突然停止的感覺。 */
-.dt-dropdown {
-  transition:
-    opacity var(--motion-duration-fast) var(--motion-ease-out),
-    transform var(--motion-duration-ui) var(--motion-ease-out),
-    visibility var(--motion-duration-ui);
+.nav-disclosure:focus-visible + .dt-dropdown {
+  transition: none;
 }
 .dt-dropdown a,
 .nav-disclosure span {

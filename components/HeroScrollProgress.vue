@@ -21,6 +21,8 @@ const hitRef = ref<HTMLElement | null>(null)
 const isDragging = ref(false)
 // 拖曳時本地即時進度，避免等 3D 回傳造成一幀延遲。
 let dragProgress: number | null = null
+let activePointerId: number | null = null
+let dragBounds: DOMRect | null = null
 let lastKeyboardProgress = 0
 let lastKeyboardInputAt = Number.NEGATIVE_INFINITY
 function resetKeyboardInput() {
@@ -67,41 +69,42 @@ function accessibleProgressLabel() {
 }
 
 function progressFromEvent(event: PointerEvent) {
-  const el = hitRef.value
-  if (!el) return 0
-  const rect = el.getBoundingClientRect()
-  return clamp01((event.clientY - rect.top) / Math.max(1, rect.height))
+  if (!dragBounds) return targetProgress()
+  return clamp01((event.clientY - dragBounds.top) / Math.max(1, dragBounds.height))
 }
 
-function onPointerEnter() {
-  hoverBoost = 1
+function onPointerEnter(event: PointerEvent) {
+  if (event.pointerType === 'mouse') hoverBoost = 1
 }
 function onPointerLeave() {
   if (!isDragging.value) hoverBoost = 0
 }
 function onPointerDown(event: PointerEvent) {
+  const hit = hitRef.value
+  if (!hit || activePointerId !== null || !event.isPrimary || event.button !== 0) return
+  resetKeyboardInput()
+  activePointerId = event.pointerId
+  dragBounds = hit.getBoundingClientRect()
   isDragging.value = true
   hoverBoost = 1
-  hitRef.value?.setPointerCapture(event.pointerId)
+  hit.setPointerCapture(event.pointerId)
   const p = progressFromEvent(event)
   dragProgress = p
   emit('scrub', p)
 }
 function onPointerMove(event: PointerEvent) {
-  if (!isDragging.value) return
+  if (event.pointerId !== activePointerId) return
   const p = progressFromEvent(event)
   dragProgress = p
   emit('scrub', p)
 }
-function onPointerUp(event: PointerEvent) {
-  if (!isDragging.value) return
-  isDragging.value = false
+function endPointerDrag(event: PointerEvent) {
+  if (event.pointerId !== activePointerId) return
+  activePointerId = null
+  dragBounds = null
   dragProgress = null
-  try {
-    hitRef.value?.releasePointerCapture(event.pointerId)
-  } catch {
-    /* noop */
-  }
+  hoverBoost = 0
+  isDragging.value = false
 }
 
 function onAccessibleInput(event: Event) {
@@ -307,8 +310,9 @@ onBeforeUnmount(() => {
       @pointerleave="onPointerLeave"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
+      @pointerup="endPointerDrag"
+      @pointercancel="endPointerDrag"
+      @lostpointercapture="endPointerDrag"
     />
     <div class="hsp__a11y">
       <label for="hero-lab-progress">Hero Lab 旅程進度</label>

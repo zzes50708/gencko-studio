@@ -1,5 +1,7 @@
 # Issue tracker: Local Markdown
 
+一般開發票使用 [五種分流狀態](triage-labels.md)。下方 Wayfinding 的 claimed 與 resolved 僅適用探索票。舊票已實作但未驗收時，於 Comments 記下證據並交給人工核對，避免重複開工。
+
 Issues and specs for this repo live as markdown files in `.scratch/`.
 
 ## Conventions

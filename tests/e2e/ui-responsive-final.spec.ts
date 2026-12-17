@@ -1,56 +1,5 @@
 import { test, expect } from '@playwright/test'
 
-test('About 短手機各場景的文字、CTA 與資訊卡不互相遮擋', async ({ browser }) => {
-  const context = await browser.newContext({
-    viewport: { width: 320, height: 568 },
-    isMobile: true,
-    hasTouch: true,
-    reducedMotion: 'reduce'
-  })
-  const page = await context.newPage()
-  try {
-    await page.goto('/about')
-    await expect(page.locator('.stage--touch')).toBeVisible()
-    await page.waitForFunction(
-      () =>
-        (document.querySelector('.stage') as any)?.__vueParentComponent?.setupState?.isMounted ===
-        true
-    )
-    await page.addStyleTag({ content: '#nuxt-devtools-container { display:none!important }' })
-    for (let scene = 1; scene <= 4; scene++) {
-      await page.keyboard.press('ArrowDown')
-      const content = page.locator('.carousel-item').nth(scene - 1)
-      await expect(content).toHaveCSS('opacity', '1')
-      const box = await content.locator('.carousel-item__content').boundingBox()
-      expect(box!.x).toBeGreaterThanOrEqual(0)
-      expect(box!.x + box!.width).toBeLessThanOrEqual(320)
-      const link = content.getByRole('link')
-      const clickable = await link.evaluate((el) => {
-        const r = el.getBoundingClientRect()
-        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-      })
-      expect(clickable).toBe(true)
-      if (scene === 3) {
-        const cards = await page.locator('.holo-card--visible').evaluateAll((es) =>
-          es.map((el) => {
-            const r = el.getBoundingClientRect()
-            return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
-          })
-        )
-        const button = await link.boundingBox()
-        for (const card of cards) {
-          expect(card.left).toBeGreaterThanOrEqual(0)
-          expect(card.right).toBeLessThanOrEqual(320)
-          expect(card.top).toBeGreaterThan(button!.y + button!.height)
-          expect(card.bottom).toBeLessThanOrEqual(510)
-        }
-      }
-    }
-  } finally {
-    await context.close()
-  }
-})
-
 test('文章圖片與標題緊接、欄寬一致，手機長標題不被單行截斷', async ({ page }) => {
   test.setTimeout(90000)
   await page.goto('/articles')

@@ -3,9 +3,10 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
-const props = withDefaults(defineProps<{ src?: string; flip?: boolean }>(), {
+const props = withDefaults(defineProps<{ src?: string; flip?: boolean; rimColor?: string }>(), {
   src: '/hero-logo.webp',
-  flip: false
+  flip: false,
+  rimColor: '#8fbfff'
 })
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -95,7 +96,7 @@ onMounted(() => {
     key.position.set(2.4, 3.2, 4.2)
     scene.add(key)
 
-    const rim = new THREE.DirectionalLight('#8fbfff', 0.7)
+    const rim = new THREE.DirectionalLight(props.rimColor, 0.7)
     rim.position.set(-3, -1.2, 2)
     scene.add(rim)
 

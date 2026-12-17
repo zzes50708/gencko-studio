@@ -1,4 +1,5 @@
 <script setup>
+import { brandDialog } from '~/utils/brand-dialog'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useMainStore } from '~/stores/useMainStore'
 import { restoreAdminIntent, matchesAdminReceipt } from '~/utils/auction-admin'
@@ -102,6 +103,19 @@ function refreshIfIdle() {
   return load(true)
 }
 defineExpose({ refreshIfIdle })
+async function confirmAbandon() {
+  if (confirmingAbandon.value || !mayAct.value) return
+  const request = revision
+  const key = storageKey()
+  confirmingAbandon.value = true
+  const accepted = await brandDialog.ask(
+    '這會禁止該會員及已綁定 LINE 身分的網站出價，不會封鎖 LINE。',
+    '確認棄標並限制出價'
+  )
+  if (request !== revision) return
+  confirmingAbandon.value = false
+  if (accepted && key === storageKey() && mayAct.value && !pending.value) await act('abandon')
+}
 async function act(action) {
   if (busy.value || loading.value || (!pending.value && !mayAct.value)) return
   if (pending.value && pending.value.p_action !== action) return
@@ -288,27 +302,13 @@ onBeforeUnmount(() => {
           type="button"
           class="btn-app btn-app--ghost"
           :disabled="!mayAct"
-          @click="confirmingAbandon = true"
+          @click="confirmAbandon"
         >
           標記棄標
         </button>
       </div>
-      <div v-if="confirmingAbandon">
-        <p>這會禁止該會員及已綁定 LINE 身分的網站出價，不會封鎖 LINE。</p>
-        <button
-          type="button"
-          class="btn-app btn-app--secondary"
-          :disabled="!mayAct"
-          @click="act('abandon')"
-        >
-          確認棄標並限制出價
-        </button>
-        <button type="button" class="btn-app btn-app--ghost" @click="confirmingAbandon = false">
-          取消
-        </button>
-      </div>
     </template>
-    <details v-if="data?.events?.length">
+    <details data-disclosure v-if="data?.events?.length">
       <summary>操作紀錄</summary>
       <p v-for="(event, index) in data.events" :key="index">
         {{ time(event.created_at) }} · {{ event.event }} {{ event.note }}

@@ -21,13 +21,18 @@ test('離開競標頁後，尚未完成的更新不再啟動摘要請求', async
     ).__vue_app__.config.globalProperties.$pinia._s.get('main')
     store.auctionList = [{ id: 'UX-LATE', status: 'active', end_time: '2030-01-01' }]
     await new Promise((resolve) => setTimeout(resolve, 100))
+    let started: () => void
+    const pending = new Promise<void>((resolve) => { started = resolve })
     let release: () => void
     const old = store.loadAuctions
     store.loadAuctions = () =>
       new Promise<void>((resolve) => {
         release = resolve
+        started()
       })
     ;(window as any).lateRefresh = c.setupState.refreshAuctions()
+    // 首次更新未完成時，列表會先排入下一次更新。等延遲請求真正開始再切頁。
+    await pending
     await (
       document.querySelector('#__nuxt') as any
     ).__vue_app__.config.globalProperties.$router.push('/certificates')

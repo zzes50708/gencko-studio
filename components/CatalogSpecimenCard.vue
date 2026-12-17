@@ -27,8 +27,12 @@ const nextPhoto = () => {
   photoIndex.value = (photoIndex.value + 1) % photos.value.length
 }
 const sex = computed(() => formatAnimalPreviewSex(props.item))
-const genePreview = computed(() => (Array.isArray(props.item.Genes) ? props.item.Genes.slice(0, 3) : []))
-const remainingGenes = computed(() => Math.max(0, (props.item.Genes?.length || 0) - genePreview.value.length))
+const genePreview = computed(() =>
+  Array.isArray(props.item.Genes) ? props.item.Genes.slice(0, 3) : []
+)
+const remainingGenes = computed(() =>
+  Math.max(0, (props.item.Genes?.length || 0) - genePreview.value.length)
+)
 const status = computed(
   () =>
     ({ Sold: '已售出', Reserved: '已預訂', Auction: props.hasAuction ? '競標中' : '' })[
@@ -46,81 +50,74 @@ const price = computed(() => {
 })
 </script>
 <template>
-  <article class="catalog-card">
+  <article class="catalog-card ui-card">
     <div class="catalog-card-media">
-    <NuxtLink
-      no-prefetch
-      :to="`/product/${item.ID}`"
-      class="catalog-card-photo"
-      :aria-label="`查看 ${item.Morph}（${item.ID}）`"
-    >
-      <ArticleImage
-        :src="activePhoto ? getCleanUrl(activePhoto, 800) : undefined"
-        :alt="`${item.Morph}（${item.ID}）`"
-        :loading="index < 4 ? 'eager' : 'lazy'"
-        sizes="(max-width: 767px) calc((100vw - 44px) / 2), (max-width: 1023px) calc((100vw - 220px) / 2), calc((min(100vw, 1440px) - 310px) / 5)"
-        empty-text="個體照片未提供"
-      />
-      <ArticleImage
-        v-if="photos[1] && photoIndex === 0"
-        class="catalog-card-hover-photo"
-        :src="getCleanUrl(photos[1], 800)"
-        alt=""
-        loading="lazy"
-        sizes="(max-width: 1023px) 45vw, 23vw"
-      />
-      <span class="catalog-card-photo-hint">查看個體與選育資訊</span>
-      <span v-if="status" class="catalog-card-status">{{ status }}</span>
-    </NuxtLink>
-    <button
-      v-if="photos.length > 1"
-      type="button"
-      class="catalog-card-photo-next"
-      :aria-label="`切換 ${item.Morph}（${item.ID}）的照片，目前第 ${photoIndex + 1} 張，共 ${photos.length} 張`"
-      @click="nextPhoto"
-    >
-      {{ photoIndex + 1 }} / {{ photos.length }} <span aria-hidden="true">›</span>
-    </button>
+      <NuxtLink
+        no-prefetch
+        :to="`/product/${item.ID}`"
+        class="catalog-card-photo"
+        :aria-label="`查看 ${item.Morph}（${item.ID}）`"
+      >
+        <ArticleImage
+          :src="activePhoto ? getCleanUrl(activePhoto, 800) : undefined"
+          :alt="`${item.Morph}（${item.ID}）`"
+          :loading="index < 4 ? 'eager' : 'lazy'"
+          sizes="(max-width: 767px) 75vw, 32vw"
+          empty-text="個體照片未提供"
+        />
+        <ArticleImage
+          v-if="photos[1] && photoIndex === 0"
+          class="catalog-card-hover-photo"
+          :src="getCleanUrl(photos[1], 800)"
+          alt=""
+          loading="lazy"
+          sizes="(max-width: 1023px) 45vw, 23vw"
+        />
+
+        <span v-if="status" class="catalog-card-status">{{ status }}</span>
+      </NuxtLink>
+      <button
+        v-if="photos.length > 1"
+        type="button"
+        class="catalog-card-photo-next btn-app btn-app--icon"
+        :aria-label="`切換 ${item.Morph}（${item.ID}）的照片，目前第 ${photoIndex + 1} 張，共 ${photos.length} 張`"
+        @click="nextPhoto"
+      >
+        {{ photoIndex + 1 }} / {{ photos.length }}
+        <span aria-hidden="true">›</span>
+      </button>
     </div>
-    <NuxtLink no-prefetch :to="`/product/${item.ID}`" class="catalog-card-name">
-      <h2>{{ item.Morph }}</h2>
-    </NuxtLink>
-    <p class="catalog-card-meta">
-      <span v-if="showSpecies">{{ item.Species }}</span>
-      <span class="catalog-card-id">{{ item.ID }}</span>
-      <span class="catalog-card-sex">{{ sex }}</span>
-    </p>
-    <div v-if="genePreview.length" class="catalog-card-genes" aria-label="選育基因">
-      <span v-for="gene in genePreview" :key="gene">{{ gene }}</span>
-      <span v-if="remainingGenes" class="catalog-card-more-genes">+{{ remainingGenes }}</span>
+    <div class="details">
+      <NuxtLink no-prefetch :to="`/product/${item.ID}`" class="catalog-card-name">
+        <h2>{{ item.Morph }}</h2>
+      </NuxtLink>
+      <p class="catalog-card-meta">
+        <span v-if="showSpecies">{{ item.Species }}</span>
+        <span class="catalog-card-id">{{ item.ID }}</span>
+        <span class="catalog-card-sex">{{ sex }}</span>
+      </p>
+      <div v-if="genePreview.length" class="catalog-card-genes" aria-label="選育基因">
+        <span v-for="gene in genePreview" :key="gene">{{ gene }}</span>
+        <span v-if="remainingGenes" class="catalog-card-more-genes">+{{ remainingGenes }}</span>
+      </div>
     </div>
     <div class="catalog-card-footer">
       <p class="catalog-card-price">{{ price }}</p>
       <div class="catalog-card-actions">
         <button
           type="button"
+          class="btn-app btn-app--ghost btn-app--toggle btn-app--xs"
           :aria-label="isWishlisted ? '取消收藏' : '收藏'"
-
           :aria-pressed="isWishlisted"
           @click="onToggleWishlist(item.ID)"
         >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            :fill="isWishlisted ? 'currentColor' : 'none'"
-            stroke="currentColor"
-            stroke-width="1.6"
-          >
-            <path
-              d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
-            />
-          </svg>
+          <FavoriteHeart :filled="isWishlisted" />
           <span aria-hidden="true">{{ isWishlisted ? '已收藏' : '收藏' }}</span>
         </button>
         <button
           type="button"
+          class="btn-app btn-app--ghost btn-app--toggle btn-app--xs"
           :aria-label="isCompared ? '移出比較' : '加入比較'"
-
           :aria-pressed="isCompared"
           :disabled="compareDisabled"
           @click="onToggleCompare(item.ID)"
@@ -134,7 +131,8 @@ const price = computed(() => {
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4" />
+            <path v-if="isCompared" d="m5 12 4 4L19 6" />
+            <path v-else d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4" />
           </svg>
           <span aria-hidden="true">{{ isCompared ? '已比較' : '比較' }}</span>
         </button>
@@ -143,243 +141,168 @@ const price = computed(() => {
   </article>
 </template>
 <style scoped>
-.catalog-card-media {
-  position: relative;
-}
-.catalog-card-photo-next {
-  position: absolute;
-  z-index: 1;
-  top: 5px;
-  right: 5px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 1px solid var(--bd);
-  border-radius: 5px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font-size: 13px;
-  cursor: pointer;
-}
-.catalog-card-hover-photo {
-  display: none;
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  img.catalog-card-hover-photo {
-    display: block;
-    position: absolute;
-    inset: 0;
-    background: var(--card-bg-solid);
-    opacity: 0;
-    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
-  }
-  .catalog-card-photo:hover img.catalog-card-hover-photo {
-    opacity: 1;
-  }
-}
 .catalog-card {
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 8px;
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  background: var(--card-bg-solid);
-  transition: border-color var(--motion-duration-fast) var(--motion-ease-out);
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  color: var(--txt);
+}
+.catalog-card-media,
+.catalog-card-photo {
+  position: relative;
+  display: block;
 }
 .catalog-card-photo {
-  display: block;
-  position: relative;
   aspect-ratio: 1;
   overflow: hidden;
-  background: var(--card-bg);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--card-bg-solid) 92%, var(--pri));
+  background: var(--mist);
 }
 .catalog-card-photo :deep(img),
 .catalog-card-photo :deep(.article-image-fallback) {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
+}
+.catalog-card-photo :deep(.catalog-card-hover-photo) {
+  display: none;
+}
+.catalog-card-status,
+.catalog-card-photo-next {
+  position: absolute;
+  border-radius: 24px;
 }
 .catalog-card-status {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  padding: 4px 7px;
+  left: 10px;
+  bottom: 10px;
+  background: var(--card-bg-solid);
+  padding: 5px 10px;
+  font-size: 13px;
+}
+#main-content .catalog-card .catalog-card-photo-next {
+  top: 8px;
+  right: 8px;
+  width: auto;
+  padding-inline: 12px;
   background: var(--card-bg-solid);
   color: var(--txt);
-  font-size: 11px;
+  font-size: 13px;
 }
-.catalog-card-photo-hint {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 5px 8px;
-  border-radius: 4px;
-  color: var(--txt);
-  background: color-mix(in srgb, var(--card-bg-solid) 92%, transparent);
-  font-size: 12px;
-  line-height: 1.2;
+.details {
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 .catalog-card-name {
-  color: var(--txt);
+  color: inherit;
   text-decoration: none;
-  margin-top: 4px;
 }
-.catalog-card-name h2 {
-  font: 600 15px/1.2 var(--font-body-zh);
+h2 {
   margin: 0;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font: 700 clamp(17px, 7cqw, 24px)/1.35 var(--font-body-zh);
 }
-.catalog-card-meta {
+.catalog-card-meta,
+.catalog-card-genes,
+.catalog-card-footer,
+.catalog-card-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  align-items: center;
+  gap: 6px;
+}
+.catalog-card-meta {
+  order: -1;
   color: var(--txt-muted);
-  font-size: 12px;
-  margin: 2px 0;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 0;
 }
 .catalog-card-id {
   font-variant-numeric: tabular-nums;
-}
-.catalog-card-sex {
-  padding-left: 6px;
-  border-left: 1px solid var(--bd);
-}
-.catalog-card-genes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 5px 0 2px;
+  font-weight: 650;
 }
 .catalog-card-genes span {
-  max-width: 100%;
-  padding: 3px 7px;
-  border: 1px solid var(--bd);
-  border-radius: 999px;
-  color: var(--txt-muted);
-  background: var(--bg);
+  background: var(--mist);
   font-size: 12px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-.catalog-card-genes .catalog-card-more-genes {
-  color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 7%, var(--card-bg-solid));
+  line-height: 1.4;
+  border-radius: 7px;
+  padding: 4px 7px;
 }
 .catalog-card-footer {
-  margin-top: auto;
+  margin: auto 14px 0;
+  justify-content: space-between;
+  padding-bottom: 10px;
 }
 .catalog-card-price {
-  font-size: 18px;
-  font-weight: 650;
-  margin: 2px 0 0;
-  line-height: 1.2;
+  font-size: clamp(16px, 7cqw, 22px);
+  margin: 0;
   overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
 }
 .catalog-card-actions {
-  display: flex;
-  gap: 0;
+  gap: 2px;
 }
-.catalog-card-actions button {
-  display: grid;
-  place-items: center;
+.catalog-card-actions .btn-app {
   min-width: 44px;
   min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--txt-muted);
-  font-size: 21px;
-  cursor: pointer;
+  padding-inline: 8px;
+}
+.catalog-card-actions :deep(svg) {
+  width: 19px;
+  height: 19px;
+}
+@container (max-width:385px) {
+  .catalog-card-actions span {
+    display: none;
+  }
+}
+@container (max-width:244px) {
+  .details {
+    padding: 10px;
+    gap: 5px;
+  }
+  .catalog-card-footer {
+    margin-inline: 10px;
+    padding-bottom: 5px;
+  }
+  .catalog-card-meta {
+    font-size: 12px;
+  }
+  .catalog-card-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .catalog-card-actions .btn-app {
+    flex: 1;
+    padding-inline: 3px;
+  }
+  .catalog-card-actions span {
+    display: inline;
+    font-size: 12px;
+  }
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-card:hover {
-    border-color: var(--bd-hover-solid);
-  }
-  .catalog-card-photo-hint {
+  .catalog-card-photo :deep(img.catalog-card-hover-photo) {
+    display: block;
+    position: absolute;
+    inset: 0;
     opacity: 0;
-    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+    background: var(--card-bg-solid);
   }
-  .catalog-card:hover .catalog-card-photo-hint,
-  .catalog-card:focus-within .catalog-card-photo-hint {
+  .catalog-card-photo:hover :deep(img.catalog-card-hover-photo) {
     opacity: 1;
   }
-  .catalog-card-actions button {
-    min-height: 32px;
-    min-width: 36px;
-    font-size: 19px;
-  }
-}
-.catalog-card-actions button[aria-pressed='true'] {
-  color: var(--pri);
-}
-.catalog-card-actions button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.catalog-card :is(a, button):focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-card-name:hover {
-    color: var(--pri);
-  }
-  .catalog-card-actions button:not(:disabled):hover {
-    color: var(--pri);
-    background: var(--card-bg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .catalog-card,
-  img.catalog-card-hover-photo,
-  .catalog-card-photo-hint {
-    transition: none;
-    transform: none !important;
-  }
-}
-
-@media (max-width: 767px), (hover: none), (pointer: coarse) {
-  .catalog-card-photo-hint {
-    font-size: 11px;
-  }
-}
-
-.catalog-card-actions {
-  gap: 6px;
-  margin-top: 2px;
-}
-.catalog-card-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  transition:
-    color 160ms ease,
-    background-color 160ms ease;
-}
-.catalog-card-actions svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-}
-.catalog-card-actions button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--pri) 7%, transparent);
-}
-@media (prefers-reduced-motion: reduce) {
-  .catalog-card-actions button {
-    transition: none;
+  @media (prefers-reduced-motion: no-preference) {
+    .catalog-card-photo :deep(img) {
+      transition:
+        opacity var(--motion-duration-ui) var(--motion-ease-out),
+        scale var(--ui-settle) var(--ui-spring);
+    }
+    .catalog-card-photo:hover :deep(img) {
+      scale: 1.035;
+    }
   }
 }
 </style>

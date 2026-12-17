@@ -1112,13 +1112,13 @@ onUnmounted(() => {
             placeholder="搜尋醫院、地址或台北101"
             aria-label="在地圖搜尋醫院或地標"
           />
-          <button
+          <button class="ui-press ui-compact"
             type="submit"
             :aria-describedby="!online ? 'hospital-map-offline-note' : undefined"
           >
             搜尋
           </button>
-          <button v-if="query" type="button" @click="clearSearch">清除</button>
+          <button class="ui-press ui-compact" v-if="query" type="button" @click="clearSearch">清除</button>
         </div>
       </form>
       <datalist id="hospital-search-suggestions">
@@ -1161,7 +1161,7 @@ onUnmounted(() => {
       >
         <p v-if="placeError" role="status">
           地點搜尋暫時無法使用，院所篩選仍可操作。
-          <button type="button" @click="searchPlaces()">重試地點搜尋</button>
+          <button class="ui-press ui-compact" type="button" @click="searchPlaces()">重試地點搜尋</button>
         </p>
         <p v-if="placesSearched && !placeLoading && !places.length && !placeError">
           沒有符合的開放地標資料。
@@ -1170,7 +1170,7 @@ onUnmounted(() => {
           v-for="place in places"
           :key="place.id"
           type="button"
-          class="unified-place-result"
+          class="unified-place-result ui-press ui-compact"
           @click="choosePlace(place, $event)"
         >
           <b>{{ place.name }}</b>
@@ -1181,7 +1181,7 @@ onUnmounted(() => {
             v-for="hospital in listedHospitals"
             :key="hospital.id"
             type="button"
-            class="unified-hospital-result"
+            class="unified-hospital-result ui-press ui-compact"
             @click="chooseHospital(hospital, $event)"
           >
             <b>{{ hospital.name }}</b>
@@ -1190,12 +1190,12 @@ onUnmounted(() => {
         </slot>
       </div>
 
-      <details
+      <details data-disclosure
         v-if="searchPerformed && !failed && !hasRegionFilter && shown.length > precise.length"
         class="unified-unlocated"
       >
         <summary>{{ shown.length - precise.length }} 間尚未定位，未計入地圖清單</summary>
-        <button
+        <button class="ui-press ui-compact"
           v-for="hospital in shown.filter((h) => !preciseMapHospitals([h]).length)"
           :key="hospital.id"
           type="button"

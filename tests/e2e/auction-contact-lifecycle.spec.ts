@@ -334,13 +334,10 @@ test('暱稱欄與確認出價都提醒完整公開，取消不送出出價', as
   await expect(input).toHaveAttribute('aria-describedby', 'nickname-public-notice')
   await expect(page.locator('#nickname-public-notice')).toContainText('不會再遮蔽')
   await input.fill('公開測試名稱')
-  let confirmation = ''
-  page.once('dialog', async (d) => {
-    confirmation = d.message()
-    await d.dismiss()
-  })
   await page.getByRole('button', { name: '確認出價', exact: true }).click()
-  await expect.poll(() => confirmation).toContain('公開名稱：公開測試名稱（完整顯示，不遮蔽）')
+  const dialog = page.locator('dialog.brand-dialog[open]')
+  await expect(dialog).toContainText('公開名稱：公開測試名稱（完整顯示，不遮蔽）')
+  await dialog.getByRole('button', { name: '取消' }).click()
   expect(posts).toBe(0)
 })
 

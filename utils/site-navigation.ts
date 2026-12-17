@@ -55,7 +55,6 @@ const brand = {
   label: '工作室',
   links: [
     { label: '品牌動畫', to: '/' },
-    { label: '關於工作室', to: '/about' },
     { label: '核心種群', to: '/breeders' },
     { label: '個體證書', to: '/certificates' },
     { label: '設備配置預覽', to: '/merch' }

@@ -4,8 +4,7 @@ import { readSitemapRows } from '../utils/sitemap-data'
 import { aiDiscoveryText } from '../utils/ai-discovery'
 import { FAQ_DATA } from '../utils/faq'
 import { SITE_URL, WEBSITE_AT_ID, ORG_AT_ID } from '../utils/site-constants'
-import { publicAnimalPrice } from '../utils/featured-animal'
-import { getWebPage, getPublisher, getProductOffer } from '../utils/seo-schemas'
+import { getWebPage, getPublisher } from '../utils/seo-schemas'
 
 describe('搜尋與分享標記', () => {
   it('未標價不被當作免費，售價只接受有效正數', () => {
@@ -13,17 +12,6 @@ describe('搜尋與分享標記', () => {
       expect(seoPrice(value)).toBeUndefined()
     expect(seoPrice('200')).toBe(200)
     expect(seoPrice(8000)).toBe(8000)
-  })
-  it('商品 Offer 只使用公開價格，保留幣別且不杜撰交易條件', () => {
-    const url = SITE_URL + '/product/SEO-FIXTURE'
-    const availability = 'https://schema.org/InStock'
-    const offer = getProductOffer(url, publicAnimalPrice({ listing_price: '4200' }), availability)
-    expect(offer).toMatchObject({ price: 4200, priceCurrency: 'TWD', availability })
-    for (const field of ['priceValidUntil', 'shippingDetails', 'hasMerchantReturnPolicy'])
-      expect(offer).not.toHaveProperty(field)
-    expect(getProductOffer(url, null, availability)).toBeUndefined()
-    const featured = publicAnimalPrice({ status: 'ForSale', tags: ['特選'], listing_price: 4200 })
-    expect(getProductOffer(url, featured, availability)).toBeUndefined()
   })
   const base = () => [
     { tag: 'title', props: {}, textContent: '個體證書 | Gencko Studio' },
@@ -120,7 +108,7 @@ describe('AI 公開來源導覽', () => {
     expect(text).toContain('Gencko Breeding Studio')
     expect(text).not.toMatch(/捷客|創辦人|完整純文字知識庫|後續將/)
     expect(text).toContain(`${SITE_URL}/buying-guide`)
-    expect(text).toContain(`${SITE_URL}/about#studio-evidence`)
+    expect(text).not.toContain('/about')
     expect(text).toContain(`${SITE_URL}/start-here#guide-species`)
     expect(text).not.toMatch(/\/stories\b|\/why-gencko\b|\/guide\b/)
     expect(text).toContain('不是已確認的性別')

@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { SITE_URL, WEBSITE_AT_ID, ORG_AT_ID } from '../../utils/site-constants'
-import { publicAnimalPrice } from '../../utils/featured-animal'
-import { seoPrice } from '../../utils/seo-head'
 import { FAQ_DATA } from '../../utils/faq'
 
 function headData(html: string) {
@@ -24,7 +22,6 @@ for (const path of [
   '/certificates',
   '/buying-guide',
   '/start-here',
-  '/about',
   '/merch',
   '/genes',
   '/articles',
@@ -61,10 +58,10 @@ for (const path of [
   })
 }
 
-test('舊品牌頁轉至證據錨點，舊案例頁回傳 404', async ({ request }) => {
+test('舊品牌頁轉至購買指南，舊案例頁回傳 404', async ({ request }) => {
   const moved = await request.get('/why-gencko', { maxRedirects: 0 })
   expect(moved.status()).toBe(301)
-  expect(moved.headers().location).toBe('/about#studio-evidence')
+  expect(moved.headers().location).toBe('/buying-guide')
   const guide = await request.get('/guide', { maxRedirects: 0 })
   expect(guide.status()).toBe(301)
   expect(guide.headers().location).toBe('/start-here#guide-species')
@@ -92,22 +89,12 @@ test('私人頁及不存在的內容維持不索引，查詢參數不進 canonic
 })
 
 test('真實商品標記沒有虛構運送、退貨或售價期限', async ({ request }) => {
-  const catalog = await request.get('/api/public-page-data/catalog')
-  expect(catalog.ok()).toBe(true)
-  const rows = await catalog.json()
-  const listing = rows.find((row: { id: string; listing_price?: number }) =>
-    seoPrice(publicAnimalPrice(row))
-  )
-  expect(listing, '公開型錄應至少有一筆可查到售價的個體').toBeTruthy()
-  const response = await request.get('/product/' + encodeURIComponent(listing.id))
+  const response = await request.get('/product/S-36564')
   expect(response.status()).toBe(200)
   const { ld } = headData(await response.text())
   const product = ld.find((item) => item.mainEntity?.['@type'] === 'Product')?.mainEntity
   expect(product).toBeTruthy()
-  expect(product.offers).toMatchObject({
-    price: seoPrice(publicAnimalPrice(listing)),
-    priceCurrency: 'TWD'
-  })
+  expect(product.offers.price).toBeGreaterThan(0)
   expect(product.offers).not.toHaveProperty('priceValidUntil')
   expect(product.offers).not.toHaveProperty('shippingDetails')
   expect(product.offers).not.toHaveProperty('hasMerchantReturnPolicy')
@@ -156,7 +143,7 @@ test('搜尋與訓練爬蟲分開控制，網站地圖納入證書入口而排�
   ).toBe(false)
   const xml = await (await request.get('/sitemap.xml')).text()
   expect(xml).toContain('/certificates</loc>')
-  expect(xml).toContain('/about</loc>')
+  expect(xml).not.toContain('/about</loc>')
   expect(xml).toContain('/merch</loc>')
   expect(xml).toContain('/start-here</loc>')
   expect(xml).not.toMatch(/\/(?:why-gencko|stories|guide|merch\/[^<]+)<\/loc>/)

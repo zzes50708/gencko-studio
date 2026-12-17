@@ -108,7 +108,7 @@ function makeCardTexture(card: GalleryCard, variant: 'full' | 'ghost' | 'dark' =
 
 function resize() {
   const canvas = canvasRef.value
-  if (!canvas || !renderer || !camera) return
+  if (!canvas || !renderer || !scene || !camera) return
   const rect = canvas.getBoundingClientRect()
   const width = Math.max(1, Math.floor(rect.width))
   const height = Math.max(1, Math.floor(rect.height))
@@ -119,7 +119,7 @@ function resize() {
   camera.top = 1
   camera.bottom = -1
   camera.updateProjectionMatrix()
-  renderFrame(performance.now())
+  renderer.render(scene, camera)
 }
 
 function scheduleResize() {

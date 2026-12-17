@@ -16,9 +16,6 @@ import {
   PURCHASE_QUESTIONS
 } from '~/utils/health'
 
-// Keep urgent navigation and browser Back responsive while the directory loads.
-definePageMeta({ pageTransition: false })
-
 const store = useMainStore()
 
 const hUrl = 'https://www.genckobreeding.com/health'
@@ -158,12 +155,14 @@ useHead({
 // mode: 'entry' | 'triage' | 'checkup' | 'purchase'
 const SESSION_KEY = 'gencko_health_state_v1'
 const mode = ref('entry')
+const readyForAssessment = ref(false)
 const answers = reactive({ triage: {}, checkup: {}, purchase: {} })
 const finished = ref(false)
 const season = getSeasonContext()
 const questionCards = ref([])
 const resultPanel = ref(null)
 let copyTimer = null
+const beginCopy = useCopyFeedback()
 let copyRequest = 0
 const cancelPending = () => {
   clearTimeout(highlightTimer)
@@ -196,18 +195,32 @@ const loadState = () => {
     const raw = sessionStorage.getItem(SESSION_KEY)
     if (!raw) return
     const data = JSON.parse(raw)
-    // 30 分鐘內才復原（避免太舊）
-    if (Date.now() - (data.ts || 0) > 30 * 60 * 1000) {
-      sessionStorage.removeItem(SESSION_KEY)
+    // 舊題庫或不完整快取只恢復仍有效的答案，不能跳過缺題直接顯示結果。
+    const age = Date.now() - data?.ts
+    if (
+      !Number.isFinite(data?.ts) ||
+      age < 0 ||
+      age > 30 * 60 * 1000 ||
+      !['triage', 'checkup', 'purchase'].includes(data.mode)
+    ) {
+      clearState()
       return
     }
-    if (data.mode) mode.value = data.mode
-    if (data.answers) {
-      answers.triage = data.answers.triage || {}
-      answers.checkup = data.answers.checkup || {}
-      answers.purchase = data.answers.purchase || {}
+    mode.value = data.mode
+    const previous = data.answers?.[data.mode]
+    const restored = {}
+    for (const question of currentQs.value) {
+      const value = previous?.[question.id]
+      const valid = (id) => question.options.some((option) => option.id === id)
+      if (question.type === 'multi') {
+        if (!Array.isArray(value) || !value.length || !value.every(valid)) continue
+        const unique = [...new Set(value)]
+        if (unique.length > 1 && unique.includes('none')) continue
+        restored[question.id] = unique
+      } else if (valid(value)) restored[question.id] = value
     }
-    finished.value = !!data.finished
+    answers[data.mode] = restored
+    finished.value = data.finished === true && allAnswered.value
   } catch (e) {}
 }
 const clearState = () => {
@@ -219,6 +232,7 @@ const clearState = () => {
 
 onMounted(() => {
   loadState()
+  readyForAssessment.value = true
 })
 
 watch(
@@ -632,6 +646,8 @@ const copyReportText = async () => {
     lines.push('【可能狀況（請以獸醫檢查為主）】')
     suspectedDiseases.value.forEach((d) => lines.push(`• ${d.name}`))
   }
+  const feedback = beginCopy()
+  const trigger = document.activeElement
   const request = ++copyRequest
   copyError.value = ''
   copied.value = false
@@ -641,6 +657,11 @@ const copyReportText = async () => {
     await navigator.clipboard.writeText(reportText.value)
     success = true
   } catch {
+    if (!feedback.current() || request !== copyRequest) return
+    if (document.activeElement !== trigger) {
+      copyError.value = '無法自動複製，請選取下方報告文字後複製。'
+      return
+    }
     // 舊瀏覽器的備用複製必須確認回傳值。
     const ta = document.createElement('textarea')
     ta.value = reportText.value
@@ -653,10 +674,13 @@ const copyReportText = async () => {
     } catch {
       success = false
     }
+    if (document.activeElement === ta && trigger instanceof HTMLElement && trigger.isConnected)
+      trigger.focus({ preventScroll: true })
     ta.remove()
   }
-  if (request !== copyRequest) return
+  if (!feedback.current() || request !== copyRequest) return
   if (success) {
+    feedback.success(true)
     copied.value = true
     clearTimeout(copyTimer)
     copyTimer = setTimeout(() => {
@@ -669,6 +693,17 @@ const copyReportText = async () => {
 const copyError = ref('')
 const reportText = ref('')
 const copied = ref(false)
+watch(
+  [finished, answers],
+  () => {
+    copyRequest++
+    clearTimeout(copyTimer)
+    copied.value = false
+    copyError.value = ''
+    reportText.value = ''
+  },
+  { deep: true, flush: 'sync' }
+)
 </script>
 
 <template>
@@ -680,48 +715,71 @@ const copied = ref(false)
         'health-container--nav-hidden': store.navHidden && mode !== 'entry' && !finished
       }
     ]"
-    class="site-document-page"
+    class="site-document-page wellness"
   >
-    <TheBackButton
-      wrapper-class="m-only"
-      :fallback="mode === 'entry' ? '/' : null"
-      :on-click="mode !== 'entry' ? exitToEntry : null"
-    />
-
+    <TheBackButton v-if="mode === 'entry'" wrapper-class="m-only" fallback="/" />
     <!-- ============ 入口頁 ============ -->
     <div v-if="mode === 'entry'" class="h-entry">
-      <div class="compact-title-row">
-        <h1 class="page-title">健康評估系統</h1>
-      </div>
+      <header class="health-title">
+        <div>
+          <p class="eyeline">GENCKO　/　HEALTH CHECK</p>
+          <h1 class="page-title">健康評估系統</h1>
+        </div>
+        <p>本工具僅供觀察參考，無法取代獸醫診斷。</p>
+      </header>
+      <section class="priority">
+        <div class="priority-copy">
+          <svg viewBox="0 0 56 56" aria-hidden="true">
+            <path
+              d="M3 29h11l7-20 11 38 8-25 4 7h9"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div>
+            <strong>需要立即協助？</strong>
 
-      <p id="health-urgent-note" class="h-urgent-note">
-        若守宮狀態急速惡化，請直接聯絡特寵醫院就醫。
-      </p>
-      <div class="h-urgent-actions" role="group" aria-label="就醫與緊急快篩">
-        <NuxtLink
-          no-prefetch
-          to="/hospital"
-          class="btn-app btn-app--primary"
-          aria-describedby="health-urgent-note"
-        >
-          查找醫院與電話
-        </NuxtLink>
-        <button
-          type="button"
-          class="btn-app btn-app--secondary"
-          aria-describedby="health-urgent-note"
-          @click="startMode('triage')"
-        >
-          開始緊急快篩
-        </button>
-      </div>
-
+            <p id="health-urgent-note" class="priority-note">
+              若守宮狀態急速惡化，請直接聯絡特寵醫院就醫。
+            </p>
+          </div>
+        </div>
+        <div class="h-urgent-actions" role="group" aria-label="就醫與緊急快篩">
+          <NuxtLink
+            no-prefetch
+            to="/hospital"
+            class="btn-app btn-app--primary"
+            aria-describedby="health-urgent-note"
+          >
+            查找醫院與電話
+          </NuxtLink>
+          <button
+            type="button"
+            class="btn-app btn-app--secondary"
+            aria-describedby="health-urgent-note"
+            :disabled="!readyForAssessment"
+            @click="startMode('triage')"
+          >
+            開始緊急快篩
+          </button>
+        </div>
+      </section>
       <div class="h-card-grid">
         <button
           type="button"
-          class="h-entry-card interactive-card h-entry-card--full"
+          class="h-entry-card interactive-card h-entry-card--full ui-card"
+          :disabled="!readyForAssessment"
           @click="startMode('checkup')"
         >
+          <svg class="mode-art" viewBox="0 0 110 110" aria-hidden="true">
+            <circle cx="55" cy="55" r="48" />
+            <circle cx="55" cy="55" r="40" stroke-dasharray="1 6" />
+            <path d="M15 55h21l10-23 14 46 10-31 7 8h18" />
+          </svg>
+          <div class="eyeline">01　/　CHECKUP</div>
           <div class="h-entry-title">完整健康檢查</div>
           <div class="h-entry-quote">完整盤點健康狀態</div>
           <div class="h-entry-meta">
@@ -738,13 +796,21 @@ const copied = ref(false)
 
         <button
           type="button"
-          class="h-entry-card interactive-card h-entry-card--purchase"
+          class="h-entry-card interactive-card h-entry-card--purchase ui-card"
+          :disabled="!readyForAssessment"
           @click="startMode('purchase')"
         >
+          <svg class="mode-art" viewBox="0 0 110 110" aria-hidden="true">
+            <circle cx="55" cy="55" r="48" stroke-dasharray="1 5" />
+            <path d="M9 55Q55 -5 101 55Q55 115 9 55Z" />
+            <circle cx="55" cy="55" r="23" />
+            <path d="M55 35Q47 55 55 75Q63 55 55 35Z" fill="currentColor" />
+          </svg>
+          <div class="eyeline">02　/　OBSERVATION</div>
           <div class="h-entry-title">購入前個體觀察</div>
           <div class="h-entry-quote">先確認個體紀錄與可觀察狀態</div>
           <div class="h-entry-meta">
-            <span class="h-entry-meta-num">4</span>
+            <span class="h-entry-meta-num">{{ PURCHASE_QUESTIONS.length }}</span>
             <span>題</span>
             <span class="h-entry-meta-dot">·</span>
             <span>約 1 分鐘</span>
@@ -756,36 +822,32 @@ const copied = ref(false)
         </button>
       </div>
 
-      <div class="h-entry-foot">
-        <p>本工具僅供觀察參考，無法取代獸醫診斷。</p>
-      </div>
-
       <section class="h-entry-guide" aria-labelledby="health-guide-title">
-        <h2 id="health-guide-title" class="h-section-title">🩺 如何判讀守宮健康</h2>
-        <ol class="h-guide-steps">
-          <li class="h-guide-step">
-            <span class="h-guide-step-no">1</span>
+        <h2 id="health-guide-title" class="h-section-title">如何判讀守宮健康</h2>
+        <ol class="observe-steps">
+          <li class="observe-step">
+            <span class="observe-step-no">1</span>
             <div>
               <strong>先看精神與活動力</strong>
               <p>先確認是否睜眼、抬頭、移動正常，有沒有持續無力、閉眼或反應變慢。</p>
             </div>
           </li>
-          <li class="h-guide-step">
-            <span class="h-guide-step-no">2</span>
+          <li class="observe-step">
+            <span class="observe-step-no">2</span>
             <div>
               <strong>再看體態與外觀</strong>
               <p>留意尾巴是否快速變瘦、脫皮是否卡住、嘴角鼻孔與泄殖腔附近是否有異常。</p>
             </div>
           </li>
-          <li class="h-guide-step">
-            <span class="h-guide-step-no">3</span>
+          <li class="observe-step">
+            <span class="observe-step-no">3</span>
             <div>
               <strong>把進食和排泄一起看</strong>
               <p>不要只看有沒有吃，還要一起比對體重、排便與拒食持續時間。</p>
             </div>
           </li>
-          <li class="h-guide-step">
-            <span class="h-guide-step-no">4</span>
+          <li class="observe-step">
+            <span class="observe-step-no">4</span>
             <div>
               <strong>最後分辨是否該就醫</strong>
               <p>若有快速惡化、神經症狀、呼吸異常、無法站立翻身或外傷，直接找特寵醫院。</p>
@@ -794,7 +856,11 @@ const copied = ref(false)
         </ol>
       </section>
 
-      <NuxtLink no-prefetch to="/qs" class="btn-app btn-app--text">飼養前自評 →</NuxtLink>
+      <nav aria-label="健康工具導覽" class="resources">
+        <NuxtLink no-prefetch to="/qs" class="btn-app btn-app--secondary">飼養前自評</NuxtLink>
+        <NuxtLink no-prefetch to="/care#daily" class="btn-app btn-app--text">日常異常判讀</NuxtLink>
+        <NuxtLink no-prefetch to="/hospital" class="btn-app btn-app--text">查找特寵醫院</NuxtLink>
+      </nav>
     </div>
 
     <!-- ============ 問卷階段 ============ -->
@@ -837,7 +903,10 @@ const copied = ref(false)
             aria-valuemax="100"
             :aria-valuenow="Math.round(progress)"
           >
-            <div class="h-progress-fill" :style="{ width: progress + '%' }"></div>
+            <div
+              class="h-progress-fill"
+              :style="{ transform: 'scaleX(' + progress / 100 + ')' }"
+            ></div>
           </div>
         </div>
       </div>
@@ -852,32 +921,43 @@ const copied = ref(false)
         <h2 class="h-section-title">請立即聯絡爬蟲獸醫</h2>
         <p>{{ VERDICTS.emergency.headline }}</p>
         <p v-for="item in liveCriticalItems" :key="item.q.id + item.opt.id">{{ item.opt.label }}</p>
-        <NuxtLink no-prefetch to="/hospital" class="h-hospital-btn">查找醫院與電話 →</NuxtLink>
+        <NuxtLink no-prefetch to="/hospital" class="h-hospital-btn btn-app btn-app--primary">
+          查找醫院與電話 →
+        </NuxtLink>
         <p>若要整理觀察紀錄，可以繼續作答；不要因此延後聯絡醫院。</p>
       </aside>
+      <header class="quiz-title">
+        <p class="eyeline">GENCKO　/　{{ currentQs.length }} 題</p>
+        <h1>{{ modeLabel }}</h1>
+      </header>
       <div class="h-q-list">
         <div
           v-for="(q, qi) in currentQs"
           :key="q.id"
           ref="questionCards"
           tabindex="-1"
-          class="h-q-card"
+          class="h-q-card ui-choice"
           :class="{ 'is-highlighted': highlightedQuestionIndex === qi }"
         >
-          <div class="h-q-num-row">
-            <span class="h-q-num">{{ String(qi + 1).padStart(2, '0') }}</span>
-            <span class="h-q-total">/ {{ String(currentQs.length).padStart(2, '0') }}</span>
-            <span v-if="q.category" class="h-q-cat-pill">{{ q.category }}</span>
-          </div>
-          <div class="h-q-title">{{ q.title.replace(/^[A-D]?\d+(-\d+)?\.\s*/, '') }}</div>
-          <div class="h-q-subtitle" v-if="q.subtitle">{{ q.subtitle }}</div>
+          <div class="question-copy">
+            <div class="h-q-num-row">
+              <span class="h-q-num">{{ String(qi + 1).padStart(2, '0') }}</span>
+              <span class="h-q-total">/ {{ String(currentQs.length).padStart(2, '0') }}</span>
+              <span v-if="q.category" class="h-q-cat-pill">{{ q.category }}</span>
+            </div>
+            <div class="h-q-title">{{ q.title.replace(/^[A-DQ]?\d+(-\d+)?\.\s*/, '') }}</div>
+            <div class="h-q-subtitle" v-if="q.subtitle">{{ q.subtitle }}</div>
 
+            <span v-if="!q.subtitle?.includes('可複選')" class="kind">
+              {{ q.type === 'multi' ? '可複選' : '單選' }}
+            </span>
+          </div>
           <div class="h-q-options">
             <button
               v-for="opt in q.options"
               :key="opt.id"
               type="button"
-              class="h-q-opt"
+              class="h-q-opt ui-press ui-compact ui-choice"
               :class="['h-sev-' + opt.severity, { 'is-selected': isSelected(q.id, opt.id) }]"
               :aria-pressed="isSelected(q.id, opt.id)"
               @click="selectOption(q.id, opt.id)"
@@ -887,8 +967,8 @@ const copied = ref(false)
                 <div class="h-q-opt-label">{{ opt.label }}</div>
                 <div v-if="opt.normalReason" class="h-q-opt-reason">{{ opt.normalReason }}</div>
               </div>
-              <div class="h-q-opt-check">
-                <svg v-if="isSelected(q.id, opt.id)" viewBox="0 0 16 16" width="14" height="14">
+              <div class="h-q-opt-check ui-tick">
+                <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
                   <path
                     d="M3 8.5l3.5 3.5L13 4.5"
                     stroke="#fff"
@@ -911,7 +991,7 @@ const copied = ref(false)
               currentAnswers[q.id].length > 0 &&
               qi < currentQs.length - 1
             "
-            class="h-q-next-btn"
+            class="h-q-next-btn btn-app btn-app--secondary"
             @click="scrollToNextUnanswered(q.id)"
           >
             下一題 →
@@ -920,10 +1000,12 @@ const copied = ref(false)
       </div>
 
       <div class="h-quiz-foot">
-        <button type="button" class="h-reset-btn" @click="resetCurrent">🔄 全部重來</button>
+        <button type="button" class="h-reset-btn btn-app btn-app--text" @click="resetCurrent">
+          全部重來
+        </button>
         <button
           type="button"
-          class="h-submit-btn"
+          class="h-submit-btn btn-app btn-app--primary btn-app--lg"
           :class="{ 'is-disabled': !allAnswered }"
           @click="submit"
         >
@@ -934,60 +1016,68 @@ const copied = ref(false)
 
     <!-- ============ 結果頁 ============ -->
     <div v-else ref="resultPanel" tabindex="-1" class="h-result" aria-live="polite">
-      <div class="h-result-head">
-        <button
-          type="button"
-          class="h-back-btn btn-app btn-app--ghost btn-app--md btn-app--pill"
-          @click="exitToEntry"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            stroke="currentColor"
-            stroke-width="2.5"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+      <header class="health-title">
+        <div>
+          <p class="eyeline">GENCKO　/　{{ modeLabel }}</p>
+          <h1>評估結果</h1>
+        </div>
+        <div class="h-result-head">
+          <button
+            type="button"
+            class="h-back-btn btn-app btn-app--ghost btn-app--md btn-app--pill"
+            @click="exitToEntry"
           >
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-          返回
-        </button>
-        <button
-          type="button"
-          class="h-back-btn btn-app btn-app--ghost btn-app--md btn-app--pill"
-          @click="resetCurrent"
-        >
-          重新作答
-        </button>
-        <button
-          type="button"
-          class="h-back-btn btn-app btn-app--ghost btn-app--md btn-app--pill"
-          @click="editCurrent"
-        >
-          修改答案
-        </button>
-      </div>
-
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              stroke="currentColor"
+              stroke-width="2.5"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            返回
+          </button>
+          <button
+            type="button"
+            class="h-back-btn btn-app btn-app--ghost btn-app--md btn-app--pill"
+            @click="resetCurrent"
+          >
+            重新作答
+          </button>
+          <button
+            type="button"
+            class="h-back-btn btn-app btn-app--ghost btn-app--md btn-app--pill"
+            @click="editCurrent"
+          >
+            修改答案
+          </button>
+        </div>
+      </header>
       <!-- 主結果卡 -->
       <div
         v-if="verdictForReport"
         class="h-verdict-card"
-        :style="{
-          borderColor: verdictForReport.color,
-          boxShadow: `0 8px 30px ${verdictForReport.color}33`
-        }"
+        :style="{ borderLeftColor: verdictForReport.color }"
       >
         <div class="h-verdict-emoji">{{ verdictForReport.emoji }}</div>
-        <div class="h-verdict-title" :style="{ color: verdictForReport.color }">
+        <div
+          class="h-verdict-title ui-refresh"
+          :key="verdictForReport.title"
+          :style="{ color: verdictForReport.color }"
+        >
           {{ verdictForReport.title }}
         </div>
         <div class="h-verdict-headline">{{ verdictForReport.headline }}</div>
         <div class="h-verdict-action">{{ verdictForReport.action }}</div>
 
-        <a v-if="showHospitalCta" href="/hospital" class="h-hospital-btn">🏥 查看爬蟲專科醫院 →</a>
+        <a v-if="showHospitalCta" href="/hospital" class="h-hospital-btn btn-app btn-app--primary">
+          查看爬蟲專科醫院 →
+        </a>
       </div>
 
       <!-- Triage 模式：列出致命警訊 -->
@@ -995,7 +1085,7 @@ const copied = ref(false)
         v-if="mode === 'triage' && triageCriticalItems.length"
         class="h-section h-section-danger"
       >
-        <h3 class="h-section-title">🔴 觸發立即就醫的警訊</h3>
+        <h3 class="h-section-title">觸發立即就醫的警訊</h3>
         <ul class="h-danger-list">
           <li v-for="(c, i) in triageCriticalItems" :key="i">
             <strong>{{ c.q.title.replace(/^Q\d+(-\d+)?\.\s*/, '') }}：</strong>
@@ -1006,7 +1096,7 @@ const copied = ref(false)
 
       <!-- Triage / Checkup 的「正常解釋」 -->
       <div v-if="mode === 'triage' && triageNormalNotes.length" class="h-section h-section-info">
-        <h3 class="h-section-title">💡 可能的正常變異解釋</h3>
+        <h3 class="h-section-title">可能的正常變異解釋</h3>
         <div v-for="(n, i) in triageNormalNotes" :key="i" class="h-note-block">
           <div class="h-note-title">{{ n.title }}</div>
           <div class="h-note-body">{{ n.body }}</div>
@@ -1018,7 +1108,7 @@ const copied = ref(false)
         v-if="suspectedDiseases.length && mode !== 'purchase'"
         class="h-section h-section-disease"
       >
-        <h3 class="h-section-title">📋 可能狀況</h3>
+        <h3 class="h-section-title">可能狀況</h3>
         <p class="h-disease-disclaimer">
           ⚠️ 僅供獸醫問診參考，非診斷依據，請以獸醫實際問診及診斷情況為主。
         </p>
@@ -1034,7 +1124,7 @@ const copied = ref(false)
 
       <!-- Checkup 項目報告 -->
       <div v-if="mode === 'checkup'" class="h-section">
-        <h3 class="h-section-title">📊 各項目判讀</h3>
+        <h3 class="h-section-title">各項目判讀</h3>
         <div
           v-for="cat in [...new Set(checkupReport.map((r) => r.category))]"
           :key="cat"
@@ -1052,13 +1142,13 @@ const copied = ref(false)
               <span class="h-item-q">{{ r.question.replace(/^[A-D]\d+\.\s*/, '') }}</span>
             </div>
             <div class="h-item-ans">{{ r.answer }}</div>
-            <div v-if="r.normalReason" class="h-item-note">💡 {{ r.normalReason }}</div>
+            <div v-if="r.normalReason" class="h-item-note">{{ r.normalReason }}</div>
           </div>
         </div>
       </div>
 
       <div v-if="mode === 'purchase'" class="h-section">
-        <h3 class="h-section-title">🛒 購入時優先檢查</h3>
+        <h3 class="h-section-title">購入時優先檢查</h3>
         <div class="h-cat-block">
           <div v-for="(item, index) in purchaseChecklist" :key="index" class="h-item-row">
             <div class="h-item-head">
@@ -1072,9 +1162,9 @@ const copied = ref(false)
       <!-- 報告表格（截圖區） -->
       <div v-if="mode !== 'purchase'" class="h-section h-section-report" id="health-report-area">
         <div class="h-report-head">
-          <h3 class="h-section-title">📸 給獸醫看的報告（可截圖此區）</h3>
-          <button type="button" class="h-copy-btn" @click="copyReportText">
-            {{ copied ? '✓ 已複製' : '📋 複製文字版' }}
+          <h3 class="h-section-title">給獸醫看的報告（可截圖此區）</h3>
+          <button type="button" class="h-copy-btn btn-app btn-app--ghost" @click="copyReportText">
+            {{ copied ? '✓ 已複製' : '複製文字版' }}
           </button>
         </div>
 
@@ -1115,7 +1205,7 @@ const copied = ref(false)
               </thead>
               <tbody>
                 <tr v-for="(r, i) in reportRows" :key="i">
-                  <td>{{ r.question }}</td>
+                  <th scope="row">{{ r.question }}</th>
                   <td>{{ r.answer }}</td>
                 </tr>
               </tbody>
@@ -1136,2107 +1226,467 @@ const copied = ref(false)
 </template>
 
 <style scoped>
-.health-container {
-  --health-sticky-top: calc(64px + env(safe-area-inset-top, 0px));
-  --health-quiz-head-height: 44px;
-  --health-progress-height: 48px;
-  --health-nav-shift: 0px;
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 15px 20px 40px;
-}
-
-.health-container--nav-hidden {
-  --health-nav-shift: -64px;
-}
-.health-container--quiz {
-  box-sizing: border-box;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-.m-only {
-  display: none !important;
-}
-
-/* ============ 入口頁 ============ */
-.h-entry .page-title {
-  text-align: center;
-  margin-bottom: 6px;
-  font-size: 2rem;
-  letter-spacing: 0.5px;
-}
-.h-entry-sub {
-  text-align: center;
+.wellness {
+  --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   color: var(--txt);
-  opacity: 0.65;
-  font-size: 0.95rem;
-  margin-bottom: 32px;
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  --pad: clamp(16px, 1.7vw, 34px);
 }
-
-.h-urgent-note {
-  margin: 12px 0 8px;
-  color: var(--txt);
-  font-size: 0.9rem;
-  line-height: 1.6;
+.wellness p {
+  margin: 3px 0;
 }
-
-.h-urgent-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 26rem;
-}
-
-.h-urgent-actions .btn-app {
-  min-width: 0;
-  padding-inline: 8px;
-  white-space: normal;
-  text-align: center;
-}
-
-.h-card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  margin-bottom: 24px;
-}
-.h-entry-card {
-  position: relative;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 18px;
-  padding: 28px 24px;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.3s,
-    border-color 0.3s;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  font-family: inherit;
-  color: var(--txt);
-  overflow: hidden;
-}
-.h-entry-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, transparent, currentColor, transparent);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.h-entry-card::after {
-  content: '';
-  position: absolute;
-  top: -40%;
-  right: -30%;
-  width: 200px;
-  height: 200px;
-  background: radial-gradient(circle, currentColor, transparent 70%);
-  opacity: 0;
-  transition: opacity 0.4s;
-  pointer-events: none;
-}
-.h-entry-card:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.15);
-}
-.h-entry-card:hover::before {
-  opacity: 0.5;
-}
-.h-entry-card:hover::after {
-  opacity: 0.08;
-}
-
-.h-entry-card--full {
-  color: #f59e0b;
-}
-.h-entry-card--purchase {
-  color: #3b82f6;
-}
-.h-entry-card--full:hover {
-  border-color: rgba(245, 158, 11, 0.4);
-}
-.h-entry-card--purchase:hover {
-  border-color: rgba(59, 130, 246, 0.4);
-}
-
-
-.h-entry-title {
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: var(--txt);
-  line-height: 1.2;
-}
-.h-entry-quote {
-  font-size: 1.05rem;
-  line-height: 1.55;
-  color: var(--txt);
-  opacity: 0.78;
-  font-weight: 500;
-  padding: 12px 0 14px;
-  border-bottom: 1px solid var(--bd);
-  position: relative;
-}
-.h-entry-quote::before {
-  content: '"';
-  position: absolute;
-  top: 0;
-  left: -2px;
-  font-size: 2.2rem;
-  line-height: 1;
-  color: currentColor;
-  opacity: 0.25;
-  font-family: serif;
-}
-.h-entry-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 0.82rem;
-  color: var(--txt);
-  opacity: 0.7;
-  font-weight: 500;
-}
-.h-entry-meta-num {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: currentColor;
-}
-.h-entry-meta-dot {
-  opacity: 0.4;
-}
-
-.h-entry-desc {
-  font-size: 0.88rem;
-  line-height: 1.6;
-  color: var(--txt);
-  opacity: 0.7;
-  flex: 1;
-}
-.h-entry-cta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: currentColor;
-  margin-top: 6px;
-  transition: gap 0.3s;
-}
-
-
-.h-entry-card:hover .h-entry-cta {
-  gap: 14px;
-}
-.h-entry-cta-arrow {
-  transition: transform 0.3s;
-}
-.h-entry-card:hover .h-entry-cta-arrow {
-  transform: translateX(4px);
-}
-
-.h-entry-foot {
-  margin-top: 20px;
-  padding: 14px 18px;
-  background: rgba(128, 128, 128, 0.04);
-  border: 1px solid var(--bd);
-  border-radius: 12px;
-  color: var(--txt);
-  opacity: 0.7;
-  font-size: 0.85rem;
-  text-align: center;
-  line-height: 1.5;
-}
-.h-entry-foot p {
-  margin: 0;
-}
-
-/* ============ 問卷階段 ============ */
-.h-entry-guide {
-  margin: 0 0 20px;
-  padding: 18px 20px;
-  background: rgba(128, 128, 128, 0.04);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-}
-
-.h-guide-steps {
-  list-style: none;
-  padding: 0;
-  margin: 14px 0 0;
-  display: grid;
-  gap: 12px;
-}
-
-.h-guide-step {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.h-guide-step-no {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  background: rgba(232, 68, 10, 0.12);
-  color: var(--pri);
-  font-weight: 900;
-}
-
-.h-guide-step p {
-  margin: 4px 0 0;
-  color: var(--txt-muted);
-  line-height: 1.6;
-}
-
+.health-title,
+.priority,
+.priority-copy,
+.h-urgent-actions,
+.resources,
+.h-entry-meta,
+.h-report-head,
+.h-result-head,
+.h-quiz-foot,
 .h-quiz-head,
-.h-result-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  gap: 12px;
-}
-.health-container--quiz .h-quiz-head {
-  position: fixed;
-  top: var(--health-sticky-top);
-  left: 50%;
-  transform: translate(-50%, var(--health-nav-shift));
-  width: min(1000px, calc(100vw - 40px));
-  z-index: 1011;
-  margin-bottom: 0;
-  padding: 0 20px;
-  box-sizing: border-box;
-  min-height: var(--health-quiz-head-height);
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--bd);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(10px);
-  transition: transform 0.3s ease;
-}
-.h-quiz {
-  display: flex;
-  flex-direction: column;
-}
-.h-quiz-title {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: var(--txt);
-  letter-spacing: 0.5px;
-}
-.h-back-btn {
-  cursor: pointer;
-  font-family: inherit;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none;
-}
-.health-container--quiz .h-back-btn {
-  opacity: 1;
-}
-
-.h-progress-area {
-  position: sticky;
-  top: var(--health-sticky-top);
-  z-index: 15;
-  margin-bottom: 0;
-  padding: 8px 0 12px;
-  background: var(--bg);
-}
-.health-container--quiz .h-progress-area {
-  position: fixed;
-  top: calc(var(--health-sticky-top) + var(--health-quiz-head-height));
-  left: 50%;
-  transform: translate(-50%, var(--health-nav-shift));
-  width: min(1000px, calc(100vw - 40px));
-  z-index: 1010;
-  margin-bottom: 0;
-  padding: 0 20px 10px;
-  box-sizing: border-box;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--bd);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(10px);
-  transition: transform 0.3s ease;
-}
-.h-progress-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.72rem;
-  color: var(--txt);
-  opacity: 0.65;
-  font-weight: 600;
-  margin-bottom: 6px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-.h-progress-track {
-  width: 100%;
-  height: 6px;
-  background: rgba(128, 128, 128, 0.15);
-  border-radius: 999px;
-  overflow: hidden;
-  position: relative;
-}
-.h-progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--pri), #ff8c42);
-  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 0 12px var(--pri-glow);
-  border-radius: 999px;
-}
-
-.h-q-list {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.health-container--quiz .h-q-list {
-  padding-top: calc(var(--health-quiz-head-height) + var(--health-progress-height) + 12px);
-}
-.h-q-card {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
-  transition:
-    box-shadow 0.3s,
-    border-color 0.25s,
-    background 0.25s,
-    transform 0.25s;
-  min-height: auto;
-  scroll-margin-top: calc(var(--health-sticky-top) + var(--health-progress-height) + 18px);
-}
-.h-q-card:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-}
-.h-q-card.is-highlighted {
-  border-color: var(--pri);
-  background: rgba(255, 69, 0, 0.05);
-  box-shadow:
-    0 0 0 3px rgba(255, 69, 0, 0.14),
-    0 10px 28px rgba(255, 69, 0, 0.14);
-  transform: translateY(-1px);
-  animation: questionHighlightPulse 0.9s ease-out 2;
-}
-@keyframes questionHighlightPulse {
-  0% {
-    border-color: rgba(255, 69, 0, 0.45);
-    background: rgba(255, 69, 0, 0.12);
-    box-shadow:
-      0 0 0 0 rgba(255, 69, 0, 0.22),
-      0 10px 28px rgba(255, 69, 0, 0.14);
-  }
-  50% {
-    border-color: rgba(255, 69, 0, 0.9);
-    background: rgba(255, 69, 0, 0.18);
-    box-shadow:
-      0 0 0 8px rgba(255, 69, 0, 0.08),
-      0 12px 30px rgba(255, 69, 0, 0.18);
-  }
-  100% {
-    border-color: var(--pri);
-    background: rgba(255, 69, 0, 0.05);
-    box-shadow:
-      0 0 0 3px rgba(255, 69, 0, 0.14),
-      0 10px 28px rgba(255, 69, 0, 0.14);
-  }
-}
-
+.h-progress-labels,
+.h-item-head,
 .h-q-num-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.h-q-num {
-  font-family: 'Black Ops One', monospace, sans-serif;
-  font-size: 1.4rem;
-  color: var(--pri);
-  line-height: 1;
-}
-.h-q-total {
-  font-family: 'Black Ops One', monospace, sans-serif;
-  font-size: 0.95rem;
-  color: var(--txt);
-  opacity: 0.4;
-  line-height: 1;
-}
-.h-q-cat-pill {
-  margin-left: auto;
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 69, 0, 0.1);
-  color: var(--pri);
-  letter-spacing: 0.5px;
-}
-.h-q-title {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--txt);
-  margin-bottom: 6px;
-  line-height: 1.45;
-}
-.h-q-subtitle {
-  font-size: 0.82rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-bottom: 16px;
-  line-height: 1.5;
-}
-
-.h-q-options {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.h-q-opt {
-  display: flex;
-  align-items: flex-start;
   gap: 12px;
-  width: 100%;
-  padding: 13px 14px;
-  text-align: left;
-  background: var(--card-bg);
-  border: 1.5px solid var(--bd);
-  border-radius: 12px;
-  cursor: pointer;
-  transition:
-    transform 0.18s,
-    box-shadow 0.18s,
-    border-color 0.18s,
-    background 0.18s;
-  color: var(--txt);
-  font-family: inherit;
-  font-size: inherit;
-  position: relative;
-}
-.h-q-opt:hover {
-  border-color: var(--pri);
-  background: rgba(255, 69, 0, 0.025);
-  transform: translateX(2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-}
-.h-q-opt.is-selected {
-  background: rgba(255, 69, 0, 0.07);
-  border-color: var(--pri);
-  box-shadow: 0 0 0 3px rgba(255, 69, 0, 0.15);
-  transform: translateX(2px);
-}
-.h-q-opt-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-top: 6px;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
-}
-.h-q-opt-body {
-  flex: 1;
-  min-width: 0;
-}
-.h-q-opt-label {
-  font-size: 0.95rem;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--txt);
-}
-.h-q-opt-reason {
-  font-size: 0.78rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-top: 6px;
-  padding: 6px 10px;
-  background: rgba(74, 222, 128, 0.07);
-  border-left: 2px solid #4ade80;
-  border-radius: 4px;
-  line-height: 1.5;
-}
-.h-q-opt-check {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid var(--bd);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: 2px;
-  transition: 0.2s;
-}
-.h-q-opt.is-selected .h-q-opt-check {
-  background: var(--pri);
-  border-color: var(--pri);
-  animation: checkPop 0.3s ease-out;
-}
-@keyframes checkPop {
-  0% {
-    transform: scale(0.6);
-  }
-  50% {
-    transform: scale(1.15);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-/* 嚴重度左邊細條 */
-.h-sev-normal {
-  border-left: 4px solid #4ade80;
-}
-.h-sev-watch {
-  border-left: 4px solid #facc15;
-}
-.h-sev-warn {
-  border-left: 4px solid #fb923c;
-}
-.h-sev-critical {
-  border-left: 4px solid #ef4444;
-}
-
-.h-quiz-foot {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  align-items: center;
-  margin-top: 24px;
-  padding: 16px 0 8px;
-  border-top: 1px solid var(--bd);
-}
-.h-reset-btn {
-  background: transparent;
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  opacity: 0.7;
-  padding: 11px 18px;
-  min-height: var(--control-min-height);
-  border-radius: 10px;
-  font-size: 0.88rem;
-  cursor: pointer;
-  transition: 0.2s;
-  font-family: inherit;
-}
-.h-reset-btn:hover {
-  border-color: var(--pri);
-  color: var(--pri);
-  opacity: 1;
-}
-.h-submit-btn {
-  background: linear-gradient(135deg, var(--pri), #ff7733);
-  color: #fff;
-  border: none;
-  padding: 13px 28px;
-  min-height: var(--control-min-height);
-  border-radius: 10px;
-  font-weight: 800;
-  font-size: 0.98rem;
-  cursor: pointer;
-  transition: 0.25s;
-  box-shadow: 0 6px 18px var(--pri-glow);
-  font-family: inherit;
-  letter-spacing: 0.3px;
-}
-.h-submit-btn:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 10px 24px var(--pri-glow);
-}
-.h-submit-btn.is-disabled {
-  opacity: 0.35;
-  box-shadow: none;
-  background: var(--bd);
-}
-.h-submit-btn.is-disabled:hover {
-  transform: none;
-  box-shadow: none;
-}
-
-/* ============ 結果頁 ============ */
-.h-result {
-}
-.h-verdict-card {
-  position: relative;
-  background: var(--card-bg);
-  border: 2px solid var(--bd);
-  border-radius: 20px;
-  padding: 38px 28px 32px;
-  text-align: center;
-  margin-bottom: 22px;
-  overflow: hidden;
-}
-.h-verdict-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 5px;
-  background: linear-gradient(90deg, transparent, currentColor, transparent);
-  color: var(--pri);
-}
-.h-verdict-card::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: 50%;
-  width: 280px;
-  height: 280px;
-  transform: translateX(-50%);
-  background: radial-gradient(circle, var(--pri-glow, rgba(255, 69, 0, 0.15)), transparent 65%);
-  opacity: 0.4;
-  pointer-events: none;
-}
-.h-verdict-emoji {
-  font-size: 3.8rem;
-  line-height: 1;
-  margin-bottom: 10px;
-  position: relative;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.12));
-}
-.h-verdict-title {
-  font-size: 1.95rem;
-  font-weight: 900;
-  margin-bottom: 14px;
-  letter-spacing: 0.5px;
-  position: relative;
-}
-.h-verdict-headline {
-  font-size: 1.02rem;
-  line-height: 1.7;
-  color: var(--txt);
-  margin-bottom: 12px;
-  position: relative;
-}
-.h-verdict-action {
-  font-size: 0.92rem;
-  color: var(--txt);
-  opacity: 0.8;
-  line-height: 1.7;
-  position: relative;
-  padding: 12px 14px;
-  background: rgba(128, 128, 128, 0.05);
-  border-radius: 10px;
-  border: 1px dashed var(--bd);
-  text-align: left;
-  margin: 18px auto 0;
-  max-width: 540px;
-}
-
-.h-hospital-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 22px;
-  padding: 15px 32px;
-  background: linear-gradient(135deg, #ef4444, #dc2626);
-  color: #fff;
-  text-decoration: none;
-  border-radius: 12px;
-  font-size: 1.02rem;
-  font-weight: bold;
-  box-shadow: 0 8px 22px rgba(239, 68, 68, 0.45);
-  transition: 0.25s;
-  position: relative;
-  overflow: hidden;
-}
-.h-hospital-btn::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  transform: translateX(-100%);
-  transition: transform 0.6s;
-}
-.h-hospital-btn:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 28px rgba(239, 68, 68, 0.55);
-}
-.h-hospital-btn:hover::after {
-  transform: translateX(100%);
-}
-
-.h-section {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-  padding: 22px;
-  margin-bottom: 18px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
-}
-.h-section-title {
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: var(--txt);
-  margin: 0 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  letter-spacing: 0.3px;
-}
-
-.h-section-danger {
-  border-color: rgba(239, 68, 68, 0.35);
-  background: linear-gradient(180deg, rgba(239, 68, 68, 0.05), rgba(239, 68, 68, 0.02));
-}
-.h-danger-list {
-  padding-left: 0;
-  list-style: none;
-  margin: 0;
-}
-.h-danger-list li {
-  padding: 10px 14px;
-  margin-bottom: 6px;
-  background: rgba(239, 68, 68, 0.06);
-  border-left: 3px solid #ef4444;
-  border-radius: 6px;
-  font-size: 0.92rem;
-  color: var(--txt);
-  line-height: 1.55;
-}
-.h-danger-list li:last-child {
-  margin-bottom: 0;
-}
-
-.h-section-info {
-  border-color: rgba(74, 222, 128, 0.35);
-  background: linear-gradient(180deg, rgba(74, 222, 128, 0.05), rgba(74, 222, 128, 0.02));
-}
-.h-note-block + .h-note-block {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(74, 222, 128, 0.3);
-}
-.h-note-title {
-  font-weight: 800;
-  color: #16a34a;
-  margin-bottom: 6px;
-  font-size: 0.95rem;
-}
-.h-note-body {
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--txt);
-  opacity: 0.85;
-}
-
-.h-section-disease {
-  border-color: rgba(251, 146, 60, 0.3);
-}
-.h-disease-disclaimer {
-  font-size: 0.82rem;
-  color: var(--txt);
-  opacity: 0.7;
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  background: rgba(251, 146, 60, 0.06);
-  border-left: 3px solid #fb923c;
-  border-radius: 6px;
-  line-height: 1.55;
-}
-.h-disease-card {
-  padding: 14px 16px;
-  background: rgba(128, 128, 128, 0.04);
-  border: 1px solid var(--bd);
-  border-left: 3px solid #fb923c;
-  border-radius: 10px;
-  margin-bottom: 10px;
-  transition: 0.2s;
-}
-.h-disease-card:hover {
-  background: rgba(251, 146, 60, 0.05);
-  transform: translateX(2px);
-}
-.h-disease-card:last-child {
-  margin-bottom: 0;
-}
-.h-disease-name {
-  font-weight: 800;
-  color: var(--txt);
-  margin-bottom: 6px;
-  font-size: 0.98rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.h-disease-name::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fb923c;
-  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.2);
-}
-.h-disease-signs {
-  font-size: 0.85rem;
-  color: var(--txt);
-  opacity: 0.85;
-  margin-bottom: 6px;
-  line-height: 1.55;
-}
-.h-disease-label {
-  color: var(--pri);
-  font-weight: 700;
-}
-.h-disease-note {
-  font-size: 0.82rem;
-  color: var(--txt);
-  opacity: 0.65;
-  line-height: 1.6;
-  padding-top: 6px;
-  border-top: 1px dashed var(--bd);
-}
-
-.h-cat-block + .h-cat-block {
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--bd);
-}
-.h-cat-title {
-  font-size: 0.78rem;
-  font-weight: 800;
-  color: var(--pri);
-  margin-bottom: 10px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-}
-.h-item-row {
-  padding: 12px 14px;
-  background: rgba(128, 128, 128, 0.04);
-  border: 1px solid var(--bd);
-  border-left: 3px solid;
-  border-radius: 8px;
-  margin-bottom: 8px;
-  transition: 0.2s;
-}
-.h-item-row:hover {
-  background: rgba(128, 128, 128, 0.08);
-}
-.h-sev-normal-row {
-  border-left-color: #4ade80;
-}
-.h-sev-watch-row {
-  border-left-color: #facc15;
-}
-.h-sev-warn-row {
-  border-left-color: #fb923c;
-}
-.h-sev-critical-row {
-  border-left-color: #ef4444;
-}
-.h-item-head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.h-item-tag {
-  font-size: 1rem;
-  line-height: 1;
-}
-.h-item-q {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--txt);
-}
-.h-item-ans {
-  font-size: 0.88rem;
-  color: var(--txt);
-  opacity: 0.85;
-  margin: 6px 0 0 26px;
-  line-height: 1.5;
-}
-.h-item-note {
-  font-size: 0.78rem;
-  color: var(--txt);
-  opacity: 0.7;
-  margin: 6px 0 0 26px;
-  padding: 6px 10px;
-  background: rgba(74, 222, 128, 0.07);
-  border-left: 2px solid #4ade80;
-  border-radius: 4px;
-  line-height: 1.5;
-}
-
-/* ============ 報告表（診所感） ============ */
-.h-section-report {
-  border-color: var(--pri);
-  background: var(--card-bg);
-  position: relative;
-}
-.h-section-report::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--pri), #ff8c42);
-  border-radius: 16px 16px 0 0;
-}
-.h-report-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 14px;
   flex-wrap: wrap;
-  gap: 8px;
 }
-.h-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--pri);
-  color: #fff;
-  border: none;
-  padding: 9px 16px;
-  min-height: var(--control-min-height);
-  border-radius: 8px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: 0.2s;
-  font-family: inherit;
-  box-shadow: 0 4px 12px var(--pri-glow);
-}
-.h-copy-btn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.08);
-}
-
-.h-report-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent);
-  background-color: var(--card-bg);
-  border: 1.5px solid var(--bd);
-  border-radius: 12px;
-  padding: 26px 24px;
-}
-:global(.day-mode) .h-report-card {
-  background-color: #fdfbf7;
-}
-.h-report-title {
-  font-size: 1.3rem;
-  font-weight: 900;
-  color: var(--txt);
-  text-align: center;
-  margin-bottom: 4px;
-  letter-spacing: 1.5px;
-}
-.h-report-section {
-  margin-bottom: 20px;
-}
-.h-report-section:last-child {
-  margin-bottom: 0;
-}
-.h-report-section-title {
-  font-size: 0.78rem;
-  font-weight: 800;
-  color: var(--pri);
-  letter-spacing: 1.5px;
-  margin-bottom: 10px;
-  padding-bottom: 6px;
-  border-bottom: 2px solid var(--pri);
-  display: inline-block;
-  text-transform: uppercase;
-}
-
-.h-profile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px 14px;
-}
-.h-profile-grid label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 0.78rem;
-  color: var(--txt);
-  opacity: 0.85;
-}
-.h-profile-grid input {
-  padding: 6px 10px;
-  background: rgba(128, 128, 128, 0.05);
-  border: 1px solid var(--bd);
-  border-radius: 6px;
-  font-size: 0.88rem;
-  color: var(--txt);
-  font-family: inherit;
-}
-.h-profile-grid input:focus {
-  outline: none;
-  border-color: var(--pri);
-}
-
-.h-report-verdict {
-  padding: 12px 16px;
-  background: rgba(128, 128, 128, 0.05);
-  border-left: 4px solid var(--pri);
-  border-radius: 8px;
-  font-size: 0.92rem;
-  line-height: 1.6;
-  color: var(--txt);
-}
-.h-report-verdict strong {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 1rem;
-  color: var(--pri);
-}
-
-.h-report-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 0.86rem;
-}
-.h-report-table th {
-  padding: 9px 12px;
-  text-align: left;
-  background: rgba(128, 128, 128, 0.08);
-  font-size: 0.74rem;
-  opacity: 0.85;
-  font-weight: 800;
-  color: var(--txt);
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  border-bottom: 2px solid var(--bd);
-}
-.h-report-table th:first-child {
-  border-radius: 6px 0 0 0;
-}
-.h-report-table th:last-child {
-  border-radius: 0 6px 0 0;
-}
-.h-report-table td {
-  padding: 10px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--bd);
-  vertical-align: top;
-  color: var(--txt);
-}
-.h-report-table tbody tr:hover td {
-  background: rgba(128, 128, 128, 0.04);
-}
-.h-report-table tbody tr:last-child td {
-  border-bottom: none;
-}
-.h-sev-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  white-space: nowrap;
-  letter-spacing: 0.3px;
-}
-
-.h-report-diseases {
-  padding-left: 0;
-  list-style: none;
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--txt);
-}
-.h-report-diseases li {
-  padding: 8px 12px 8px 28px;
-  margin-bottom: 6px;
-  background: rgba(251, 146, 60, 0.06);
-  border-radius: 6px;
-  position: relative;
-}
-.h-report-diseases li::before {
-  content: '';
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fb923c;
-  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.2);
-}
-
-/* ============ 下一題按鈕 ============ */
-.h-q-next-btn {
-  margin-top: 14px;
-  width: 100%;
-  padding: 12px;
-  min-height: var(--control-min-height);
-  background: var(--pri);
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  font-weight: bold;
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: 0.2s;
-  box-shadow: 0 4px 12px var(--pri-glow);
-  font-family: inherit;
-}
-.h-q-next-btn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.08);
-}
-
-/* ============ 報告區 (#6 #7 簡化版) ============ */
-.h-report-date {
-  text-align: center;
-  font-size: 0.95rem;
-  color: var(--txt);
-  opacity: 0.75;
-  margin-bottom: 6px;
-}
-.h-report-disclaimer {
-  text-align: center;
-  font-size: 0.8rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-bottom: 18px;
-  padding-bottom: 12px;
-  border-bottom: 1px dashed var(--bd);
-}
-
-/* ============ RWD ============ */
-@media (max-width: 768px) {
-  .health-container {
-    padding: 0 10px 14px;
-  }
-
-  /* 入口頁沿用桌機形式，僅改成單欄 */
-  .h-entry {
-    display: block;
-    height: auto;
-    box-sizing: border-box;
-  }
-  .h-entry .page-title {
-    position: static;
-    background: transparent;
-    margin: 0 0 4px;
-    padding: 0;
-    border-bottom: none;
-    text-align: center;
-    font-size: 1.15rem;
-  }
-  .h-entry-sub {
-    position: static;
-    background: transparent;
-    padding: 0;
-    margin: 0 0 8px;
-    font-size: 0.76rem;
-    line-height: 1.4;
-    border-bottom: none;
-  }
-  .h-card-grid {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    padding: 0;
-    margin: 0 0 8px;
-  }
-  .h-entry-card {
-    padding: 10px 10px 9px;
-    min-height: auto;
-    justify-content: flex-start;
-    margin-bottom: 0;
-    gap: 5px;
-    border-radius: 12px;
-  }
-  .h-entry-title {
-    font-size: 0.9rem;
-    line-height: 1.15;
-  }
-  .h-entry-quote {
-    font-size: 0.72rem;
-    line-height: 1.3;
-    padding: 4px 0 5px;
-    border-bottom-width: 1px;
-  }
-  .h-entry-quote::before {
-    font-size: 1rem;
-    top: -1px;
-  }
-  .h-entry-meta {
-    font-size: 0.62rem;
-    gap: 3px;
-  }
-  .h-entry-meta-num {
-    font-size: 0.82rem;
-  }
-  .h-entry-desc {
-    font-size: 0.66rem;
-    line-height: 1.32;
-  }
-  .h-entry-cta {
-    font-size: 0.68rem;
-    margin-top: 0;
-    gap: 4px;
-  }
-  .h-entry-foot {
-    padding: 7px 8px;
-    margin: 0 0 8px;
-    font-size: 0.64rem;
-    line-height: 1.35;
-    border-radius: 10px;
-  }
-
-  /* 問卷頁 sticky 標題 + 卡片填滿視窗 + scroll-snap */
-  .h-entry-guide {
-    margin: 0 0 8px;
-    padding: 10px;
-    border-radius: 12px;
-  }
-  .h-guide-steps {
-    margin-top: 10px;
-    gap: 8px;
-  }
-  .h-guide-step {
-    grid-template-columns: 26px minmax(0, 1fr);
-    gap: 8px;
-  }
-  .h-guide-step-no {
-    width: 26px;
-    height: 26px;
-    font-size: 0.72rem;
-  }
-  .h-guide-step strong {
-    font-size: 0.72rem;
-    line-height: 1.25;
-  }
-  .h-guide-step p {
-    font-size: 0.64rem;
-    line-height: 1.35;
-    margin-top: 2px;
-  }
-  .health-container--quiz {
-    padding: 0 0 env(safe-area-inset-bottom, 0px);
-  }
-  .h-quiz {
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-  }
-  .h-quiz-head {
-    background: var(--card-bg);
-    margin: 0;
-    padding: 12px 16px 8px;
-    flex-shrink: 0;
-  }
-  .health-container--quiz .h-quiz-head {
-    position: fixed;
-    top: var(--health-sticky-top);
-    left: 50%;
-    transform: translate(-50%, var(--health-nav-shift));
-    width: 100%;
-    z-index: 1011;
-    min-height: var(--health-quiz-head-height);
-    padding: 0 16px;
-    box-sizing: border-box;
-  }
-  .h-quiz-title {
-    font-size: 1.05rem;
-  }
-  .h-progress-area {
-    position: sticky;
-    top: var(--health-sticky-top);
-    z-index: 15;
-    background: var(--card-bg);
-    padding: 10px 16px 12px;
-    margin: 0;
-    border-bottom: 1px solid var(--bd);
-    flex-shrink: 0;
-  }
-  .health-container--quiz .h-progress-area {
-    position: fixed;
-    top: calc(var(--health-sticky-top) + var(--health-quiz-head-height));
-    left: 50%;
-    transform: translate(-50%, var(--health-nav-shift));
-    width: 100%;
-    padding: 0 16px 10px;
-    box-sizing: border-box;
-  }
-  .h-q-list {
-    padding: 12px 12px 14px;
-    gap: 14px;
-    scroll-snap-type: none;
-    scroll-padding-top: 0;
-  }
-  .health-container--quiz .h-q-list {
-    padding-top: calc(var(--health-quiz-head-height) + var(--health-progress-height) + 12px);
-  }
-  .h-q-card {
-    padding: 16px 14px;
-    scroll-snap-align: none;
-    min-height: auto;
-    display: block;
-    max-height: none;
-  }
-  .h-q-title {
-    font-size: 1rem;
-  }
-  .h-q-opt {
-    padding: 10px 12px;
-  }
-  .h-q-opt-label {
-    font-size: 0.88rem;
-  }
-  .h-quiz-foot {
-    position: sticky;
-    bottom: 0;
-    background: var(--card-bg);
-    padding: 12px 16px;
-    border-top: 1px solid var(--bd);
-    margin: 0;
-    flex-shrink: 0;
-    z-index: 8;
-  }
-
-  /* 結果頁 */
-  .h-result {
-    padding: 14px;
-  }
-  .h-verdict-card {
-    padding: 22px 18px;
-  }
-  .h-verdict-emoji {
-    font-size: 2.8rem;
-  }
-  .h-verdict-title {
-    font-size: 1.5rem;
-  }
-  .h-report-table {
-    font-size: 0.78rem;
-  }
-  .h-report-table th,
-  .h-report-table td {
-    padding: 6px 8px;
-  }
-}
-
-
-@media (hover: none), (pointer: coarse), (max-width: 768px) {
-  .h-entry-card:hover {
-    transform: none;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-  }
-  .h-entry-card:hover::before,
-  .h-entry-card:hover::after {
-    opacity: 0;
-  }
-  .h-entry-card--full:hover,
-  .h-entry-card--purchase:hover {
-    border-color: var(--bd);
-  }
-  .h-entry-card:hover .h-entry-cta {
-    gap: 6px;
-  }
-  .h-entry-card:hover .h-entry-cta-arrow,
-  .h-q-opt:hover,
-  .h-submit-btn:hover,
-  .h-hospital-btn:hover,
-  .h-copy-btn:hover,
-  .h-q-next-btn:hover {
-    transform: none;
-  }
-  .h-q-card:hover {
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
-  }
-  .h-disease-card:hover {
-    background: rgba(128, 128, 128, 0.04);
-    transform: none;
-  }
-  .h-q-opt:hover {
-    border-color: var(--bd);
-    background: var(--card-bg);
-    box-shadow: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .h-entry-card,
-  .h-q-card,
-  .h-q-opt,
-  .h-q-opt-check,
-  .h-reset-btn,
-  .h-submit-btn,
-  .h-hospital-btn,
-  .h-copy-btn,
-  .h-q-next-btn,
-  .h-disease-card,
-  .h-item-row,
-  .h-result,
-  .h-entry-card::before,
-  .h-entry-card::after,
-  .h-hospital-btn::after {
-    transition: none;
-    animation: none;
-  }
-  .h-entry-card:hover,
-  .h-q-opt:hover,
-  .h-submit-btn:hover,
-  .h-hospital-btn:hover,
-  .h-copy-btn:hover,
-  .h-q-next-btn:hover,
-  .h-disease-card:hover {
-    transform: none;
-  }
-}
-/* 健康工具保留風險色彩，降低非語意性裝飾與浮動感。 */
-.health-page,
-.h-entry-guide,
-.h-entry-card,
-.h-q-card,
-.h-result,
-.h-disease-card,
-.h-report-card {
-  border-radius: 0;
-  box-shadow: none;
-}
-
 .health-title,
-.h-guide-title,
-.h-result-title,
-.h-disease-title {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.03em;
+.priority,
+.h-report-head,
+.h-progress-labels,
+.h-quiz-foot {
+  justify-content: space-between;
 }
-
-.h-entry-card,
-.h-q-card {
-  background-image: none;
+.wellness h1 {
+  margin: 4px 0 !important;
+  line-height: 1.3 !important;
 }
-
-.h-q-opt,
-.h-submit-btn,
-.h-reset-btn,
-.h-hospital-btn,
-.h-copy-btn,
-.h-q-next-btn {
-  border-radius: 2px;
-  box-shadow: none;
-}
-
-/* 健康頁以檢查表取代堆疊卡片，保留風險色作為判讀而非裝飾。 */
-.h-entry-guide,
-.h-entry-foot,
-.h-progress-area,
-.h-quiz-head,
-.h-result-head,
-.h-section,
-.h-cat-block,
-.h-report-section {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-
-.h-q-cat-pill,
-.h-item-tag,
-.h-sev-pill,
-.h-copy-btn,
-.h-back-btn,
-.h-reset-btn,
-.h-submit-btn,
-.h-q-next-btn,
-.h-hospital-btn {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.h-entry-guide {
-  margin: 0 0 28px;
-  padding: 22px 0;
-  border-width: 1px 0;
-}
-
-.h-guide-steps {
-  gap: 0;
-}
-
-.h-guide-step {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--bd);
-}
-
-.h-guide-step:last-child {
-  border-bottom: 0;
-}
-
-.h-guide-step-no {
-  border-radius: 0;
-  background: var(--pri);
-  color: #fff;
-}
-
-.h-card-grid {
-  gap: 0;
-  margin-bottom: 28px;
-  border-top: 1px solid var(--bd);
-  border-bottom: 1px solid var(--bd);
-}
-
-.h-entry-card {
-  min-height: 300px;
-  padding: 24px;
-  border: 0;
-  border-right: 1px solid var(--bd);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.h-entry-card:last-child {
-  border-right: 0;
-}
-
-.h-entry-card::before,
-.h-entry-card::after,
-.h-entry-quote::before,
-.h-verdict-card::before,
-.h-verdict-card::after,
-.h-section-report::before {
-  display: none;
-}
-
-.h-entry-card:hover,
-.h-entry-card:hover::before,
-.h-entry-card:hover::after {
-  transform: none;
-  box-shadow: none;
-  opacity: 1;
-}
-
-.h-entry-card--full:hover,
-.h-entry-card--purchase:hover {
-  border-color: var(--bd);
-}
-
-.h-q-cat-pill,
-.h-item-tag,
-.h-sev-pill {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pri);
-  font-size: 0.68rem;
-  letter-spacing: 0.1em;
-}
-
-.h-entry-cta {
-  padding-top: 12px;
-  border-top: 1px solid var(--bd);
-}
-
-.h-q-list {
-  gap: 18px;
-}
-
-.h-q-card {
-  padding: 22px 0;
-  border-width: 1px 0 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.h-q-card:last-child {
-  border-bottom: 1px solid var(--bd);
-}
-
-.h-q-card.is-highlighted {
-  border-color: var(--pri);
-  box-shadow: none;
-}
-
-.h-q-opt {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.h-q-opt:hover,
-.h-q-opt.is-selected {
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 5%, transparent);
-  box-shadow: none;
-}
-
-.h-q-opt-check,
-.h-q-opt.is-selected .h-q-opt-check {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.h-result,
-.h-verdict-card,
-.h-disease-card,
-.h-item-row,
-.h-report-card,
-.h-report-diseases li {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.h-verdict-card {
-  background: transparent;
-  border-width: 2px 0;
-}
-
-.h-section,
-.h-report-card {
-  padding-left: 0;
-  padding-right: 0;
-  background: transparent;
-}
-
-.h-disease-card,
-.h-item-row {
-  background: transparent;
-}
-
-.h-disease-card:hover,
-.h-item-row:hover {
-  transform: none;
-  background: transparent;
-}
-
-.h-report-table th:first-child,
-.h-report-table th:last-child {
-  border-radius: 0;
-}
-
-@media (max-width: 768px) {
-  .h-entry-guide {
-    padding: 14px 0;
-  }
-
-  .h-card-grid {
-    gap: 0;
-  }
-
-  .h-entry-card,
-  .h-entry-card:last-child {
-    min-height: auto;
-    padding: 16px 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--bd);
-  }
-
-  .h-entry-card:last-child {
-    border-bottom: 0;
-  }
-
-  .h-entry-foot {
-    border-radius: 0;
-    background: transparent;
-  }
-}
-
-.h-entry-card {
-  position: relative;
-  padding-top: 48px;
-}
-
-.h-entry-card::after {
-  content: 'ASSESSMENT PATH';
-  position: absolute;
-  top: 18px;
-  left: 0;
+.health-title > p,
+.observe-step p,
+.h-q-opt-reason,
+.h-q-subtitle,
+.h-report-date,
+.h-report-disclaimer,
+.kind {
   color: var(--txt-muted);
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
 }
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .h-entry-card:hover,
-  .h-q-card:hover,
-  .h-disease-card:hover {
-    transform: none;
-    box-shadow: none;
-  }
-}
-/* 剩餘頁面統整：評估入口與報告採緊湊的編輯式結構。 */
-.health-container {
-  padding-top: 8px;
-  padding-bottom: 28px;
-}
-.h-entry .page-title {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(2rem, 4.5vw, 3.7rem);
-  line-height: 1.3;
-  margin: 20px 0 10px;
-}
-.h-entry-guide,
-.h-entry-foot,
-.h-section,
-.h-note-block,
-.h-disease-card {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 16px 0;
-  margin-block: 12px;
-}
-.h-guide-steps {
-  gap: 0 24px;
-}
-.h-guide-step {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  padding: 14px 0;
-  background: transparent;
-}
-.h-guide-step-no {
-  background: transparent;
+.eyeline,
+.observe-step-no,
+.h-q-num,
+.h-item-tag {
+  font: 700 12px/1.6 var(--font-body-zh);
+  letter-spacing: 0.13em;
   color: var(--pri);
-  border-radius: 0;
 }
-.h-card-grid {
-  gap: 20px;
-  border: 0;
-  margin-top: 20px;
+.priority {
+  background: var(--tint);
+  border-radius: 22px;
+  margin: 18px 0;
+  padding: var(--pad);
 }
-.h-entry-card {
-  padding: 18px 0;
-  min-height: 0;
-  border: 0;
-  border-block: 1px solid var(--bd);
-  box-shadow: none;
+.priority-copy {
+  flex-wrap: nowrap;
 }
-.h-entry-card::after {
-  display: none;
+.priority-copy svg {
+  width: 54px;
+  color: var(--pri);
+  flex: none;
 }
-.h-entry-title {
-  font-family: var(--font-heading-zh);
-  line-height: 1.4;
+.priority strong,
+.observe-step strong,
+.h-disease-name,
+.h-report-section-title {
+  font-size: 18px;
 }
-.h-entry-quote {
-  font-size: 1.05rem;
-  line-height: 1.6;
-  margin-block: 12px;
-}
-.h-entry-desc {
-  margin-block: 10px;
-}
-.h-entry-cta {
-  display: inline-flex;
-  align-self: start;
-  min-height: 44px;
-  align-items: center;
-  padding: 10px 16px;
-  border: 1px solid var(--txt);
-  border-radius: 2px;
-  color: var(--txt);
-  background: transparent;
-}
-.h-q-card,
-.h-verdict-card,
-.h-report-card {
-  border-radius: 0;
-  box-shadow: none !important;
-}
-.h-q-title {
-  font-family: var(--font-heading-zh);
-  line-height: 1.5;
-}
-.h-q-opt,
-.h-back-btn,
-.h-reset-btn,
-.h-submit-btn,
-.h-copy-btn,
-.h-hospital-btn,
-.h-q-next-btn {
-  border-radius: 2px;
-  box-shadow: none;
-  min-height: 44px;
-}
-@media (max-width: 768px) {
-  .h-card-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .h-entry-card {
-    padding: 16px 0;
-  }
-  .h-guide-steps {
-    grid-template-columns: 1fr;
-  }
-}
-.h-entry .page-title,
-.h-entry-sub {
-  text-align: left;
-  border: 0;
-  padding-left: 0;
-}
-.h-entry-foot {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  text-align: left;
-  margin-block: 10px;
-  padding: 12px 0;
-}
-.h-entry-guide .h-section-title {
-  font-family: var(--font-heading-zh);
-  font-size: 1.4rem;
-}
-.h-guide-steps {
+.h-card-grid,
+.observe-steps,
+.h-q-options,
+.h-q-card {
   display: grid;
+  gap: 16px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@media (max-width: 768px) {
-  .h-guide-steps {
-    grid-template-columns: 1fr;
-  }
-}
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
-}
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
-}
-.h-section,
-.h-note-block,
-.h-disease-card {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.h-verdict-action,
-.h-disease-disclaimer,
-.h-item-row {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  background: transparent;
-  border-radius: 0;
-  padding: 12px 0;
-}
-.h-item-head {
-  align-items: baseline;
-  gap: 12px;
-}
-.h-item-tag {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-.h-item-q {
-  min-width: 0;
-  line-height: 1.65;
-}
-.h-verdict-emoji {
-  display: none;
-}
-.h-verdict-title {
-  font-family: var(--font-heading-zh);
-  color: var(--txt) !important;
-}
-.h-verdict-card {
-  padding: 20px 0;
-}
-.h-section-title {
+#main-content .wellness .h-card-grid .h-entry-card {
+  background: var(--paper);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
   text-align: left;
-}
-.h-hospital-btn {
-  background: var(--pri);
-  box-shadow: none;
-}
-.h-hospital-btn:hover {
-  transform: none;
-  box-shadow: none;
-}
-.h-hospital-btn::after {
-  display: none;
-}
-
-/* 問卷底部列：把返回、模式名稱與進度整合成單一緊湊工具列。 */
-.health-container {
-  --health-quiz-toolbar-height: 94px;
-}
-
-.health-container--quiz .h-quiz-toolbar {
-  position: fixed;
-  bottom: var(--page-dock-bottom);
-  left: 50%;
-  z-index: 900;
-  width: 100%;
-  padding: 8px 20px 10px;
-  box-sizing: border-box;
-  border-top: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  transform: translateX(-50%);
-}
-
-.health-container--quiz .h-quiz-head {
-  position: static;
-  width: auto;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
+  gap: 5px;
+  white-space: normal;
+  min-width: 0;
+  color: var(--txt);
+  padding: clamp(20px, 2.2vw, 46px);
   border: 0;
-  background: transparent;
+  border-radius: 24px;
   box-shadow: none;
-  transform: none;
-  backdrop-filter: none;
-}
-
-.health-container--quiz .h-progress-area {
-  position: static;
-  width: auto;
-  margin: 2px 0 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-  backdrop-filter: none;
-}
-
-.h-progress-labels {
-  margin-bottom: 5px;
-  letter-spacing: 0;
-  text-transform: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.h-progress-track {
-  height: 4px;
-  border-radius: 0;
-}
-
-.h-progress-fill {
-  border-radius: 0;
-  background: var(--pri);
-  box-shadow: none;
-  transition: width 0.2s ease-out;
-}
-
-.health-container--quiz .h-q-list {
-  padding-top: 10px;
-  padding-bottom: calc(var(--health-quiz-toolbar-height) + 10px);
-}
-
-.health-container--quiz .h-q-card {
-  scroll-margin-top: calc(var(--health-sticky-top) + 12px);
-}
-
-.h-entry-sub {
-  margin-bottom: 18px;
-}
-
-
-.h-entry-foot {
-  margin-top: 0;
-}
-
-.h-entry-title {
-  font-size: clamp(1.55rem, 2.2vw, 1.9rem);
-}
-
-.h-entry-quote {
-  margin-top: 0;
-  padding-top: 0;
-}
-
-@media (max-width: 768px) {
-  .health-container {
-    --health-quiz-toolbar-height: 90px;
-  }
-
-  .health-container--quiz .h-quiz-toolbar {
-    width: 100%;
-    padding: 6px 16px 9px;
-  }
-
-
-
-
-  .h-quiz-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 1rem;
-  }
-}
-</style>
-
-<style scoped>
-.h-copy-error textarea {
-  width: 100%;
-  box-sizing: border-box;
   font: inherit;
-  color: inherit;
-  background: var(--card-bg-solid);
-  border: 1px solid var(--bd);
-  padding: 10px;
 }
-.h-result-head {
-  flex-wrap: wrap;
+.mode-art {
+  position: absolute;
+  right: 6%;
+  top: 10%;
+  width: 20%;
+  max-width: 150px;
+  stroke: var(--pri);
+  stroke-width: 1.6;
+  fill: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .h-progress-fill,
-  .h-quiz-toolbar {
-    transition: none;
-  }
+.h-entry-title,
+.wellness .h-section-title,
+.h-report-title,
+.h-verdict-title {
+  font: 700 clamp(22px, 2.1vw, 38px)/1.4 var(--font-heading-zh);
+  margin: 4px 0 8px;
 }
-</style>
-
-<style scoped>
-.health-container--quiz .h-quiz-foot {
-  bottom: calc(var(--page-dock-bottom) + var(--health-quiz-toolbar-height));
+.h-entry-title,
+.h-entry-quote {
+  max-width: 74%;
 }
-</style>
-
-<style scoped>
-/* 閱讀與服務操作的回饋，保留原有資料及判斷規則。 */
-
-.h-entry-card.interactive-card {
-  padding: 20px;
-  border-radius: 2px;
-  transition:
-    border-color 180ms ease,
-    background-color 180ms ease;
+.h-entry-quote {
+  color: var(--txt-muted);
+}
+.h-entry-meta {
+  gap: 6px;
+  font-weight: 600;
+}
+.h-entry-meta-num {
+  font: 700 30px/1.3 var(--font-body-zh);
+  color: var(--lens-ink);
 }
 .h-entry-cta {
-  border-color: var(--pri);
-  color: var(--pri);
   margin-top: auto;
-  align-self: flex-start;
+  color: var(--pri);
 }
-.h-entry-card:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
+.h-entry-guide {
+  margin: 28px 0 18px;
 }
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .h-entry-card.interactive-card:hover {
-    background: color-mix(in srgb, var(--pri) 3%, var(--card-bg-solid));
+.observe-steps {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  list-style: none;
+}
+.observe-step {
+  border-top: 1px solid var(--bd);
+  padding: 14px 0;
+}
+.observe-step-no {
+  display: block;
+  margin-bottom: 8px;
+}
+.observe-step-no {
+  white-space: nowrap;
+  flex: none;
+}
+@media (min-width: 768px) {
+  .wellness :deep(.m-only) {
+    display: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .h-entry-card.interactive-card {
-    transition: none;
+.observe-step-no::before {
+  content: '0';
+}
+.resources {
+  border-top: 1px solid var(--bd);
+  padding-top: 18px;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mode-art {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .h-entry-card:hover .mode-art {
+    transform: scale(1.06) rotate(5deg);
+  }
+}
+</style>
+<style scoped>
+.h-quiz {
+  padding-bottom: 106px;
+}
+.h-quiz-toolbar {
+  position: fixed;
+  bottom: var(--page-dock-bottom);
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  z-index: 900;
+  padding: 10px var(--site-content-gutter, 3vw);
+  background: var(--card-bg-solid);
+  border-top: 1px solid var(--bd);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+}
+.h-quiz-title {
+  font-weight: 700;
+}
+.h-progress-labels {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.h-progress-track {
+  margin-top: 5px;
+  background: var(--bd);
+  height: 5px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.h-progress-fill {
+  background: var(--pri);
+  height: 100%;
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .h-progress-fill {
+    transition: transform var(--motion-duration-ui) var(--motion-ease-out);
+  }
+}
+.h-q-list {
+  margin: 20px 0;
+}
+#main-content .wellness .h-quiz .h-q-card {
+  grid-template-columns: 32% minmax(0, 1fr);
+  align-items: start;
+  gap: 14px 3%;
+  border: 0;
+  border-top: 1px solid var(--bd);
+  padding: var(--pad) 0;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  scroll-margin-top: 96px;
+}
+#main-content .wellness .h-quiz .h-q-card.is-highlighted {
+  border-color: var(--pri);
+}
+.h-q-num {
+  font-size: 20px;
+}
+.h-q-total,
+.kind {
+  font-size: 14px;
+}
+.h-q-cat-pill,
+.h-item-tag {
+  background: var(--tint);
+  border-radius: 12px;
+  padding: 3px 10px;
+}
+.h-q-title {
+  font: 700 clamp(18px, 1.5vw, 28px)/1.55 var(--font-heading-zh);
+  margin: 6px 0;
+}
+.h-q-options {
+  gap: 9px;
+  grid-template-columns: repeat(auto-fit, minmax(min(315px, 100%), 1fr));
+}
+.h-q-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-height: 60px;
+  color: var(--txt);
+  font: inherit;
+  background: var(--paper);
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  white-space: normal;
+}
+.h-q-opt.is-selected {
+  border-color: var(--pri);
+  background: var(--tint);
+}
+.h-q-opt-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.h-q-opt-label {
+  font-weight: 650;
+}
+.h-q-opt-reason {
+  font-size: 14px;
+}
+.h-q-opt-check {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--pri);
+  flex: none;
+}
+.h-q-opt:not(.is-selected) .h-q-opt-check {
+  visibility: hidden;
+}
+.h-q-next-btn {
+  grid-column: -2/-1;
+  justify-self: end;
+}
+.h-quiz-foot {
+  gap: 6px;
+}
+</style>
+<style scoped>
+#main-content .wellness .h-verdict-card,
+.wellness .h-section-danger,
+.h-report-card {
+  background: var(--paper);
+  box-shadow: none;
+  border: 0;
+  border-radius: 20px;
+  padding: var(--pad);
+  margin: 18px 0;
+}
+#main-content .wellness .h-verdict-card {
+  border-left: 5px solid;
+}
+.wellness .h-section-danger {
+  background: var(--tint);
+}
+.h-verdict-emoji {
+  float: right;
+  font-size: 32px;
+}
+.h-verdict-headline,
+.h-disease-name,
+.h-report-section-title,
+.h-item-q,
+.h-cat-title {
+  font-weight: 700;
+}
+.h-hospital-btn {
+  margin-top: 14px;
+}
+.h-section {
+  margin-top: 24px;
+}
+.h-item-row,
+.h-cat-block,
+.h-disease-card,
+.h-report-section {
+  padding: 14px 0;
+  border-top: 1px solid var(--bd);
+}
+.h-item-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.h-item-note {
+  grid-column: 1/-1;
+}
+.h-item-row:has(.h-item-head:only-child) {
+  grid-template-columns: 1fr;
+}
+.h-report-section {
+  margin-top: 14px;
+}
+.h-report-verdict {
+  border-left: 4px solid;
+  padding-left: 14px;
+  margin-top: 10px;
+}
+.h-report-table {
+  margin-top: 8px;
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.h-report-table :is(td, th) {
+  padding: 10px;
+  border-bottom: 1px solid var(--bd);
+  vertical-align: top;
+}
+.h-copy-error textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  padding: 12px;
+}
+</style>
+<style scoped>
+@media (max-width: 980px) {
+  .observe-steps {
+    grid-template-columns: 1fr 1fr;
+  }
+  .h-card-grid {
+    gap: 12px;
+  }
+  .h-urgent-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 767px) {
+  .h-card-grid,
+  .observe-steps,
+  .h-item-row,
+  .h-quiz-toolbar,
+  #main-content .wellness .h-quiz .h-q-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .h-quiz-toolbar {
+    padding: 6px 16px 10px;
+  }
+  .h-quiz {
+    padding-bottom: 122px;
+  }
+  .priority-copy svg {
+    width: 32px;
+  }
+  .priority {
+    margin: 12px 0;
+  }
+  .h-urgent-actions {
+    width: 100%;
+  }
+  .h-urgent-actions > * {
+    flex: 1 1 130px;
+  }
+  .observe-step {
+    display: flex;
+    gap: 14px;
+    padding: 10px 0;
+  }
+  .observe-steps {
+    gap: 0;
+  }
+  .h-entry-quote {
+    font-size: 14px;
+  }
+  .observe-step-no {
+    margin-top: 6px;
+  }
+  .h-result-head,
+  .resources {
+    gap: 6px;
+  }
+  .h-quiz-foot > * {
+    flex: auto;
+  }
+  .h-report-table :is(td, th) {
+    padding: 8px 4px;
+  }
+  .mode-art {
+    width: 18%;
+  }
+  .h-q-options {
+    grid-template-columns: 1fr;
   }
 }
 </style>

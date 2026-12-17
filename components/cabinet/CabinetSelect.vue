@@ -11,6 +11,7 @@ const emit = defineEmits<{ change: [event: Event]; 'update:modelValue': [value: 
 const mobile = useMediaQuery('(max-width: 767px), (pointer: coarse), (hover: none)')
 const native = ref<HTMLSelectElement | null>(null)
 const opened = ref(false)
+const keyboardOpened = ref(false)
 const popup = useNativeModal(() => opened.value)
 const attrs = useAttrs()
 const current = computed(() => String(props.modelValue ?? props.value ?? ''))
@@ -35,14 +36,17 @@ const numericColumns = computed(() => {
   const maxColumns = Math.max(base, Math.floor((viewportWidth.value - 48) / 44))
   return Math.min(maxColumns, Math.max(base, Math.ceil(options.value.length / availableRows)))
 })
-const pickerRows = computed(() => Math.ceil(options.value.length / numericColumns.value))
-function open() {
+function open(event: MouseEvent) {
   if (props.disabled || !native.value) return
   options.value = Array.from(native.value.options, (option) => ({
     value: option.value,
     label: option.text,
     disabled: option.disabled
   }))
+  if (!options.value.length) return
+  keyboardOpened.value = event.detail === 0
+  const trigger = event.currentTarget as HTMLButtonElement
+  trigger.focus({ preventScroll: true })
   opened.value = true
 }
 function changed(event: Event) {
@@ -50,7 +54,7 @@ function changed(event: Event) {
   emit('change', event)
 }
 function choose(value: string) {
-  if (!native.value) return
+  if (!native.value || !options.value.some((option) => option.value === value && !option.disabled)) return
   native.value.value = value
   native.value.dispatchEvent(new Event('change', { bubbles: true }))
   opened.value = false
@@ -72,8 +76,8 @@ function keepPickerFocus(event: KeyboardEvent) {
     first.focus()
   }
 }
-watch(mobile, () => {
-  opened.value = false
+watch([mobile, () => props.disabled], ([isMobile, disabled]) => {
+  if (!isMobile || disabled) opened.value = false
 })
 </script>
 
@@ -105,27 +109,30 @@ watch(mobile, () => {
     <dialog
       ref="popup"
       class="cabinet-picker"
+      :class="{ 'cabinet-picker--keyboard': keyboardOpened }"
+      :inert="!opened"
       :aria-label="title"
       @keydown="keepPickerFocus"
       @cancel.prevent="opened = false"
       @click="$event.target === $event.currentTarget && (opened = false)"
     >
-      <section v-if="opened" class="cabinet-picker-panel">
+      <section v-if="options.length" class="cabinet-picker-panel">
         <header>
           <strong>{{ title }}</strong>
-          <button type="button" aria-label="關閉選單" @click="opened = false">×</button>
+          <button class="ui-press ui-compact" type="button" aria-label="關閉選單" @click="opened = false">×</button>
         </header>
         <div
           class="cabinet-picker-list"
           :class="{ 'is-numeric': numeric }"
-          :style="{ '--picker-columns': numericColumns, '--picker-rows': pickerRows }"
+          :style="{ '--picker-columns': numericColumns }"
           data-lenis-prevent
         >
-          <button
+          <button class="ui-press ui-compact"
             v-for="option in options"
             :key="option.value"
             type="button"
             :disabled="option.disabled"
+            :autofocus="!option.disabled && current === option.value"
             :aria-pressed="current === option.value"
             @click="choose(option.value)"
           >
@@ -177,6 +184,56 @@ watch(mobile, () => {
 }
 .cabinet-picker::backdrop {
   background: #0008;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    .cabinet-picker:not(.cabinet-picker--keyboard) {
+      transition:
+        display var(--motion-duration-fast) allow-discrete,
+        overlay var(--motion-duration-fast) allow-discrete;
+    }
+    .cabinet-picker:not(.cabinet-picker--keyboard):not([open]) {
+      display: none;
+      pointer-events: none;
+    }
+    .cabinet-picker:not([open])::backdrop {
+      pointer-events: none;
+    }
+    .cabinet-picker:not(.cabinet-picker--keyboard)::backdrop,
+    .cabinet-picker:not(.cabinet-picker--keyboard) .cabinet-picker-panel {
+      opacity: 0;
+      transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+    }
+    .cabinet-picker:not(.cabinet-picker--keyboard)::backdrop {
+      transition:
+        opacity var(--motion-duration-fast) var(--motion-ease-out),
+        display var(--motion-duration-fast) allow-discrete,
+        overlay var(--motion-duration-fast) allow-discrete;
+    }
+    .cabinet-picker:not(.cabinet-picker--keyboard) .cabinet-picker-panel {
+      translate: 0 6px;
+      transition:
+        opacity var(--motion-duration-fast) var(--motion-ease-out),
+        translate var(--motion-duration-fast) var(--motion-ease-out);
+    }
+    .cabinet-picker:not(.cabinet-picker--keyboard)[open]::backdrop,
+    .cabinet-picker:not(.cabinet-picker--keyboard)[open] .cabinet-picker-panel {
+      opacity: 1;
+      transition-duration: var(--motion-duration-ui);
+    }
+    .cabinet-picker:not(.cabinet-picker--keyboard)[open] .cabinet-picker-panel {
+      translate: none;
+    }
+    @starting-style {
+      .cabinet-picker:not(.cabinet-picker--keyboard)[open]::backdrop,
+      .cabinet-picker:not(.cabinet-picker--keyboard)[open] .cabinet-picker-panel {
+        opacity: 0;
+      }
+      .cabinet-picker:not(.cabinet-picker--keyboard)[open] .cabinet-picker-panel {
+        translate: 0 6px;
+      }
+    }
+  }
 }
 .cabinet-picker-panel {
   width: 100%;

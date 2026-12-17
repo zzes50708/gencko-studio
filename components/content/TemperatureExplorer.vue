@@ -23,23 +23,22 @@ const current = computed(() => zones[selected.value]!)
         v-for="(zone, index) in zones"
         :key="zone.label"
         type="button"
+        class="btn-app btn-app--ghost btn-app--toggle ui-choice"
         :aria-pressed="selected === index"
         @click="selected = index"
       >
         <strong>{{ zone.range }}</strong>
         <span>{{ zone.label }}</span>
-        <span class="temperature-confirm" aria-hidden="true">
-          {{ selected === index ? '✓' : '' }}
+        <span class="temperature-confirm ui-tick" aria-hidden="true">
+          <span>✓</span>
         </span>
       </button>
     </div>
     <div class="temperature-summary" role="status" aria-live="polite" aria-atomic="true">
-      <Transition name="temperature-value" mode="out-in">
-        <div :key="selected">
-          <span>{{ current.label }}</span>
-          <strong>{{ current.range }}</strong>
-        </div>
-      </Transition>
+      <div>
+        <span>{{ current.label }}</span>
+        <strong>{{ current.range }}</strong>
+      </div>
       <p>冷熱區需同時保留；示意位置與色帶不代表實測分布。</p>
     </div>
   </section>
@@ -79,7 +78,7 @@ const current = computed(() => zones[selected.value]!)
   width: 33.33333%;
   text-align: center;
   color: var(--txt);
-  transition: transform 400ms var(--motion-ease-out);
+  transition: transform var(--transition);
 }
 .temperature-marker > span {
   display: inline-block;
@@ -140,20 +139,6 @@ const current = computed(() => zones[selected.value]!)
   line-height: 1.7;
   color: var(--txt-muted);
 }
-.temperature-value-enter-active,
-.temperature-value-leave-active {
-  transition:
-    opacity 120ms ease,
-    transform 180ms var(--motion-ease-out);
-}
-.temperature-value-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-.temperature-value-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
 button:focus-visible {
   outline: 2px solid var(--pri);
   outline-offset: -3px;
@@ -164,14 +149,8 @@ button:focus-visible {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .temperature-marker,
-  .temperature-value-enter-active,
-  .temperature-value-leave-active {
+  .temperature-marker {
     transition: none;
-  }
-  .temperature-value-enter-from,
-  .temperature-value-leave-to {
-    transform: none;
   }
 }
 </style>
@@ -180,9 +159,6 @@ button:focus-visible {
 .temperature-zones button {
   position: relative;
   padding-top: 24px;
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease;
 }
 .temperature-zones .temperature-confirm {
   position: absolute;

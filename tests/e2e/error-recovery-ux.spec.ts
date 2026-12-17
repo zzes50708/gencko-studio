@@ -9,7 +9,7 @@ test('一般錯誤網址使用頁面提示並返回內容首頁', async ({ page 
 for (const item of [
   {
     path: '/product/UX-FAIL',
-    table: 'animals',
+    table: 'site_public_animals',
     error: '.product-read-error',
     back: '返回商城列表',
     fallback: '/shop'
@@ -37,6 +37,7 @@ for (const item of [
     }, item.path)
     const error = page.locator(item.error)
     await expect(error).toBeVisible()
+    await expect(error.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(error.getByRole('button', { name: item.back, exact: true })).toBeVisible()
     expect((await error.locator('button').first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await error.getByRole('button', { name: item.back, exact: true }).click()

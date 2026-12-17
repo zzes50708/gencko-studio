@@ -1,0 +1,470 @@
+/* Field guides share a paper surface, figure captions and numbered routes. */
+#main-content {
+  --ed-gap: var(--site-grid-gap);
+  --ed-pad: var(--site-card-pad);
+  --ed-paper: var(--lens-film), color-mix(in srgb,var(--card-bg-solid) 78%,transparent);
+  --ed-depth: inset 0 1px var(--lens-light),0 2px 4px #17100c08,0 10px 22px -14px #23190560;
+}
+#main-content :is(.starter-step>h2,.purchase-policy>h2,.care-h) {
+  font-size:clamp(1.35rem,2.2vw,2rem);
+  letter-spacing:-.025em;
+  margin:0 0 var(--site-section-pad);
+  text-wrap:balance;
+}
+#main-content :is(.species-file,.preparation-checklist,.care-env-card,.care-data-row,
+  .care-feeder-card,.care-howto-card,.temperature-study,.rules-table tbody tr,.faq-item) {
+  padding:var(--ed-pad);
+  background:var(--ed-paper);
+  border:1px solid var(--lens-edge);
+  border-radius:22px;
+  box-shadow:var(--ed-depth);
+  min-width:0;
+}
+#main-content .guide-cover {
+  position:relative;
+  display:flex;
+  align-items:center;
+  isolation:isolate;
+  background:#261b17;
+  min-height:clamp(132px,13.5vw,196px);
+  overflow:hidden;
+  border-radius:28px;
+  padding:0 4% 16px;
+}
+.guide-cover img {
+  position:absolute;
+  inset:0 0 0 auto;
+  width:74%;
+  height:100%;
+  object-fit:cover;
+  object-position:60% 35%;
+  z-index:-2;
+}
+.guide-cover::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:linear-gradient(90deg,#241912 25%,#241912db 34%,transparent 72%),linear-gradient(transparent 70%,#22140975);
+}
+#main-content .guide-cover .page-title {
+  --site-page-title-size:clamp(2.1rem,4.4vw,4.4rem);
+  color:#fffaf4 !important;
+  border:0; padding:0;
+  text-align:left;
+  text-shadow:0 3px 16px #0006;
+}
+#main-content .guide-cover .page-title::before {
+  content:"";
+  display:block;
+  width:44px;
+  height:5px;
+  background:#ff642a;
+  margin-bottom:8px;
+  border-radius:5px;
+}
+#main-content :is(.starter-steps,.purchase-steps) {
+  position:relative;
+  list-style:none;
+  padding:0;
+  gap:var(--ed-gap);
+  counter-reset:stage;
+}
+#main-content .starter-steps { margin:-24px 2% 0; }
+#main-content :is(.starter-steps,.purchase-steps)>li {
+  counter-increment:stage;
+  padding:var(--ed-pad);
+  border:1px solid var(--lens-edge);
+  border-top:2px solid var(--lens-light);
+  border-radius:20px;
+  background:var(--lens-film),var(--lens-dense);
+  box-shadow:var(--lens-lift);
+  backdrop-filter:var(--lens-blur);
+}
+#main-content .guide-number,#main-content .purchase-steps>li::before {
+  display:block;
+  color:var(--lens-ink);
+  font:650 1.8rem/1 system-ui;
+  letter-spacing:-.04em;
+  margin-bottom:7px;
+}
+#main-content :is(.starter-steps,.purchase-steps) h2 { font-size:clamp(1rem,1.5vw,1.25rem); margin:0 0 5px; }
+#main-content .starter-steps p { font-size:.925rem; line-height:1.7; margin:0; }
+.starter-steps p strong { color:var(--lens-ink); margin-right:4px; }
+#main-content .starter-step { border:0; padding-block:var(--site-section-space); }
+.species-spread { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ed-gap); }
+#main-content .species-file {
+  display:grid;
+  grid-template-rows:subgrid;
+  grid-row:span 5;
+  gap:var(--site-section-pad);
+}
+.species-file header { display:grid; grid-template-columns:min(35%,150px) 1fr; align-items:center; gap:var(--ed-gap); }
+.species-frame { border-radius:18px; aspect-ratio:1; overflow:hidden; background:var(--lens-well); }
+.species-frame img { width:100%; height:100%; display:block; object-fit:cover; }
+.species-file h3 { font:700 clamp(1.3rem,2.2vw,2rem)/1.3 var(--font-heading-zh); margin:0; }
+.species-file i { display:block; color:var(--txt-muted); font:italic 1rem/1.5 Georgia,serif; margin:3px 0 10px; }
+#main-content .species-file dl { margin:0; display:grid; gap:var(--site-stack-gap); }
+.species-file dt,.care-schedule dt { font-size:.85rem; font-weight:700; color:var(--lens-ink); }
+.species-file dd,.care-schedule dd { margin:1px 0 0; line-height:1.7; }
+.species-file h4 { margin:0; font-size:1.05rem; }
+#main-content .species-file .species-traits { grid-template-columns:1fr 1fr; gap:8px; }
+.species-traits div { background:var(--lens-well); padding:9px; border-radius:14px; font-size:.92rem; }
+#main-content .preparation-checklist { margin:var(--site-section-space) 0; }
+#main-content .preparation-count { font-size:1rem; color:var(--lens-ink); font-weight:700; }
+#main-content .preparation-meter { margin-block:10px; height:8px; border-radius:9px; background:var(--lens-well); }
+#main-content .preparation-meter>span { background:linear-gradient(90deg,var(--pri-btn),#ff8b3d); }
+#main-content .preparation-items label {
+  display:grid;
+  grid-template-columns:1fr auto;
+  gap:var(--site-stack-gap);
+  background:var(--lens-key);
+  border:1px solid var(--lens-edge);
+  border-radius:16px;
+  padding:var(--site-section-pad);
+  font-size:.96rem;
+  font-weight:650;
+  box-shadow:var(--ed-depth);
+  transition:background-color var(--motion-duration-ui) var(--motion-ease-out),border-color var(--motion-duration-ui) var(--motion-ease-out);
+}
+#main-content .preparation-items input { z-index:1; }
+#main-content .preparation-items .supply-icon {
+  grid-row:1; grid-column:1;
+  stroke:var(--lens-ink);
+  width:32px; height:32px;
+  stroke-linecap:round; stroke-linejoin:round;
+}
+#main-content .preparation-items .is-checked { background:var(--lens-warm); border-color:var(--pri); }
+#main-content .preparation-index { color:var(--txt-muted); font:600 .75rem system-ui; }
+#main-content #starter-paths ul { list-style:none; padding:0; display:grid; gap:var(--site-stack-gap); grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); }
+#main-content :is(#starter-paths li,.receipt-summary,.care-danger-card,.care-supp-warn,.care-feed-rule,.care-temp-warn) {
+  padding:var(--site-section-pad) var(--ed-pad);
+  line-height:1.75;
+  background:linear-gradient(105deg,var(--pri-glow-soft),var(--lens-well));
+  border:0;
+  border-left:4px solid var(--pri);
+  border-radius:4px 16px 16px 4px;
+}
+#main-content :is(.care-env-grid,.care-danger-grid,.care-feeder-grid,.care-schedule,.rules-table tbody) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));
+  gap:var(--ed-gap);
+  margin:10px 0 14px;
+}
+#main-content .care-env-card { display:flex; flex-direction:column; gap:5px; align-items:flex-start; }
+#main-content .care-env-spec { font-size:1.18rem; font-weight:750; color:var(--lens-ink); line-height:1.5; }
+#main-content .care-env-card p { margin:0; }
+#main-content .care-env-body { line-height:1.75; }
+#main-content .care-howto-card { margin-bottom:var(--site-section-space); }
+#main-content .care-howto-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr)); gap:var(--site-stack-gap); }
+#main-content .care-howto-step { background:var(--lens-well); padding:var(--site-section-pad); border:0; border-radius:14px; }
+#main-content .care-data-row { display:block; font-size:1rem; }
+#main-content .care-data-row h3 { margin:0 0 8px; font-size:1.14rem; }
+.care-data-row h3 small { display:block; font-size:.8rem; color:var(--txt-muted); margin-bottom:4px; }
+#main-content .care-data-row dl { display:grid; grid-template-columns:1fr; gap:var(--site-stack-gap); margin:0; }
+#main-content .care-data-row dt { color:var(--lens-ink); }
+@media screen { #main-content .care-data-table { display:none; } }
+@media print { #main-content .care-schedule { display:none; } }
+#main-content .purchase-steps { margin:var(--site-section-space) 0; }
+#main-content .purchase-steps>li::before { content:counter(stage,decimal-leading-zero); }
+.purchase-steps::before { content:""; position:absolute; top:38px; inset-inline:12%; height:2px; background:var(--pri); z-index:0; }
+#main-content .purchase-steps>li { position:relative; }
+#main-content .rules-table { display:block; }
+#main-content .rules-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#main-content .rules-table tbody :is(th,td) { display:block; border:0; padding:0; width:auto; background:none; }
+#main-content .rules-table tbody tr { display:flex; flex-direction:column; gap:var(--site-stack-gap); margin:0; }
+#main-content .rules-table tbody th { font-size:1.15rem; }
+#main-content .rules-table tbody td:last-child { margin-top:auto; padding:var(--site-section-pad); border-radius:12px; background:var(--lens-well); }
+#main-content .rules-table .mobile-label { display:block; color:var(--lens-ink); font-size:.8rem; font-weight:700; }
+#main-content .question-desk { display:grid; gap:var(--ed-gap); min-width:0; }
+#main-content .question-desk .faq-list { min-width:0; margin:0; }
+#main-content .question-desk .faq-item { margin-bottom:6px; padding:0 12px; border-radius:15px; }
+#main-content .question-desk .faq-item.active { border-color:var(--pri); }
+#main-content .question-desk .faq-a { max-width:66ch; line-height:1.9; }
+@media (min-width:900px) {
+  #main-content .question-desk:not(.searching) { grid-template-columns:minmax(200px,25%) minmax(0,1fr); align-items:start; }
+  #main-content .question-desk .cat-tabs { display:grid; grid-template-columns:1fr; gap:6px; padding:8px; border:1px solid var(--lens-edge); background:var(--ed-paper); border-radius:20px; }
+  #main-content .question-desk .cat-tab { width:100%; align-items:start; text-align:left; white-space:normal; border:0; padding:var(--site-section-pad); border-radius:14px; }
+  #main-content .question-desk .cat-tab[aria-selected=true] { background:var(--lens-warm); color:var(--lens-ink); }
+}
+@media (max-width:850px) {
+  .species-spread { grid-template-columns:1fr; }
+  #main-content .species-file { grid-row:auto; grid-template-rows:auto; }
+}
+@media (max-width:767px) {
+  #main-content .guide-cover { min-height:124px; padding:0 16px 19px; align-items:end; }
+  .guide-cover img { width:100%; }
+  .guide-cover::before { background:linear-gradient(0deg,#1d110ef2,transparent 85%); }
+  #main-content .guide-cover .page-title { --site-page-title-size:1.85rem; }
+  #main-content .starter-steps { margin:-12px 6px 0; gap:6px; }
+  #main-content .starter-steps li { display:grid; grid-template-columns:auto 1fr; gap:1px 8px; padding:9px 10px; }
+  #main-content .guide-number { grid-row:span 2; font-size:1.3rem; }
+  #main-content .starter-steps h2 { margin:0; }
+  #main-content .starter-steps p { font-size:.87rem; }
+  #main-content .preparation-items label { padding:var(--site-section-pad); }
+  #main-content .preparation-items label>span:not(.preparation-index) { grid-column:1/-1; }
+  .purchase-steps::before { inset:24px auto 24px 35px; height:auto; width:2px; }
+  .species-file i { font-size:.84rem; margin:4px 0 8px; }
+  #main-content .species-file a { padding-inline:9px; white-space:normal; font-size:.85rem; }
+}
+@media (hover:hover) and (pointer:fine) and (min-width:768px) {
+  #main-content .preparation-items label:hover { border-color:var(--pri); }
+}
+
+/* Long-form pages keep their original reading order and section anchors. */
+#main-content :is(.article-group .article-entry,.gene-facts>div,.breeder-photo-card,
+  .evidence-grid section,.cabinet-system-grid article,.h-guide-step,.qs-answer-list .qs-risk-card) {
+  min-width:0;
+  padding:var(--ed-pad);
+  background:var(--ed-paper);
+  border:1px solid var(--lens-edge);
+  border-radius:20px;
+  box-shadow:var(--ed-depth);
+}
+#main-content .article-control-deck { border-radius:20px; padding:var(--site-section-pad); }
+#main-content .article-group .article-group-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));
+  gap:var(--ed-gap);
+}
+#main-content .article-group .article-entry { padding:0; overflow:hidden; display:flex; flex-direction:column; }
+#main-content .article-group .article-body { padding:var(--ed-pad); gap:5px; }
+#main-content .article-group .article-thumb-wrap { width:100%; border-radius:0; }
+#main-content .article-group .article-photo-window { width:100%; height:100%; }
+#main-content .article-group :is(.article-title,.art-summary) {
+  display:block; overflow:visible; white-space:normal; height:auto; max-height:none;
+  -webkit-line-clamp:unset; margin:0; line-height:1.65;
+}
+#main-content .article-group .art-summary { font-size:.94rem; }
+#main-content .article-group .story-lead { grid-column:1/-1; background:var(--lens-film),var(--lens); }
+#main-content .article-group .story-lead .article-title { font-size:clamp(1.3rem,2.25vw,2rem); line-height:1.35; }
+#main-content .story-opening { border-radius:24px; padding:var(--ed-pad); margin-bottom:var(--site-section-space); }
+#main-content .story-opening>* { min-width:0; }
+#main-content .story-opening .reader-header { padding:0; }
+#main-content .story-opening .reader-summary { max-width:55ch; font-size:1.08rem; line-height:1.85; }
+#main-content .story-opening .article-hero-image { border-radius:16px; overflow:hidden; width:100%; margin:6px 0 0; }
+#main-content .article-page .reader-content {
+  max-width: min(44em,100%);
+  margin-inline:auto;
+  font-size:clamp(1rem,1.3vw,1.15rem);
+  line-height:1.95;
+}
+#main-content .reader-content :is(p,li) { font-size:inherit; line-height:1.95; }
+#main-content .reader-content h2 { margin:1.15em 0 .5em; font-size:1.45em; text-wrap:balance; }
+#main-content .reader-content h2::before {
+  content:""; display:block; height:4px; width:36px; background:var(--pri); border-radius:4px; margin-bottom:7px;
+}
+#main-content :is(.reader-content blockquote,.gene-sources,.gene-detail-wrapper .warn-box,.h-urgent-note,.auction-page-wrapper .note-box) {
+  margin:var(--site-section-space) 0;
+  padding:var(--ed-pad);
+  background:linear-gradient(120deg,var(--pri-glow-soft),var(--lens-well));
+  border:0;
+  border-inline-start:4px solid var(--pri);
+  border-radius:4px 18px 18px 4px;
+  line-height:1.8;
+}
+#main-content .reader-content :is(img,figure) { border-radius:16px; max-width:100%; }
+#main-content .reader-content figcaption { margin:6px 0 14px; font-size:.86em; color:var(--txt-muted); }
+#main-content .reader-content table { display:block; max-width:100%; overflow:auto; border-radius:14px; }
+#main-content .reader-content :is(th,td) { padding:12px 16px; line-height:1.65; }
+#main-content .reader-content th { background:var(--lens-warm); }
+#main-content .reader-content tbody tr:nth-child(even) { background:var(--lens-well); }
+#main-content .article-page .author-card { max-width:50rem; margin:18px auto; padding:var(--ed-pad); background:var(--ed-paper); border-radius:22px; box-shadow:var(--ed-depth); }
+#main-content .article-page .reader-outline { background:var(--lens-dense); backdrop-filter:var(--lens-blur); }
+@media (min-width:900px) {
+  #main-content .article-group .story-lead { display:grid; grid-template-columns:36% minmax(0,1fr); align-items:center; }
+  #main-content .article-group .story-lead .article-body { padding:var(--ed-pad); }
+  #main-content .story-opening.has-cover {
+    display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);
+    grid-template-rows:1fr auto; align-items:center; gap:6px 18px;
+  }
+  #main-content .story-opening .article-hero-image { grid-column:2; grid-row:1/3; margin:0; }
+  #main-content .genes-page-wrapper .gene-section {
+    display:grid; grid-template-columns:minmax(120px,15%) minmax(0,1fr); gap:14px; align-items:start;
+    margin:0; padding:14px 0; border-top:1px solid var(--lens-edge);
+  }
+  #main-content .genes-page-wrapper .gene-section .section-header {
+    display:grid; gap:var(--site-stack-gap); align-content:start; border:0; padding:0; margin:0;
+  }
+  #main-content .genes-page-wrapper .gene-btn-grid { grid-template-columns:repeat(auto-fit,minmax(min(188px,100%),1fr)); }
+}
+#main-content .gene-detail-wrapper .gene-facts { border:0; gap:var(--site-stack-gap); }
+#main-content .gene-detail-wrapper .gene-facts>div { display:block; }
+#main-content .gene-detail-wrapper .gene-facts dt { color:var(--lens-ink); font-weight:700; margin:0 0 10px; }
+#main-content .gene-detail-wrapper .gene-facts dd { margin:0; line-height:1.75; }
+#main-content .gene-detail-wrapper .gene-image-button { width:100%; }
+#main-content .gene-detail-wrapper .detail-txt { font-size:1.05rem; line-height:1.95; }
+#main-content .gene-layout--text-only .gene-text-content { max-width:44rem; margin:auto; }
+#main-content .breeders-directory-stage .breeder-photo-card { padding:8px; }
+#main-content .breeder-photo-card .breeder-photo { border-radius:14px; }
+#main-content .breeder-photo-card .breeder-caption { padding:10px 6px; border:0; }
+#main-content .breeder-caption small { color:var(--lens-ink); font-variant-numeric:tabular-nums; }
+#main-content .guide-mark {
+  display:block; width:44px; height:44px; padding:6px; stroke:var(--lens-ink); fill:none;
+  stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; background:var(--pri-glow-soft);
+  border-radius:13px; margin-bottom:8px;
+}
+#main-content :is(.evidence-grid,.cabinet-system-grid,.h-guide-steps,.qs-answer-list) {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));
+  gap:var(--ed-gap); border:0; background:none; padding:0;
+}
+#main-content .evidence-grid :is(h2,p),#main-content .cabinet-system-grid :is(h3,p) { line-height:1.75; }
+#main-content .evidence-grid section:first-child { background:var(--lens-film),var(--lens); backdrop-filter:var(--lens-blur); }
+#main-content .cabinet-system-grid article { position:relative; display:block; }
+#main-content .cabinet-system-grid article>span { position:absolute; right:20px; top:20px; color:var(--txt-muted); }
+#main-content .cabinet-process ol {
+  display:grid; grid-template-columns:1fr; padding:0; border:0; margin-left:9px; background:none; gap:0;
+}
+#main-content .cabinet-process ol li {
+  display:grid; grid-template-columns:minmax(175px,26%) 1fr; align-items:baseline;
+  min-height:0; padding:10px 12px 10px 24px; position:relative; background:none; border-left:2px solid var(--lens-edge);
+}
+#main-content .cabinet-process ol li::before {
+  content:""; position:absolute; top:15px; left:-8px; width:14px; height:14px;
+  background:var(--pri); border:3px solid var(--card-bg-solid); border-radius:50%; box-shadow:0 0 0 1px var(--pri);
+}
+#main-content .cabinet-process b { color:var(--lens-ink); }
+#main-content .h-guide-steps .h-guide-step { display:block; }
+#main-content .h-guide-step .h-guide-step-no {
+  display:grid; place-items:center; width:32px; height:32px; border-radius:50%;
+  background:var(--lens-warm); color:var(--lens-ink); margin-bottom:8px;
+}
+#main-content .h-guide-step p { line-height:1.75; margin-top:8px; }
+#main-content .qs-answer-list { list-style:none; grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr)); }
+#main-content .qs-answer-list .qs-risk-card { margin:0; }
+#main-content .qs-answer-list .qs-risk-card::before { content:attr(value); display:block; color:var(--lens-ink); font:700 1.25rem system-ui; margin-bottom:10px; }
+#main-content .qs-answer-list .qs-risk-card:has(.qs-risk-note) { border-inline-start:4px solid var(--pri); }
+#main-content .h-report-table { border-collapse:separate; border-spacing:0 7px; }
+#main-content .h-report-table tbody :is(th,td) { background:var(--lens-well); padding:var(--site-section-pad); text-align:left; border:0; }
+#main-content .h-report-table tbody th { font-weight:600; border-radius:12px 0 0 12px; }
+#main-content .h-report-table tbody td { border-radius:0 12px 12px 0; }
+#main-content :is(.specimen-information .specimen-facts,.auction-page-wrapper .specs-list) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; padding:0; border:0;
+}
+#main-content :is(.specimen-facts>div,.auction-page-wrapper .specs-list>li) {
+  display:block; padding:var(--site-section-pad); background:var(--lens-well); border:1px solid var(--lens-edge);
+  border-radius:14px; line-height:1.55; overflow-wrap:anywhere;
+}
+#main-content :is(.specimen-facts dt,.auction-page-wrapper .specs-list strong) { display:block; margin-bottom:6px; font-size:.85rem; color:var(--lens-ink); }
+#main-content .specimen-facts dd { margin:0; }
+#main-content .auction-page-wrapper .specs-list>li:last-child { grid-column:1/-1; }
+#main-content .compare-page .compare-scroll { border:1px solid var(--lens-edge); border-radius:18px; box-shadow:var(--ed-depth); }
+#main-content .compare-table .item-heading { background-image:linear-gradient(var(--pri-glow-soft),transparent); }
+#main-content .compare-table tbody tr:nth-child(even)>td { background-color:var(--lens-well); }
+#main-content .compare-table .compare-price-row .price-cell { color:var(--lens-ink); font-weight:750; font-variant-numeric:tabular-nums; }
+@media (max-width:767px) {
+  #main-content .cabinet-process ol li { grid-template-columns:1fr; gap:3px; padding:10px 0 10px 18px; }
+  #main-content .story-opening .reader-actions { flex-wrap:wrap; }
+  #main-content .story-opening .reader-context-nav { white-space:normal; flex-wrap:wrap; }
+  #main-content .gene-detail-wrapper .gene-facts { grid-template-columns:1fr; }
+  #main-content .article-group .article-entry:not(.story-lead) {
+    display:grid; grid-template-columns:30% minmax(0,1fr); align-items:start; padding:var(--site-section-pad); gap:var(--site-stack-gap);
+  }
+  #main-content .article-entry:not(.story-lead) .article-body { padding:0; }
+  #main-content .article-entry:not(.story-lead) .article-thumb-wrap { aspect-ratio:1; border-radius:12px; }
+}
+
+/* Compact reading rhythm. Keep label size and hit areas independent of spacing. */
+#main-content :is(.starter-header,.buying-header) { padding-block:var(--site-section-pad); }
+#main-content :is(.starter-steps,.purchase-steps)>li {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-content:start;
+  align-items:start;
+  justify-items:start;
+  gap:3px var(--ed-gap);
+}
+#main-content .guide-number,#main-content .purchase-steps>li::before { grid-row:1 / span 2; margin:0; }
+#main-content :is(.starter-steps,.purchase-steps)>li :is(h2,p) { margin:0; }
+#main-content .purchase-policy { margin-block:var(--site-section-space); }
+#main-content .rules-table tbody { grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); }
+#main-content .rules-table tbody td:last-child { padding:8px 10px; }
+#main-content .species-file dl:not(.species-traits)>div {
+  display:grid;
+  grid-template-columns:7.5em minmax(0,1fr);
+  gap:8px;
+  align-items:baseline;
+}
+#main-content .species-file .species-traits { gap:6px; }
+#main-content .preparation-items { gap:var(--site-stack-gap); }
+#main-content .preparation-items label { align-items:center; grid-template-columns:1fr auto; gap:4px; }
+#main-content .preparation-items .supply-icon { width:28px; height:28px; }
+#main-content .preparation-checklist p { margin-top:8px; }
+#main-content .question-desk .faq-q { min-height:var(--control-min-height); padding-block:9px; }
+#main-content .question-desk .faq-body-inner { padding-block:0; }
+#main-content .question-desk .faq-a { padding:4px 0 12px; }
+#main-content .care-page :is(.care-feeder-card,.care-danger-card) {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  align-items:stretch;
+}
+#main-content .care-page :is(.care-env-head,.care-env-title,.care-feeder-head,.care-danger-head,
+  .care-env-spec,.care-env-body,.care-env-note,.care-env-warn,.care-coming,.care-danger-why) { margin-block:0; }
+#main-content .care-page :is(.care-env-warn,.care-danger-consequence) { padding-block:5px; }
+#main-content .care-feeder-stats { flex-wrap:wrap; gap:4px 10px; }
+#main-content .care-page .care-howto-step { grid-template-columns:30px minmax(0,1fr); gap:6px; align-content:start; }
+#main-content .care-page .care-howto-step p { margin:4px 0 0; }
+#main-content .care-page :is(.care-subsection,.care-subh,.care-related-block) { margin-top:var(--site-section-space); }
+#main-content .care-data-row dl>div { display:grid; grid-template-columns:minmax(4ch,auto) 1fr; align-items:baseline; gap:10px; }
+#main-content .care-schedule[aria-label="營養補充安排"] dl>div { grid-template-columns:minmax(0,1fr); gap:1px; }
+#main-content .article-group { margin-block:var(--site-section-space); }
+#main-content .article-group-heading { padding-bottom:6px; margin-bottom:8px; }
+#main-content .article-group .article-thumb-wrap { aspect-ratio:2 / 1; }
+#main-content .article-group .story-lead .article-thumb-wrap { aspect-ratio:2.35 / 1; }
+#main-content .article-page .reader-container { border:0; padding-block:var(--site-section-pad); overflow:visible; }
+#main-content .article-page .reader-content>:first-child { margin-top:0; }
+#main-content .story-opening .article-hero-image { aspect-ratio:2.25 / 1; max-height:260px; }
+#main-content .story-opening .reader-actions { padding-block:2px; }
+#main-content .story-opening .reader-summary { margin-block:6px; }
+#main-content .gene-library-controls { gap:var(--ed-gap); margin-block:var(--site-section-space); }
+#main-content .genes-page-wrapper .gene-btn-grid { gap:var(--site-stack-gap); }
+#main-content .genes-page-wrapper .gene-btn-item { min-height:var(--control-min-height); padding:8px 10px; }
+#main-content .gene-detail-wrapper .gene-layout { padding-top:var(--site-section-pad); gap:var(--ed-gap); }
+#main-content .breeders-directory-stage .photo-grid { gap:var(--ed-gap); }
+#main-content .evidence-grid { margin-block:var(--site-section-space); }
+#main-content .evidence-grid p { margin-bottom:6px; }
+#main-content .cabinet-page :is(.cabinet-systems,.cabinet-3d-slot,.cabinet-cases,.cabinet-process) { padding-top:var(--ed-pad); }
+#main-content .cabinet-system-grid { margin-top:var(--site-section-pad); }
+#main-content .cabinet-system-grid article { min-height:0; }
+#main-content .cabinet-system-grid :is(p,h3) { margin-block:4px; }
+#main-content .cabinet-process ol { margin-block:var(--site-section-pad); }
+#main-content .h-card-grid { gap:var(--ed-gap); margin-block:var(--site-section-space); }
+#main-content .h-entry-card { gap:5px; min-height:0; }
+#main-content .h-entry-card :is(.h-entry-quote,.h-entry-meta,.h-entry-desc) { margin:0; padding-block:4px; }
+#main-content .h-entry-foot { padding-block:6px; margin-block:4px; }
+#main-content .h-guide-step p { margin:4px 0 0; }
+#main-content :is(.qs-answer-list,.h-guide-steps) { margin-block:var(--site-section-pad); }
+#main-content .qs-answer-list .qs-risk-card { padding:var(--ed-pad); }
+#main-content .compare-table tbody :is(td,th) { padding-block:8px; }
+#main-content :is(.specimen-facts,.specs-list) { row-gap:var(--site-stack-gap); }
+@media (min-width:1100px) {
+  #main-content .preparation-items { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  #main-content .question-desk:not(.searching) { grid-template-columns:clamp(210px,20%,290px) minmax(0,1fr); }
+  #main-content .question-desk .faq-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--ed-gap); align-items:start; }
+  #main-content .faq-result-category { grid-column:1/-1; }
+  #main-content .gene-library-controls { column-gap:var(--ed-gap); row-gap:6px; }
+}
+@media (min-width:1500px) {
+  #main-content .species-file .species-traits { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media (max-width:767px) {
+  #main-content .species-file dl:not(.species-traits)>div { display:block; }
+  #main-content .purchase-steps>li::before { font-size:1.3rem; }
+  #main-content .preparation-items label { grid-template-columns:auto 1fr auto; min-height:54px; gap:6px; }
+  #main-content .preparation-items label>span:not(.preparation-index) { grid-column:2; grid-row:1; }
+  #main-content .preparation-items .supply-icon { width:23px; height:23px; }
+  #main-content .species-file header { grid-template-columns:37% minmax(0,1fr); }
+  #main-content .article-page .reader-container { margin-top:0; }
+  #main-content .story-opening .article-hero-image { aspect-ratio:2.45 / 1; }
+  #main-content .h-guide-steps .h-guide-step { display:grid; grid-template-columns:auto 1fr; gap:10px; }
+  #main-content .h-guide-step .h-guide-step-no { margin-bottom:0; }
+  #main-content .guide-cover img { object-position:65% 37%; }
+}
+@media screen {
+  .id-page-container .identity-certificate { min-height:0; padding:clamp(24px,2.1vw,34px); }
+  .identity-certificate .certificate-title { padding:var(--site-card-pad) 0; }
+  .identity-certificate .certificate-record-body { gap:var(--site-card-pad); padding:var(--site-section-space) 0; }
+  .identity-certificate .info-grid { gap:var(--site-grid-gap); }
+  .identity-certificate .certificate-footer { padding-top:var(--site-card-pad); }
+}

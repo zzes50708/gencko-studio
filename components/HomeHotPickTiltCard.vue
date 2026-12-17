@@ -22,7 +22,7 @@ const imageAlt = computed(() => `${props.item?.Morph || ''} 守宮`)
     :base-rotate-y="14"
     :base-rotate-x="2"
   >
-    <div class="hot-card-item hot-card-tilt">
+    <div class="hot-card-item hot-card-tilt ui-card">
       <NuxtLink
         no-prefetch
         :to="`/product/${item.ID}`"

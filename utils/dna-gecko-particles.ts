@@ -2,7 +2,6 @@
 //
 // 由 components/GeckoScene3D.vue 的粒子生成邏輯萃取而來，去除 Vue/Tres 依賴與
 // step-snap morph 機制，供首頁新 3D 英雄元件（持久 DNA 守宮主體）使用。
-// 原 GeckoScene3D.vue 維持不動（/about 仍用），兩邊各自 import。
 //
 // 座標系與原元件一致：+Y 上、單位為場景單位；回傳扁平 Float32Array（xyz 交錯）。
 

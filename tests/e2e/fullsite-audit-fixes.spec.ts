@@ -31,7 +31,7 @@ test('LINE登入不依賴CDN圖示，品牌與證書標題正確', async ({ page
   await page.goto('/profile')
   await expect(page.getByRole('button', { name: 'LINE 登入', exact: true })).toContainText('LINE')
   await expect(page.locator('.btn-quick.line img')).toHaveCount(0)
-  await page.goto('/about')
+  await page.goto('/home')
   await expect(page.locator('meta[name="description"]')).not.toHaveAttribute('content', /捷客/)
   expect(await page.locator('script[type="application/ld+json"]').allTextContents()).not.toEqual(
     expect.arrayContaining([expect.stringContaining('捷客')])
@@ -175,7 +175,6 @@ for (const width of [320, 768, 1440]) {
 
         '/buying-guide',
         '/certificates',
-        '/about',
 
         '/profile',
         '/compare'

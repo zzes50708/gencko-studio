@@ -32,27 +32,31 @@ export function parseTaipeiDateTime(value) {
   return new Date(epoch).toISOString()
 }
 
-export function listingError(form, now) {
-  if (!form.animalId) return '請先選取一隻個體。'
+export function listingIssue(form, now) {
+  if (!form.animalId) return { field: 'animalId', message: '請先選取一隻個體。' }
   if (
     !Number.isSafeInteger(form.startPrice) ||
     form.startPrice < 0 ||
     form.startPrice > MAX_BID_AMOUNT
   )
-    return '起標價須為非負整數。'
+    return { field: 'startPrice', message: '起標價須為非負整數。' }
   if (
     !Number.isSafeInteger(form.increment) ||
     form.increment < 1 ||
     form.startPrice + form.increment > MAX_BID_AMOUNT
   )
-    return '最低增額須為正整數，且金額不可超出上限。'
+    return { field: 'increment', message: '最低增額須為正整數，且金額不可超出上限。' }
   const start = form.mode === 'scheduled' ? parseTaipeiDateTime(form.startTime) : null
   const end = parseTaipeiDateTime(form.endTime)
   if (form.mode === 'scheduled' && (!start || Date.parse(start) <= now))
-    return '預約開標時間須晚於現在（台灣時間）。'
+    return { field: 'startTime', message: '預約開標時間須晚於現在（台灣時間）。' }
   if (!end || Date.parse(end) <= (start ? Date.parse(start) : now))
-    return '結標時間須晚於開標時間（台灣時間）。'
-  return ''
+    return { field: 'endTime', message: '結標時間須晚於開標時間（台灣時間）。' }
+  return null
+}
+
+export function listingError(form, now) {
+  return listingIssue(form, now)?.message ?? ''
 }
 
 /** 恢復的是原請求，不重新檢查「未來時間」，已成立的舊請求也必須能取回回執。 */

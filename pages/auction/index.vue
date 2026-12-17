@@ -291,33 +291,74 @@ const formatPrice = (value, fallback) => {
   if (!Number.isFinite(amount)) return fallback
   return `NT$ ${amount.toLocaleString('zh-TW')}`
 }
+
+const tabs = [
+  { id: 'all', label: '全部' },
+  { id: 'active', label: '競標中' },
+  { id: 'scheduled', label: '待開標' },
+  { id: 'ended', label: '已結標' }
+]
+const phase = ref('all')
+const lotsFor = (key) =>
+  key === 'all'
+    ? displayAuctions.value
+    : displayAuctions.value.filter((item) => getAuctionStatus(item).status === key)
+const visibleLots = computed(() => lotsFor(phase.value))
+const alternatives = computed(() =>
+  (store.inv || []).filter((i) => i.Status === 'ForSale' && i.ImageURL).slice(0, 4)
+)
+onMounted(() => {
+  if (!displayAuctions.value.length) void store.ensureInventoryLoaded()
+})
 </script>
 
 <template>
   <div class="site-document-page auction-page">
-    <div class="common-document-meta" aria-label="競標目錄說明">
-      <span>GENCKO AUCTION DESK</span>
-      <span>WATCH / BID / REVIEW</span>
-    </div>
-
     <div class="auction-container">
-      <header class="auction-intro">
+      <header class="market-heading">
         <div>
-          <p class="auction-eyebrow">LIVE AUCTIONS</p>
-          <h1 class="auction-mobile-heading"><span>線上競標</span></h1>
+          <p class="eyebrow">GENCKO　/　AUCTIONS</p>
+          <h1>線上競標</h1>
         </div>
-        <p class="auction-mobile-desc">結標前 3 分鐘出價自動延長；結標場次保留 48 小時。</p>
+        <a href="#auction-guide" class="btn-app btn-app--secondary">競標須知 ↓</a>
       </header>
+      <div v-if="displayAuctions.length" class="phases">
+        <div
+          class="ui-segments"
+          role="group"
+          aria-label="依場次狀態篩選"
+          :style="{
+            '--segments': tabs.length,
+            '--selected': tabs.findIndex((t) => t.id === phase)
+          }"
+        >
+          <button
+            v-for="tab in tabs"
+            :key="tab.id"
+            type="button"
+            :aria-pressed="phase === tab.id"
+            @click="phase = tab.id"
+          >
+            {{ tab.label }}
+            <span>{{ lotsFor(tab.id).length }}</span>
+          </button>
+        </div>
+        <span class="rule">結標前 3 分鐘出價自動延長，結標場次保留 48 小時。</span>
+      </div>
 
       <section class="auction-catalog-stage" aria-labelledby="auction-live-catalog-title">
         <h2 id="auction-live-catalog-title" class="sr-only">競標場次與結標結果</h2>
         <p v-if="store.auctionError" role="alert" class="auction-read-error">
           {{ store.auctionError }}
-          <button type="button" @click="refreshAuctions">重試</button>
+          <button class="btn-app btn-app--secondary" type="button" @click="refreshAuctions">
+            重試
+          </button>
         </p>
         <p v-if="summaryError && displayAuctions.length" role="status">
           出價摘要暫時無法更新。
-          <button type="button" @click="loadSummary">重試</button>
+          <button class="btn-app btn-app--secondary" type="button" @click="loadSummary">
+            重試
+          </button>
         </p>
         <div v-if="loading && displayAuctions.length === 0" class="auction-grid" aria-busy="true">
           <div v-for="n in 6" :key="n" class="auction-card auction-card--loading">
@@ -325,13 +366,13 @@ const formatPrice = (value, fallback) => {
           </div>
         </div>
 
-        <div v-else-if="displayAuctions.length" class="auction-grid">
+        <div v-else-if="visibleLots.length" class="auction-grid">
           <NuxtLink
-            v-for="item in displayAuctions"
+            v-for="item in visibleLots"
             :key="item.id"
             no-prefetch
             :to="`/auction/${item.id}`"
-            class="auction-card interactive-card"
+            class="auction-card interactive-card ui-card"
             :aria-label="`查看 ${item.morph} 競標詳情`"
           >
             <div class="card-img-box">
@@ -347,7 +388,7 @@ const formatPrice = (value, fallback) => {
                   @error="markPhotoFailed(item.id)"
                   :src="
                     item.images && item.images.length
-                      ? getCleanUrl(item.images[0], 400)
+                      ? getCleanUrl(item.images[0], 800)
                       : 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/placeholder.jpg'
                   "
                   :alt="item.morph"
@@ -370,14 +411,16 @@ const formatPrice = (value, fallback) => {
               </ClientOnly>
             </div>
             <div class="card-info">
-              <h3 class="morph-name">{{ item.morph }}</h3>
-              <span class="gender-tag" v-if="item.gender && item.gender !== '未定'">
-                {{ formatAuctionSex(item.gender) }}
-              </span>
+              <div class="lot-title">
+                <h3 class="morph-name">{{ item.morph }}</h3>
+                <span class="gender-tag" v-if="item.gender && item.gender !== '未定'">
+                  {{ formatAuctionSex(item.gender) }}
+                </span>
+              </div>
               <p class="morph-desc" v-if="item.note">
                 {{ item.note.substring(0, 20) }}{{ item.note.length > 20 ? '...' : '' }}
               </p>
-              <div class="price-info">
+              <div class="lot-prices">
                 <div class="price-col">
                   <span class="price-label">
                     {{ getAuctionStatus(item).status === 'ended' ? '結標最高價' : '起標價' }}
@@ -416,7 +459,7 @@ const formatPrice = (value, fallback) => {
               >
                 {{ bidSummaries[item.id]?.count || 0 }} 次出價
                 <span v-if="bidSummaries[item.id]?.count">
-                  · {{ formatPrice(bidSummaries[item.id].highest, '—') }}
+                  · 最高 {{ formatPrice(bidSummaries[item.id].highest, '—') }}
                 </span>
               </p>
               <ClientOnly>
@@ -432,13 +475,13 @@ const formatPrice = (value, fallback) => {
                   "
                   :class="{ 'ending-soon': isEndingSoon(item) }"
                 >
-                  <span>
+                  <span v-if="getAuctionStatus(item).status !== 'scheduled'">
                     {{
                       getAuctionStatus(item).status === 'ended'
                         ? '保留至'
-                        : getAuctionStatus(item).status === 'scheduled'
-                          ? '即將開標'
-                          : '剩餘'
+                        : getAuctionStatus(item).status === 'active'
+                          ? '剩餘'
+                          : '狀態'
                     }}
                   </span>
                   <strong>
@@ -466,888 +509,385 @@ const formatPrice = (value, fallback) => {
                   </div>
                 </template>
               </ClientOnly>
-              <HoverAction class="auction-card-action">查看場次</HoverAction>
+              <span class="lot-link">
+                查看場次
+                <span aria-hidden="true">↗</span>
+              </span>
             </div>
           </NuxtLink>
         </div>
 
+        <div v-else-if="displayAuctions.length" class="empty-state" role="status">
+          <h3>目前沒有「{{ tabs.find((t) => t.id === phase)?.label }}」場次</h3>
+          <button class="btn-app btn-app--secondary" type="button" @click="phase = 'all'">
+            查看所有場次
+          </button>
+        </div>
         <div v-else-if="!store.auctionError" class="empty-state">
-          <p class="empty-state__eyebrow">NO LIVE AUCTIONS</p>
-          <h3>目前沒有進行中的競標</h3>
+          <div>
+            <p class="eyebrow">場次公告</p>
+            <h3>目前沒有進行中的競標</h3>
+            <p>你可以先瀏覽商城，或查看下方的競標須知。</p>
+          </div>
           <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--primary btn-app--md">
-            瀏覽在售個體
+            瀏覽在售個體 ↗
           </NuxtLink>
         </div>
+      </section>
+      <section
+        v-if="!loading && !store.auctionError && !displayAuctions.length && alternatives.length"
+        class="showcase"
+      >
+        <div class="section-heading">
+          <h2>商城在售個體</h2>
+          <NuxtLink class="btn-app btn-app--ghost btn-app--sm" no-prefetch to="/shop/all">
+            全部個體 ↗
+          </NuxtLink>
+        </div>
+        <div class="store-grid">
+          <NuxtLink
+            v-for="item in alternatives"
+            :key="item.ID"
+            :to="'/product/' + item.ID"
+            no-prefetch
+            class="store-item ui-card"
+          >
+            <ArticleImage
+              :src="getCleanUrl(item.ImageURL, 800)"
+              :alt="item.Morph"
+              sizes="(max-width:767px) 45vw,24vw"
+            />
+            <small>{{ item.ID }}</small>
+            <h3>
+              {{ item.Morph }}
+              <span>↗</span>
+            </h3>
+          </NuxtLink>
+        </div>
+      </section>
+      <section id="auction-guide" class="guide">
+        <div class="section-heading">
+          <h2>競標須知</h2>
+          <NuxtLink class="btn-app btn-app--ghost btn-app--sm" no-prefetch to="/buying-guide">
+            購買指南 ↗
+          </NuxtLink>
+        </div>
+        <ol>
+          <li>
+            <strong>登入與確認</strong>
+            <p>使用 LINE 登入，出價前先確認個體資料、運送方式與最低增額。</p>
+          </li>
+          <li>
+            <strong>留意倒數</strong>
+            <p>結標前 3 分鐘內有人出價，場次會自動延長。請以場次頁的最新倒數為準。</p>
+          </li>
+          <li>
+            <strong>查看結標結果</strong>
+            <p>結標場次保留 48 小時。請使用出價時的帳號登入，依場次指示聯繫工作室。</p>
+          </li>
+        </ol>
       </section>
     </div>
   </div>
 </template>
 
 <style scoped>
-.auction-card-action {
-  margin-top: 12px;
-}
 .auction-page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem 1rem;
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   color: var(--txt);
+  padding-block: clamp(18px, 2.2vw, 42px) 40px;
 }
-
-.dt-only {
-  display: block;
-}
-.m-only {
-  display: none !important;
-}
-
-.page-title {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
+.market-heading,
+.section-heading,
+.phases,
+.empty-state,
+.lot-title,
+.lot-prices,
+.countdown,
+.store-item h3,
+.lot-link {
   display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  color: var(--txt);
-}
-.page-title span {
-  font-size: 1rem;
-  color: var(--txt);
-  opacity: 0.5;
-}
-.page-desc {
-  color: var(--txt);
-  opacity: 0.7;
-  margin-bottom: 2rem;
-}
-
-.auction-mobile-heading,
-.auction-mobile-desc {
-  display: none !important;
-}
-.auction-mobile-heading {
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0.25rem;
-  color: var(--txt);
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-.auction-mobile-heading small {
-  font-size: 0.72rem;
-  font-weight: 700;
-  opacity: 0.5;
-}
-.auction-mobile-desc {
-  color: var(--txt);
-  opacity: 0.65;
-  margin: 0 0 1rem;
-  font-size: 0.8rem;
-}
-
-.auction-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1.5rem;
-}
-
-.auction-catalog-stage {
-  margin-top: clamp(28px, 5vw, 56px);
-  padding-top: 20px;
-  border-top: 1px solid var(--bd);
-}
-
-.auction-stage-heading {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  margin-bottom: 22px;
-}
-
-.auction-stage-heading > span {
-  display: inline-grid;
-  place-items: center;
-  width: 34px;
-  height: 28px;
-  border: 1px solid var(--pri);
-  color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-
-.auction-stage-heading p {
-  margin: 0 0 4px;
-  color: var(--txt-muted);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-.auction-stage-heading h2 {
-  margin: 0;
-  color: var(--txt);
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(1.25rem, 2vw, 1.75rem);
-  letter-spacing: -0.04em;
-}
-.auction-card {
-  display: flex;
-  flex-direction: column;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 12px;
-  overflow: hidden;
-  cursor: pointer;
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s;
-}
-.auction-card:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-
-.card-img-box {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background-color: var(--card-bg);
-  position: relative;
-  overflow: hidden;
-  border-bottom: 1px solid var(--bd);
-}
-.card-img-box img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 480ms var(--motion-ease-out);
-}
-.auction-photo-window {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.status-badge {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: #fff;
-  z-index: 10;
-  width: max-content;
-  white-space: nowrap;
-  line-height: 1.2;
-}
-.badge-active {
-  background: var(--pri);
-  box-shadow: 0 0 10px rgba(255, 69, 0, 0.5);
-}
-.badge-ended {
-  background: #666;
-}
-
-.card-info {
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  flex-grow: 1;
-}
-.morph-name {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.1rem;
-  color: var(--txt);
-  line-height: 1.3;
-}
-.gender-tag {
-  font-size: 0.9rem;
-  color: var(--txt);
-  opacity: 0.6;
-}
-.morph-desc {
-  color: var(--txt);
-  opacity: 0.7;
-  font-size: 0.9rem;
-  margin-bottom: 1rem;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.price-info {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
-  background: var(--card-bg);
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--bd);
+  justify-content: space-between;
+  gap: 12px;
 }
-.price-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  flex: 1;
-}
-.price-col:last-child {
-  align-items: flex-end;
-}
-.price-label {
-  font-size: 0.75rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-bottom: 2px;
-}
-.price-val {
-  font-size: 1.1rem;
+.eyebrow {
+  font: 700 12px/1.5 var(--font-body-zh);
+  letter-spacing: 0.14em;
   color: var(--pri);
-  font-weight: bold;
+  margin: 0 0 6px;
 }
-.price-divider {
-  width: 1px;
-  height: 25px;
-  background: var(--bd);
-  margin: 0 10px;
+#main-content .market-heading h1 {
+  margin: 0 !important;
 }
-
-.countdown {
-  margin-top: auto;
-  font-weight: bold;
-  color: var(--txt);
-  text-align: center;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  font-size: 0.95rem;
+.phases,
+.empty-state {
+  margin: 20px 0;
+  flex-wrap: wrap;
 }
-.countdown.ending-soon {
-  color: #fff;
-  background: #e74c3c;
-  border-color: #c0392b;
+.phases .ui-segments {
+  font-size: 15px;
+}
+.ui-segments span,
+.rule,
+.store-item small,
+.empty-state p:not(.eyebrow),
+.guide p,
+.bid-summary,
+.morph-desc,
+.price-label,
+.gender-tag {
+  font-size: 14px;
+  color: var(--txt-muted);
 }
 .empty-state {
-  text-align: center;
-  padding: 3rem;
-  color: var(--txt);
-  opacity: 0.6;
+  background: var(--soft);
+  border-radius: 22px;
+  padding: clamp(22px, 3vw, 60px);
 }
-
-
-@media (max-width: 768px) {
-  .dt-only {
-    display: none !important;
-  }
-  .m-only {
-    display: flex !important;
-  }
-
-  .auction-page {
-    padding: 5px 10px 15px 10px;
-  }
-  .auction-mobile-heading {
-    display: flex !important;
-  }
-  .auction-mobile-desc {
-    display: block !important;
-  }
-  .auction-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
-    gap: 8px;
-  }
-  .auction-card {
-    border-radius: 8px;
-  }
-  .card-img-box {
-    aspect-ratio: 1 / 1;
-  }
-  .card-info {
-    padding: 6px 8px;
-  }
-  .status-badge {
-    padding: 2px 6px;
-    font-size: 0.65rem;
-    top: 4px;
-    left: 4px;
-  }
-  .morph-name {
-    font-size: 0.85rem;
-    margin-bottom: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .gender-tag {
-    font-size: 0.75rem;
-  }
-  .morph-desc {
-    display: none;
-  }
-
-  .price-info {
-    padding: 4px 6px;
-    margin-bottom: 6px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-  .price-divider {
-    display: none;
-  }
-  .price-col,
-  .price-col:last-child {
-    align-items: flex-start;
-    width: 100%;
-  }
-  .price-label {
-    font-size: 0.65rem;
-  }
-  .price-val {
-    font-size: 0.95rem;
-  }
-
-  .countdown {
-    padding: 4px;
-    font-size: 0.75rem;
-  }
+.empty-state h3,
+.section-heading h2 {
+  font: 700 clamp(23px, 2vw, 38px)/1.4 var(--font-heading-zh);
+  margin: 0;
 }
-
-@media (hover: hover) and (pointer: fine) {
-  .auction-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
-    border-color: var(--pri);
-  }
+.empty-state p:last-child,
+.guide p {
+  margin: 8px 0 0;
+  line-height: 1.7;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .auction-card {
-    transition: none;
-  }
-  .countdown.ending-soon {
-    animation: none;
-  }
-}
-
-.auction-page {
-  max-width: 1440px;
-  padding: clamp(38px, 6vw, 88px) clamp(20px, 5vw, 76px) 100px;
-}
-
-.auction-intro {
+.auction-grid,
+.store-grid,
+.guide ol {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 460px);
-  align-items: end;
-  gap: 40px;
-  margin-bottom: 36px;
-  padding-bottom: 30px;
-  border-bottom: 1px solid var(--bd);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 18px;
 }
-
-.auction-eyebrow {
-  margin: 0 0 12px;
-  color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-}
-
-.auction-mobile-heading {
-  display: block !important;
-  margin: 0;
-  color: var(--txt);
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(2.7rem, 6vw, 5.8rem);
-  line-height: 0.96;
-  letter-spacing: -0.06em;
-}
-
-.auction-mobile-desc {
-  display: block !important;
-  margin: 0;
-  color: var(--txt-muted);
-  font-size: 0.94rem;
-  line-height: 1.9;
-  opacity: 1;
-}
-
-.auction-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(24px, 3vw, 44px) clamp(14px, 2vw, 28px);
-}
-
-.auction-card {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.card-img-box {
-  aspect-ratio: 1 / 1;
-  border: 0;
-  border-radius: 0;
-}
-
-.card-info {
-  padding: 14px 0 0;
-}
-
-.morph-name {
-  font-family: 'Noto Serif TC', serif;
-}
-
-.price-info,
-.countdown {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .auction-card:hover {
-    transform: none;
-    border-color: transparent;
-    box-shadow: none;
-  }
-}
-
-@media (max-width: 768px) {
-  .auction-page {
-    padding: 16px 16px 48px;
-  }
-
-  .auction-intro {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    margin-bottom: 22px;
-    padding-bottom: 22px;
-  }
-
-  .auction-mobile-heading {
-    margin: 0;
-    font-size: clamp(2.5rem, 14vw, 4rem);
-  }
-
-  .auction-mobile-desc {
-    margin: 0;
-    font-size: 0.84rem;
-    line-height: 1.7;
-  }
-
-  .auction-grid {
-    gap: 28px 10px !important;
-  }
-}
-
-/* 頁面驗收：與選購鏈共用白底、品牌橘、細線及直角語彙。 */
-.auction-page {
-  padding-top: clamp(18px, 2.5vw, 34px);
-  padding-bottom: clamp(44px, 6vw, 72px);
-}
-
-.auction-page > .common-document-meta {
-  margin-bottom: clamp(12px, 2vw, 20px);
-  padding-bottom: 8px;
-}
-
-.auction-page :deep(.app-back-btn) {
-  border-radius: var(--radius-sm);
-}
-
-.auction-intro {
-  gap: clamp(20px, 4vw, 40px);
-  margin-bottom: 0;
-  padding-bottom: clamp(18px, 2.4vw, 28px);
-}
-
-.auction-catalog-stage {
-  margin-top: 0;
-  padding-top: clamp(16px, 2.5vw, 24px);
-  border-top: 0;
-}
-
-.auction-stage-heading {
-  margin-bottom: clamp(16px, 2.5vw, 24px);
-}
-
-.auction-card {
+.auction-card,
+.store-item {
   color: inherit;
   text-decoration: none;
-}
-
-.auction-card--loading {
-  pointer-events: none;
-}
-
-.status-badge {
-  top: 8px;
-  left: 8px;
-  padding: 5px 9px;
-  border: 1px solid currentColor;
-  border-radius: 0;
-  box-shadow: none;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.badge-active {
-  color: #fff;
-  background: var(--pri);
-  box-shadow: none;
-}
-
-.badge-ended {
-  color: #fff;
-  background: #595959;
-}
-.badge-scheduled {
-  color: var(--txt);
-  background: var(--card-bg-solid);
-  border-color: var(--bd);
-}
-
-.morph-name {
   min-width: 0;
-  margin-bottom: 6px;
-  font-size: clamp(1.05rem, 1.7vw, 1.3rem);
-  line-height: 1.35;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 5px;
-  transition:
-    color var(--motion-duration-fast) var(--motion-ease-out),
-    text-decoration-color var(--motion-duration-fast) var(--motion-ease-out);
-}
-.auction-card:focus-visible .morph-name {
-  color: var(--pri);
-  text-decoration-color: currentColor;
-}
-.auction-card .card-img-box {
-  padding: 6px;
-  border: 1px solid var(--bd);
-  background: color-mix(in srgb, var(--card-bg-solid) 75%, var(--bd));
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .auction-card:hover .morph-name {
-    color: var(--pri);
-    text-decoration-color: currentColor;
-  }
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .auction-card:is(:hover, :focus-visible) .card-img-box img {
-    transform: scale(1.025);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .card-img-box img,
-  .morph-name {
-    transition: none;
-  }
-}
-
-.morph-desc {
-  margin: 0 0 12px;
-  color: var(--txt-muted);
-  opacity: 1;
-}
-
-.price-info {
-  display: flex;
-  flex-direction: row;
-  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
-  gap: 12px;
-  align-items: stretch;
-  margin: auto 0 8px;
-  padding: 10px 0;
-  border-width: 1px 0;
-}
-
-.price-col,
-.price-col:last-child {
-  min-width: 0;
-  align-items: flex-start;
-}
-
-.price-label {
-  margin-bottom: 3px;
-  color: var(--txt-muted);
-  opacity: 1;
-}
-
-.price-val {
-  max-width: 100%;
-  color: var(--pri);
-  font-size: clamp(0.95rem, 1.5vw, 1.12rem);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
   overflow-wrap: anywhere;
 }
-
-.price-divider {
-  width: 1px;
-  height: auto;
-  margin: 0;
-}
-
-.countdown {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 0;
-  border-width: 0 0 1px;
-  color: var(--txt);
-  text-align: left;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.countdown span {
-  flex: 0 0 auto;
-  color: var(--txt-muted);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-}
-
-.countdown strong {
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.countdown.ending-soon {
-  color: #b42318;
-  background: transparent;
-  border-color: #b42318;
-  animation: none;
-}
-
-.empty-state {
+.auction-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  min-height: 0;
-  padding: clamp(30px, 5vw, 56px) 0 0;
-  border-top: 1px solid var(--bd);
-  color: var(--txt);
-  text-align: left;
-  opacity: 1;
 }
-
-.empty-state__eyebrow {
-  margin: 0 0 8px;
-  color: var(--pri);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+.card-img-box {
+  position: relative;
 }
-
-.empty-state h3 {
-  margin: 0;
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(1.45rem, 3vw, 2.2rem);
-  line-height: 1.35;
+.auction-photo-window,
+.store-item :deep(img) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--soft);
 }
-
-.empty-state > p:not(.empty-state__eyebrow) {
-  max-width: 580px;
-  margin: 10px 0 18px;
-  color: var(--txt-muted);
-  line-height: 1.75;
-}
-
-.empty-state .btn-app {
-  border-radius: var(--radius-sm);
-}
-
-@media (max-width: 768px) {
-  .auction-page {
-    padding-top: 10px;
-    padding-bottom: 44px;
-  }
-
-  .auction-page > .common-document-meta {
-    margin-bottom: 8px;
-  }
-
-  .auction-intro {
-    gap: 10px;
-    margin-bottom: 0;
-    padding-bottom: 16px;
-  }
-
-  .auction-catalog-stage {
-    padding-top: 14px;
-  }
-
-  .auction-stage-heading {
-    grid-template-columns: 34px minmax(0, 1fr);
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .auction-stage-heading > span {
-    width: 30px;
-    height: 26px;
-  }
-
-  .status-badge {
-    top: 5px;
-    left: 5px;
-    padding: 3px 5px;
-    border-radius: 0;
-  }
-
-  .card-info {
-    padding: 9px 0 0;
-  }
-
-  .morph-name {
-    margin-bottom: 4px;
-    font-size: 0.9rem;
-  }
-
-  .price-info {
-    grid-template-columns: 1fr;
-    gap: 6px;
-    padding: 8px 0;
-  }
-
-  .price-divider {
-    display: none;
-  }
-
-  .price-val {
-    font-size: 0.88rem;
-    overflow-wrap: normal;
-    white-space: nowrap;
-  }
-
-  .countdown {
-    display: block;
-    padding: 7px 0;
-    font-size: 0.7rem;
-  }
-
-  .countdown span {
-    display: block;
-    margin-bottom: 2px;
-  }
-
-  .countdown strong {
-    display: block;
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .empty-state {
-    padding-top: 28px;
-  }
-
-  .empty-state .btn-app {
-    width: 100%;
-  }
-}
-
-.auction-catalog-stage {
-  margin-top: 10px;
-  padding-top: 10px;
-}
-.morph-name {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.gender-tag {
-  font-size: 11px;
+.auction-photo-window img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .auction-photo-fallback {
   display: grid;
   place-items: center;
   height: 100%;
-  padding: 12px;
-  font-size: 12px;
-  text-align: center;
+  font-size: 14px;
 }
+.auction-card .status-badge {
+  width: fit-content;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 6px 12px;
+  background: var(--card-bg-solid);
+  color: var(--txt);
+  border-radius: 40px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.badge-active:before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--pri);
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.card-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 16px;
+  gap: 10px;
+}
+.morph-name,
+.store-item h3 {
+  font: 700 clamp(18px, 1.4vw, 26px)/1.4 var(--font-body-zh);
+  margin: 0;
+}
+.gender-tag {
+  flex: none;
+  max-width: 45%;
+}
+.morph-desc,
 .bid-summary {
-  margin: 6px 0;
-  font-size: 11px;
-  color: var(--txt-muted);
+  margin: 0;
 }
-.auction-read-error button {
-  min-height: 40px;
+.lot-prices {
+  border-top: 1px solid var(--bd);
+  margin-top: auto;
+  justify-content: flex-start;
+  gap: 18px;
+  padding-top: 12px;
+  flex-wrap: wrap;
+}
+.price-col {
+  display: grid;
+  gap: 3px;
+}
+.price-divider {
+  height: 32px;
+  width: 1px;
+  background: var(--bd);
+}
+.price-val,
+.countdown strong {
+  font-size: clamp(17px, 1.4vw, 24px);
+  font-variant-numeric: tabular-nums;
+}
+.countdown {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.countdown strong {
+  color: var(--pri);
+}
+.ending-soon {
+  box-shadow: inset 0 0 0 1px var(--pri);
+}
+.lot-link {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lot-link span,
+.store-item h3 span {
+  color: var(--pri);
+  font-size: 20px;
+}
+.showcase,
+.guide {
+  margin-top: clamp(26px, 3vw, 54px);
+  scroll-margin-top: 96px;
+}
+.section-heading {
+  margin-bottom: 16px;
+}
+.store-item small {
+  display: block;
+  margin: 12px 0 4px;
+}
+.guide ol {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+  grid-template-columns: repeat(3, 1fr);
+  counter-reset: step;
+}
+.guide li {
+  background: var(--soft);
+  border-radius: 20px;
+  padding: clamp(18px, 1.8vw, 36px);
+  font-size: 18px;
+}
+.guide li:before {
+  counter-increment: step;
+  content: counter(step, decimal-leading-zero);
+  color: var(--pri);
+  font-size: 15px;
+  font-weight: 700;
+  margin-right: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auction-photo-window img,
+  .store-item :deep(img) {
+    transition: scale var(--ui-settle) var(--ui-spring);
+  }
+  .card-info {
+    animation: enter var(--motion-duration-ui) var(--motion-ease-out);
+  }
+  @keyframes enter {
+    from {
+      opacity: 0.45;
+      translate: 0 5px;
+    }
+  }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .auction-card:hover img,
+  .store-item:hover :deep(img) {
+    scale: 1.035;
+  }
+}
+@media (max-width: 1160px) {
+  .auction-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .auction-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 767px) {
+  .store-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+  .guide ol,
+  .auction-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .phases .ui-segments {
+    width: 100%;
+    font-size: 13px;
+  }
+  .phases button {
+    padding-inline: 1px;
+  }
+  .ui-segments span,
+  .rule {
+    font-size: 12px;
+  }
+  .store-item h3 {
+    font-size: 16px;
+  }
+  .store-item h3 span {
+    display: none;
+  }
+  .market-heading .btn-app {
+    font-size: 14px;
+  }
+  .empty-state {
+    gap: 18px;
+  }
   .card-info {
-    padding: 8px !important;
-  }
-  .morph-name {
-    margin: 0 !important;
-    font-size: 14px !important;
-    min-height: 0 !important;
-  }
-  .price-info {
-    display: flex !important;
-    flex-direction: row !important;
     gap: 8px;
-    padding: 4px 0 !important;
-    margin: 4px 0 !important;
   }
-  .price-col {
-    flex: 1;
-    min-width: 0;
-  }
-  .price-val {
-    font-size: 12px !important;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  .price-divider {
-    display: none;
-  }
-  .countdown {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap;
-    gap: 4px !important;
-    font-size: 11px !important;
-    padding: 6px 0 !important;
-  }
-  .bid-summary {
-    font-size: 10px;
-    margin: 4px 0;
-    white-space: nowrap;
-  }
-  .countdown span {
-    display: none;
+  .lot-prices {
+    justify-content: space-between;
   }
   .countdown strong {
-    font-size: 12px !important;
-  }
-  .morph-desc {
-    display: none;
-  }
-  .auction-card-action {
-    gap: 8px;
-    padding-inline: 10px;
-  }
-  .auction-card-action :deep(.hover-action__text) {
-    white-space: nowrap;
-  }
-}
-@media (min-width: 768px) and (max-width: 1199px) {
-  .auction-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    font-size: 20px;
   }
 }
 </style>

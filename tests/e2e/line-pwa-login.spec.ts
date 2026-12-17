@@ -90,13 +90,15 @@ test('登出只針對此裝置，失敗保留登入並提示，重試成功清�
     const store = g.$pinia._s.get('main')
     const calls: any[] = [],
       messages: string[] = []
-    window.alert = (text) => messages.push(text)
+
     store.currentUser = { id: 'LINE-LOGOUT', type: 'line', authSource: 'supabase' }
     g.$supabase.client.auth.signOut = async (options: any) => {
       calls.push(options)
       return { error: new Error('offline') }
     }
     await store.logout()
+    const notice = document.querySelector('.brand-dialog[open] p')
+    if (notice) messages.push(notice.textContent || '')
     const retained = store.currentUser?.id
     g.$supabase.client.auth.signOut = async (options: any) => {
       calls.push(options)

@@ -35,7 +35,7 @@ for (const path of ['/calculator', '/health', '/qs', '/hospital', '/compare']) {
 }
 
 test('正式預渲染的公開頁可索引，錯誤與比較頁保持 noindex', async ({ request }) => {
-  for (const path of ['/about', '/faq', '/qs', '/calculator', '/care']) {
+  for (const path of ['/faq', '/qs', '/calculator', '/care']) {
     const response = await request.get(path)
     const html = await response.text()
     expect(response.status()).toBe(200)

@@ -11,7 +11,7 @@ const ffmpeg = process.env.HERO_CAPTURE_FFMPEG
 if (!ffmpeg) throw new Error('請設定 HERO_CAPTURE_FFMPEG 編碼器路徑')
 const output = 'public/previews/20260911-ui'
 const work = `.tmp/hero-previews-${Date.now()}`
-const routes = ['care', 'articles', 'about', 'breeders', 'shop', 'genes', 'calculator', 'hospital']
+const routes = ['care', 'articles', 'certificates', 'breeders', 'shop', 'genes', 'calculator', 'hospital']
 await mkdir(output, { recursive: true })
 await mkdir(work, { recursive: true })
 const browser = await chromium.launch({ headless: true })
@@ -22,7 +22,7 @@ try {
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    const route = slug === 'about' ? '/about#studio-evidence' : `/${slug}`
+    const route = `/${slug}`
     await page.goto(`${baseURL}${route}`, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => Boolean(document.querySelector('#__nuxt')?.__vue_app__))
     await page.addStyleTag({ content: '[id*="nuxt-devtools"], .bottom-nav, .scroll-to-top { display:none!important } * { scroll-behavior:auto!important }' })

@@ -44,7 +44,7 @@ const onImageError = (id, event) => {
           <NuxtLink
             no-prefetch
             :to="item?.ID ? `/product/${item.ID}` : '/shop'"
-            class="hot-card-link"
+            class="hot-card-link ui-card"
             :tabindex="groupIndex === 1 ? -1 : undefined"
           >
             <div class="hot-card-layer">

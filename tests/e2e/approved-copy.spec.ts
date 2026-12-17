@@ -49,11 +49,8 @@ test('品牌入口、品牌結構化介紹、醫院與 App 使用核准文字', 
   expect(data.title).toBe('Gencko Studio')
   expect(data.meta('description')[0].content).toBe(approved.brand['品牌簡介'])
   expect(data.meta('og:description')[0].content).toBe(approved.brand['品牌簡介'])
-  for (const path of ['/', '/about']) {
-    const html = path === '/' ? root : await (await request.get(path)).text()
-    expect(html).toContain(approved.brand['品牌標語'])
-    expect(html).toContain(approved.brand['品牌簡介'])
-  }
+  expect(root).toContain(approved.brand['品牌標語'])
+  expect(root).toContain(approved.brand['品牌簡介'])
   const hospital = head(await (await request.get('/hospital')).text())
   expect(hospital.title).toBe('全台特寵醫院查詢｜爬蟲、守宮、兩棲動物獸醫地圖 | Gencko Studio')
   expect(hospital.meta('description')[0].content).toBe(
@@ -132,10 +129,7 @@ test('桌機與手機的導覽名稱換頁後維持核准版本', async ({ page 
     'href',
     '/calculator'
   )
-  await expect(footer.getByRole('link', { name: '關於工作室', exact: true })).toHaveAttribute(
-    'href',
-    '/about'
-  )
+  await expect(footer.locator('a[href^="/about"]')).toHaveCount(0)
   await expect(footer).toContainText('從基因、照護到選購，每一個階段都有依據。')
   await footer.getByRole('link', { name: '購買與售後', exact: true }).click()
   await expect(page).toHaveURL(/\/buying-guide$/)

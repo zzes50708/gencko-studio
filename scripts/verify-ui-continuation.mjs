@@ -7,9 +7,9 @@ const responsivePass = process.argv.includes('--responsive')
 const folder = process.env.UI_AUDIT_OUTPUT || (responsivePass ? 'output/ui-responsive-20260911' : finalPass ? 'output/ui-final-20260910' : 'output/ui-continuation-20260909')
 await mkdir(folder, { recursive: true })
 const browser = await chromium.launch({ headless: true })
-const routes = ['/care','/health','/qs','/faq','/articles','/articles/ART-007','/genes','/genes/黑夜','/calculator','/hospital','/about#studio-evidence','/buying-guide','/profile','/identity/S-53518']
+const routes = ['/care','/health','/qs','/faq','/articles','/articles/ART-007','/genes','/genes/黑夜','/calculator','/hospital','/buying-guide','/profile','/identity/S-53518']
 if (finalPass || responsivePass) routes.push('/home','/shop','/product/S-53518','/compare?ids=S-53518,S-67397,S-29530','/breeders','/auction','/auction/S-41201','/merch','/merch/1','/start-here','/start-here#guide-species')
-if (responsivePass) routes.push('/about', '/', '/hero-lab', '/compare', '/not-a-gencko-page')
+if (responsivePass) routes.push('/', '/hero-lab', '/compare', '/not-a-gencko-page')
 const results = []
 for (const width of process.env.UI_AUDIT_WIDTHS ? process.env.UI_AUDIT_WIDTHS.split(',').map(Number) : responsivePass ? [390, 1440, 320, 768, 1024, 1920] : [1440, 768, 390, 320]) {
   const context = await browser.newContext({ viewport: {width, height: 900}, isMobile: width < 768, hasTouch: width < 768 })
@@ -23,7 +23,7 @@ for (const width of process.env.UI_AUDIT_WIDTHS ? process.env.UI_AUDIT_WIDTHS.sp
       await page.goto('http://localhost:3000'+route,{waitUntil:'domcontentloaded',timeout:60000})
       await page.waitForTimeout(1300)
       await page.waitForFunction(() => Boolean(document.querySelector('#__nuxt')?.__vue_app__))
-      if (responsivePass && !['/', '/hero-lab', '/about'].includes(route)) {
+      if (responsivePass && !['/', '/hero-lab'].includes(route)) {
         // 逐段觸發圖片與章節掛載，不能只檢查首屏的空骨架。
         await page.evaluate(async () => {
           for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
@@ -41,7 +41,7 @@ for (const width of process.env.UI_AUDIT_WIDTHS ? process.env.UI_AUDIT_WIDTHS.sp
         overflow: document.documentElement.scrollWidth > innerWidth + 2,
         oversized: [...document.querySelectorAll('main *')].filter(el=>{const r=el.getBoundingClientRect(); const s=getComputedStyle(el); return r.width>0 && (r.right>innerWidth+3 || r.left < -3) && s.position!=='fixed' && s.visibility!=='hidden'}).slice(0,8).map(el=>el.className)
       }))
-      if(width===1440 || width===390) await page.screenshot({path:folder+'/'+width+'-'+encodeURIComponent(route)+'.png', fullPage: responsivePass && !['/', '/hero-lab', '/about'].includes(route)})
+      if(width===1440 || width===390) await page.screenshot({path:folder+'/'+width+'-'+encodeURIComponent(route)+'.png', fullPage: responsivePass && !['/', '/hero-lab'].includes(route)})
       results.push({width,route,...layout,errors})
       console.log(JSON.stringify({width,route,...layout,errors}))
     } catch(e) { results.push({width,route,error:e.message}); console.log('ERROR '+width+' '+route+' '+e.message) }

@@ -1,5 +1,5 @@
 import { purchaseRuleHref } from './customer-guidance'
-import { STARTER_SPECIES_PATH, STUDIO_EVIDENCE_PATH } from './site-constants'
+import { STARTER_SPECIES_PATH } from './site-constants'
 
 // --- 飼養前自我評估問卷資料 v2 ---
 // 結構：6 維度 × 3 題 = 18 題
@@ -43,7 +43,7 @@ export const QUIZ_READINESS_ACTIONS: Record<string, { text: string; href: string
   e3: { text: '查看環境與溫濕度', href: '/care#env' },
   k1: { text: '查看日常異常與處理入口', href: '/care#daily' },
   k2: { text: '查看日常異常與處理入口', href: '/care#daily' },
-  k3: { text: '查看購買前可查的工作室紀錄', href: STUDIO_EVIDENCE_PATH },
+  k3: { text: '以個體 ID 查詢證書', href: '/certificates' },
   b1: equipment,
   b2: carePlanning,
   b3: { text: '查找特寵醫院與電話', href: '/hospital' }
@@ -74,7 +74,7 @@ export const QUIZ_TRACKS = {
     links: [
       purchasePreparation,
       { text: '品系圖鑑', href: '/genes' },
-      { text: '查看工作室個體紀錄', href: STUDIO_EVIDENCE_PATH }
+      { text: '以個體 ID 查詢證書', href: '/certificates' }
     ]
   },
   newbie: {

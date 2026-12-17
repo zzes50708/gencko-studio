@@ -1,4 +1,6 @@
 <script setup>
+import { useCopyFeedback } from "~/composables/useCopyFeedback"
+const beginCopy = useCopyFeedback()
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { isAuctionOutcome } from '~/utils/auction-outcomes'
 import { useMainStore } from '~/stores/useMainStore'
@@ -96,14 +98,18 @@ async function copyText(value, request) {
   if (!text.value || text.value !== value) return
   clipboardRequest?.abort()
   const scope = (clipboardRequest = createRequestDeadline())
+  const feedback = beginCopy()
   try {
     await scope.run(() => navigator.clipboard.writeText(value))
+    if (!feedback.current()) return
     if (request === revision) checkClaimExpiry()
     if (request === revision && text.value === value) {
+      feedback.success()
       message.value = '已複製，請貼到官方 LINE 並傳送，完成領標。'
       track('claim_copy', { surface: 'auction' })
     }
   } catch {
+    if (!feedback.current()) return
     if (request === revision) checkClaimExpiry()
     if (request === revision && text.value === value)
       message.value = '請選取下方完整訊息複製，貼到官方 LINE 並傳送。'

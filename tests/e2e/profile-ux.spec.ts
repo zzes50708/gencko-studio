@@ -28,7 +28,7 @@ test('收藏醫院使用現行名單，失敗可重試', async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem('gencko_hosp_wishlist', JSON.stringify(['99999']))
   )
-  await page.goto('/why-gencko')
+  await page.goto('/home')
   await page.waitForTimeout(1200)
   let fail = true
   await page.route('**/rest/v1/hospitals*', (r) =>

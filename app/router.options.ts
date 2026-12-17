@@ -1,7 +1,11 @@
 import type { RouterConfig } from '@nuxt/schema'
-import { useNuxtApp } from '#app'
-import { useArticleListContext } from '~/composables/useArticleListContext'
 import { pageRenderKey } from '~/utils/page-render-key'
+
+const scrollReadyLists = new Set(['/shop', '/shop/all', '/articles', '/hospital', '/genes'])
+const focusAnchorClasses: Partial<Record<string, string>> = {
+  '/start-here': 'starter-step',
+  '/care': 'care-anchor'
+}
 
 // Restore scroll after the next page finishes rendering.
 // 規則：
@@ -10,78 +14,76 @@ import { pageRenderKey } from '~/utils/page-render-key'
 //  - 上一頁/前進（有 savedPosition）→ 還原原本捲動位置
 //  - 其餘（一般換頁）→ 歸零
 export default <RouterConfig>{
-  scrollBehavior(to, from, savedPosition) {
+  async scrollBehavior(to, from, savedPosition) {
     // 同一路徑、只變 query（例如 shop 篩選、分頁）：維持現狀，別跳動
     if (to.path === from.path && !to.hash) return false
 
+    // Nuxt's app entry imports the router options during startup.
+    const [{ useNuxtApp }, { useArticleListContext }] = await Promise.all([
+      import('#app'),
+      import('~/composables/useArticleListContext')
+    ])
     const nuxtApp = useNuxtApp()
-    const articleListContext = useArticleListContext()
+    const articleListContext = await nuxtApp.runWithContext(useArticleListContext)
+    if (nuxtApp.$router.currentRoute.value.fullPath !== to.fullPath) return false
 
     let anchorId = to.hash.slice(1)
     try {
       anchorId = decodeURIComponent(anchorId)
     } catch {
-      // Use the original ID when the fragment is not valid URL encoding.
+      // URL fragments can contain malformed escape sequences.
     }
-    const anchorClass =
-      to.path === '/start-here' && ['guide-species', 'starter-checklist', 'starter-paths'].includes(anchorId)
-        ? 'starter-step'
-        : to.path === '/care' && ['env', 'temp', 'food', 'daily', 'habitat'].includes(anchorId)
-          ? 'care-anchor'
-          : to.path === '/about' && anchorId === 'studio-evidence'
-            ? 'studio-evidence'
-            : undefined
-    const focusAnchor = Boolean(anchorClass)
+    const focusClass = focusAnchorClasses[to.path]
+    const waitForFocusAnchor = Boolean(anchorId && focusClass)
 
     return new Promise((resolve) => {
+      let pageFinished = false
       let done = false
+      let frame = 0
       let observer: MutationObserver | null = null
-      const waitForContent = () => {
-        if (observer) return
-        observer = new MutationObserver(() => requestAnimationFrame(run))
-        observer.observe(document.getElementById('main-content') || document.body, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['data-scroll-ready', 'inert']
-        })
+      let unhook: (() => void) | undefined
+      let removeNavigationListener: (() => void) | undefined
+      const finish = () => {
+        if (done) return
+        done = true
+        cancelAnimationFrame(frame)
+        observer?.disconnect()
+        unhook?.()
+        removeNavigationListener?.()
+        resolve(false)
       }
       const run = () => {
+        frame = 0
         if (done) return
         // 導航被下一次換頁取代時，不讓舊回呼捲動新頁面。
-        const current = nuxtApp.$router.currentRoute.value
-        if (current.path !== to.path || (focusAnchor && current.fullPath !== to.fullPath)) {
-          done = true
-          observer?.disconnect()
-          resolve(false)
+        if (nuxtApp.$router.currentRoute.value.fullPath !== to.fullPath) {
+          finish()
           return
         }
         // page:finish 可能先於 Suspense 將新頁面插入 DOM；返回型錄必須等實際列表就緒。
-        if (
-          (to.path === '/shop' ||
-            to.path === '/shop/all' ||
-            to.path === '/articles' ||
-            to.path === '/hospital' ||
-            to.path === '/genes') &&
-          !document.querySelector(`[data-scroll-page="${to.path}"][data-scroll-ready="true"]`)
-        ) {
-          waitForContent()
-          return
-        }
         const anchor = anchorId ? document.getElementById(anchorId) : null
-        if (focusAnchor && (!anchor || anchor.closest('[inert]'))) {
-          waitForContent()
+        if (
+          (waitForFocusAnchor && !anchor && !pageFinished) ||
+          (scrollReadyLists.has(to.path) &&
+            !document.querySelector(`[data-scroll-page="${to.path}"][data-scroll-ready="true"]`))
+        ) {
+          if (!observer) {
+            observer = new MutationObserver(schedule)
+            observer.observe(document.getElementById('main-content') || document.body, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['data-scroll-ready']
+            })
+          }
           return
         }
-        done = true
-        observer?.disconnect()
-
         let top = 0
 
-        if (to.hash) {
+        if (anchorId) {
           if (anchor) {
             top = anchor.getBoundingClientRect().top + window.scrollY
-            if (anchorClass && anchor.classList.contains(anchorClass)) {
+            if (focusClass && anchor.classList.contains(focusClass)) {
               const margin = Number.parseFloat(getComputedStyle(anchor).scrollMarginTop) || 0
               top = Math.max(0, top - margin)
               anchor.focus({ preventScroll: true })
@@ -96,17 +98,32 @@ export default <RouterConfig>{
         window.scrollTo({ top, behavior: 'instant' })
 
         // Keep one owner for history restoration.
-        resolve(false)
+        finish()
       }
+      const schedule = () => {
+        if (!done && !frame) frame = requestAnimationFrame(run)
+      }
+      removeNavigationListener = nuxtApp.$router.afterEach((current, _previous, failure) => {
+        if (!failure && current.fullPath !== to.fullPath) finish()
+      })
 
       // 等頁面內容 render 完成，才能按新高度定位
-      if (focusAnchor || pageRenderKey(to) === pageRenderKey(from)) {
-        requestAnimationFrame(() => requestAnimationFrame(run))
-        return
+      const afterRender = () => {
+        if (done || frame) return
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          schedule()
+        })
       }
-      nuxtApp.hooks.hookOnce('page:finish', () => {
-        requestAnimationFrame(() => requestAnimationFrame(run))
-      })
+      const samePage = pageRenderKey(to) === pageRenderKey(from)
+      pageFinished = samePage
+      if (!samePage) {
+        unhook = nuxtApp.hooks.hookOnce('page:finish', () => {
+          pageFinished = true
+          afterRender()
+        })
+      }
+      if (samePage || waitForFocusAnchor) afterRender()
       // 非同步頁面必須等完成，不能用固定時間提前對載入中的短頁面定位。
     })
   }

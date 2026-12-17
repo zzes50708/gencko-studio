@@ -231,3 +231,27 @@ test('離開新增場次頁會取消仍在等待的個體查詢', async ({ page 
   await page.getByRole('button', { name: '返回場次列表', exact: true }).click()
   await expect.poll(() => cancelled).toBe(true)
 })
+
+test('後台棄標取消不寫入，重複確認只寫入一次', async ({ page }) => {
+  const state = await setup(page)
+  await page.getByRole('button', { name: /管理復原測試/ }).click()
+  await page.getByLabel('管理操作原因', { exact: true }).fill('隔離測試棄標')
+  const action = page.getByRole('button', { name: '標記棄標', exact: true })
+  const dialog = page.locator('dialog.brand-dialog[open]')
+  for (const method of ['取消', 'Escape', '遮罩']) {
+    await action.click()
+    await expect(dialog).toContainText('不會封鎖 LINE')
+    if (method === '取消') await dialog.getByRole('button', { name: '取消' }).click()
+    else if (method === 'Escape') await page.keyboard.press('Escape')
+    else await page.mouse.click(5, 5)
+    await expect(dialog).toHaveCount(0)
+    expect(state.writes.admin_auction_action_once || []).toHaveLength(0)
+  }
+  await action.click()
+  await dialog.getByRole('button', { name: '確認棄標並限制出價' }).evaluate((el: HTMLButtonElement) => {
+    el.click()
+    el.click()
+  })
+  await expect.poll(() => state.writes.admin_auction_action_once).toHaveLength(1)
+  expect(state.writes.admin_auction_action_once[0].p_action).toBe('abandon')
+})

@@ -29,7 +29,7 @@ const routes = files.map(file => {
   return { file: file.replaceAll('\\', '/'), route, fallback: route.includes('experience-not-found') }
 })
 // 動畫入口最後檢查，避免大型場景影響一般內容頁的基準量測。
-routes.sort((a, b) => Number(['/', '/about', '/hero-lab'].includes(a.route)) - Number(['/', '/about', '/hero-lab'].includes(b.route)))
+routes.sort((a, b) => Number(['/', '/hero-lab'].includes(a.route)) - Number(['/', '/hero-lab'].includes(b.route)))
 const results = []
 for (const width of (process.env.AUDIT_WIDTHS || '390,1440').split(',').map(Number)) {
   const context = await browser.newContext({ baseURL, viewport: { width, height: 900 }, isMobile: width < 768, hasTouch: width < 768 || process.env.AUDIT_TOUCH === '1', serviceWorkers: 'block', reducedMotion: 'reduce' })

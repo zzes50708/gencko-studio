@@ -1,7 +1,9 @@
 <script setup>
+import { useCopyFeedback } from '~/composables/useCopyFeedback'
+const beginCopy = useCopyFeedback()
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { serializeJsonLd } from '~/utils/structured-data'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
@@ -196,11 +198,17 @@ const copyCompareLink = async () => {
   const url = new URL('/compare', window.location.origin)
   url.searchParams.set('ids', ids.value.join(','))
   manualShareUrl.value = ''
+  const feedback = beginCopy()
+  const selection = ids.value.join(',')
+  copyStatus.value = ''
   try {
     await navigator.clipboard.writeText(url.href)
+    if (!feedback.current() || selection !== ids.value.join(',')) return
     track('compare_share', { surface: 'compare' })
+    feedback.success()
     copyStatus.value = '比較連結已複製'
   } catch {
+    if (!feedback.current() || selection !== ids.value.join(',')) return
     manualShareUrl.value = url.href
     copyStatus.value = '請選取下方連結手動複製。'
   }
@@ -250,8 +258,18 @@ const comparisonValue = (item, field) => {
 }
 const rowDiffers = (field) =>
   new Set(items.value.map((item) => comparisonValue(item, field))).size > 1
-const hasDifferences = computed(() =>
-  ['Species', 'Sex', 'Birthday', 'Genes', 'Status', 'Price'].some(rowDiffers)
+const fields = {
+  Species: '物種',
+  Sex: '性別',
+  Birthday: '出生日期',
+  Genes: '基因',
+  Status: '狀態',
+  Price: '售價'
+}
+const differences = computed(() => Object.keys(fields).filter(rowDiffers))
+const hasDifferences = computed(() => differences.value.length > 0)
+const previews = computed(() =>
+  (store.inv || []).filter((item) => item.Status === 'ForSale' && item.ImageURL).slice(0, 3)
 )
 watch(
   () => items.value.length,
@@ -271,23 +289,30 @@ const getAuctionLink = (id) => {
   return auction ? `/auction/${auction.id}` : '/auction'
 }
 
-const removeItem = (id) => {
+const comparisonTable = ref(null)
+const emptyComparison = ref(null)
+const missingComparison = ref(null)
+const removeItem = async (id) => {
+  const index = items.value.findIndex((item) => item.ID === id)
   const remaining = ids.value.filter((value) => value !== id)
   store.compareList = (store.compareList || []).filter((value) => value !== id)
   if (route.query.ids !== undefined)
-    router.replace({ query: { ...route.query, ids: remaining.join(',') } })
+    await router.replace({ query: { ...route.query, ids: remaining.join(',') } })
+  await nextTick()
+  const buttons = comparisonTable.value?.querySelectorAll('.remove-btn')
+  const next =
+    buttons?.[Math.min(Math.max(index, 0), buttons.length - 1)] ??
+    missingComparison.value?.querySelector('button') ??
+    emptyComparison.value?.querySelector('a')
+  next?.focus()
 }
 </script>
 
 <template>
   <div class="site-document-page compare-page" data-phase3-surface="compare">
-    <div class="common-document-meta" aria-label="比較工作台說明">
-      <span>GENCKO COMPARISON DESK</span>
-      <span>SELECT / REVIEW / DECIDE</span>
-    </div>
     <header class="compare-header">
       <div class="compare-header__copy">
-        <p class="compare-eyebrow">Decision table</p>
+        <p class="compare-eyebrow">GENCKO　/　COMPARE</p>
         <h1 class="page-title">個體比較</h1>
       </div>
       <div v-if="ids.length > 0" class="compare-header__actions">
@@ -314,42 +339,69 @@ const removeItem = (id) => {
     <p v-if="!inventoryReady && !items.length" role="status">載入比較資料中…</p>
     <p v-if="store.dataError" role="alert">
       資料載入失敗，請重試。
-      <button type="button" @click="retryInventory">重試資料</button>
+      <button class="btn-app btn-app--secondary" type="button" @click="retryInventory">
+        重試資料
+      </button>
     </p>
     <div
       v-if="inventoryReady && !store.dataError && missingIds.length"
       class="missing-items"
+      ref="missingComparison"
       role="status"
     >
       <p>以下個體無法取得，可能已下架：</p>
       <div v-for="id in missingIds" :key="id">
         {{ id }}
-        <button type="button" @click="removeItem(id)" :aria-label="`移除失效個體 ${id}`">
+        <button
+          type="button"
+          class="btn-app btn-app--ghost btn-app--sm"
+          @click="removeItem(id)"
+          :aria-label="`移除失效個體 ${id}`"
+        >
           移除
         </button>
       </div>
-      <button type="button" @click="retryInventory">重新查詢</button>
+      <button class="btn-app btn-app--secondary" type="button" @click="retryInventory">
+        重新查詢
+      </button>
     </div>
     <section
       v-if="inventoryReady && !store.dataError && ids.length === 0"
       class="empty-compare"
+      ref="emptyComparison"
       aria-labelledby="empty-title"
     >
-      <p class="empty-compare__index" aria-hidden="true">00 / 03</p>
-      <h2 id="empty-title">尚未選擇任何個體</h2>
-      <p>回到商城加入最多三隻個體，就能在這裡直接比較基因與價格。</p>
-      <NuxtLink
-        no-prefetch
-        :to="catalogReturn"
-        class="btn-app btn-app--primary btn-app--md"
-        @click.capture="returnToCatalog"
-      >
-        前往選購
-      </NuxtLink>
+      <div>
+        <h2 id="empty-title">尚未選擇任何個體</h2>
+        <p>回到商城加入最多三隻個體，就能在這裡直接比較基因與價格。</p>
+        <NuxtLink
+          no-prefetch
+          :to="catalogReturn"
+          class="btn-app btn-app--primary btn-app--md"
+          @click.capture="returnToCatalog"
+        >
+          前往選購 ↗
+        </NuxtLink>
+      </div>
+      <div class="empty-photos" aria-hidden="true">
+        <ArticleImage
+          v-for="item in previews"
+          :key="item.ID"
+          :src="getCleanUrl(item.ImageURL, 400)"
+          alt=""
+          sizes="220px"
+        />
+      </div>
     </section>
 
     <template v-if="items.length">
       <div class="compare-toolbar">
+        <div class="summary" v-if="items.length > 1">
+          <strong>{{ differences.length }} / 6 項不同</strong>
+          <div class="scale" aria-hidden="true">
+            <i v-for="(label, key) in fields" :key="key" :class="{ lit: rowDiffers(key) }"></i>
+          </div>
+        </div>
         <button
           type="button"
           class="btn-app btn-app--ghost btn-app--sm compare-differences"
@@ -369,7 +421,11 @@ const removeItem = (id) => {
             單一個體獨有
           </span>
         </div>
-        <p v-if="items.length !== 2" class="compare-scroll-hint">
+        <p
+          v-if="items.length !== 2"
+          class="compare-scroll-hint"
+          :class="{ swipe: items.length > 2 }"
+        >
           {{
             items.length > 2
               ? '目前先顯示兩隻，向左滑動查看第三隻'
@@ -394,14 +450,20 @@ const removeItem = (id) => {
       <p v-if="onlyDifferences && !hasDifferences" class="compare-match-status" role="status">
         比較欄位皆相同。
       </p>
-      <section class="compare-scroll" role="region" aria-label="個體比較表" tabindex="0">
+      <section
+        ref="comparisonTable"
+        class="compare-scroll"
+        role="region"
+        aria-label="個體比較表"
+        tabindex="0"
+      >
         <table class="compare-table" :class="`cols-${items.length}`">
           <caption class="sr-only">
             所選守宮個體的物種、性別、出生日期、基因、狀態與售價比較
           </caption>
           <thead>
             <tr>
-              <th scope="col" class="row-label row-label--corner">比較欄位</th>
+              <th scope="col" class="row-label row-label--corner"><span>比較欄位</span></th>
               <th v-for="item in items" :key="item.ID" scope="col" class="item-heading">
                 <button
                   type="button"
@@ -420,7 +482,7 @@ const removeItem = (id) => {
                   <img
                     v-if="item.ImageURL && !failedPhotos.has(item.ID)"
                     @error="failPhoto(item.ID)"
-                    :src="getCleanUrl(item.ImageURL, 400)"
+                    :src="getCleanUrl(item.ImageURL, 900)"
                     :alt="item.Morph"
                     class="compare-img"
                     loading="lazy"
@@ -430,9 +492,14 @@ const removeItem = (id) => {
                     {{ failedPhotos.has(item.ID) ? '照片載入失敗' : '無圖片' }}
                   </div>
                   <span class="item-morph">{{ item.Morph }}</span>
-                  <span class="item-id">ID {{ item.ID }}</span>
+                  <span class="item-id">{{ item.ID }}　↗</span>
                 </NuxtLink>
-                <button v-if="failedPhotos.has(item.ID)" type="button" @click="retryPhoto(item.ID)">
+                <button
+                  class="ui-press ui-compact"
+                  v-if="failedPhotos.has(item.ID)"
+                  type="button"
+                  @click="retryPhoto(item.ID)"
+                >
                   重試照片
                 </button>
               </th>
@@ -440,21 +507,27 @@ const removeItem = (id) => {
           </thead>
           <tbody>
             <tr v-show="!onlyDifferences || rowDiffers('Species')">
-              <th scope="row" class="row-label">物種</th>
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Species') }">
+                物種
+              </th>
               <td v-for="item in items" :key="item.ID">{{ item.Species || '未登錄' }}</td>
             </tr>
             <tr v-show="!onlyDifferences || rowDiffers('Sex')">
-              <th scope="row" class="row-label">性別</th>
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Sex') }">性別</th>
               <td v-for="item in items" :key="item.ID">{{ fmtSex(item) }}</td>
             </tr>
             <tr v-show="!onlyDifferences || rowDiffers('Birthday')">
-              <th scope="row" class="row-label">出生日期</th>
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Birthday') }">
+                出生日期
+              </th>
               <td v-for="item in items" :key="item.ID" class="numeric-cell">
                 {{ item.Birthday || '未登錄' }}
               </td>
             </tr>
             <tr v-show="!onlyDifferences || rowDiffers('Genes')">
-              <th scope="row" class="row-label">基因</th>
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Genes') }">
+                基因
+              </th>
               <td v-for="item in items" :key="item.ID">
                 <div class="gene-cell">
                   <span
@@ -476,7 +549,9 @@ const removeItem = (id) => {
               </td>
             </tr>
             <tr v-show="!onlyDifferences || rowDiffers('Status')">
-              <th scope="row" class="row-label">狀態</th>
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Status') }">
+                狀態
+              </th>
               <td v-for="item in items" :key="item.ID">
                 <span
                   class="status-badge"
@@ -491,7 +566,9 @@ const removeItem = (id) => {
               </td>
             </tr>
             <tr class="compare-price-row" v-show="!onlyDifferences || rowDiffers('Price')">
-              <th scope="row" class="row-label">售價</th>
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Price') }">
+                售價
+              </th>
               <td v-for="item in items" :key="item.ID" class="price-cell">
                 {{ fmtPrice(item) }}
               </td>
@@ -535,940 +612,516 @@ const removeItem = (id) => {
           </tbody>
         </table>
       </section>
+      <section
+        class="genome"
+        v-if="items.length > 1 && allGenes.length && (!onlyDifferences || rowDiffers('Genes'))"
+      >
+        <div class="genome-heading">
+          <div>
+            <p class="compare-eyebrow">GENE OVERLAP</p>
+            <h2>基因分布</h2>
+          </div>
+          <p>依已登錄的基因標籤比對，橘點代表有此紀錄。</p>
+        </div>
+        <div class="matrix" role="table" aria-label="基因分布" :style="{ '--n': items.length }">
+          <div class="matrix-row" role="row">
+            <strong role="columnheader">基因名稱</strong>
+            <strong role="columnheader" v-for="item in items" :key="item.ID">{{ item.ID }}</strong>
+          </div>
+          <div
+            v-for="entry in allGenes.filter((e) => !onlyDifferences || !e.shared)"
+            :key="entry.gene"
+            class="matrix-row"
+            role="row"
+          >
+            <span role="rowheader">{{ entry.gene }}</span>
+            <span role="cell" v-for="item in items" :key="item.ID">
+              <i :class="{ lit: item.Genes?.includes(entry.gene) }"></i>
+              <span class="sr-only">
+                {{ item.Genes?.includes(entry.gene) ? '有紀錄' : '未登錄' }}
+              </span>
+            </span>
+          </div>
+        </div>
+      </section>
+      <div class="compare-end">
+        <span>想再看看其他個體？</span>
+        <NuxtLink
+          no-prefetch
+          :to="catalogReturn"
+          @click.capture="returnToCatalog"
+          class="btn-app btn-app--secondary"
+        >
+          返回個體清單 ↗
+        </NuxtLink>
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.compare-table .item-heading .item-link {
-  display: grid;
-  gap: 5px;
-  padding: 6px;
-  border: 1px solid var(--bd);
-  border-radius: 6px;
-  background: var(--card-bg-solid);
-  transition: transform 160ms ease-out;
-}
-.compare-table .item-heading .item-link:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .compare-table .item-heading .item-link:hover {
-    border-color: var(--pri);
-    transform: translateY(-2px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .compare-table .item-heading .item-link {
-    transition: none;
-    transform: none !important;
-  }
-}
-.compare-match-status {
-  margin-block: 8px;
-  padding: 10px 12px;
-  border-inline-start: 2px solid var(--pri);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font-size: 0.875rem;
-}
-.compare-differences[aria-pressed='true'] {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: var(--on-primary, #fff);
-}
-.compare-differences:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .compare-table tbody tr:has(td:hover) > :is(th, td),
-  .compare-table tbody tr:focus-within > :is(th, td) {
-    background: var(--pri-glow-soft);
-  }
-}
 .compare-page {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 0 15px 40px;
-}
-
-.compare-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--bd);
-  flex-wrap: wrap;
-}
-.back-btn {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --accent: color-mix(in srgb, var(--pri) 10%, var(--bg-dark));
   color: var(--txt);
-  opacity: 0.6;
-  text-decoration: none;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  transition: 0.2s;
-}
-.clear-all-btn {
-  margin-left: auto;
-  min-height: var(--control-min-height);
-  background: transparent;
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  cursor: pointer;
-  opacity: 0.7;
-  transition: 0.2s;
-  white-space: nowrap;
-}
-
-.empty-compare {
-  text-align: center;
-  padding: 60px 0;
-  color: var(--txt);
-  opacity: 0.6;
-}
-
-/* 比較表格 */
-.compare-layout {
-  display: grid;
-  gap: 0;
-}
-.cols-1 {
-  grid-template-columns: 140px 1fr;
-}
-.cols-2 {
-  grid-template-columns: 140px 1fr 1fr;
-}
-.cols-3 {
-  grid-template-columns: 140px 1fr 1fr 1fr;
-}
-
-.compare-row {
-  display: contents;
-}
-.compare-row > * {
-  padding: 14px 12px;
-  border-bottom: 1px solid var(--bd);
-  display: flex;
-  align-items: center;
-}
-.compare-row:last-child > * {
-  border-bottom: none;
-}
-.compare-row:nth-child(even) > * {
-  background: rgba(128, 128, 128, 0.03);
-}
-
-.row-label {
-  font-size: 0.82rem;
-  font-weight: bold;
-  color: var(--txt);
-  opacity: 0.55;
-  white-space: nowrap;
-  background: transparent !important;
-  padding-right: 8px;
-  position: sticky;
-  left: 0;
-  z-index: 1;
-}
-
-.col-cell {
-  font-size: 0.9rem;
-  color: var(--txt);
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-/* 圖片列 */
-.header-row > * {
-  padding-top: 0 !important;
-}
-.img-cell {
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  position: relative;
-  padding-top: 16px !important;
-}
-.remove-btn {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: var(--control-min-height);
-  min-height: var(--control-min-height);
-  height: var(--control-min-height);
-  border-radius: 50%;
-  background: rgba(231, 76, 60, 0.15);
-  border: 1px solid rgba(231, 76, 60, 0.3);
-  color: #e74c3c;
-  font-size: 0.7rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: 0.2s;
-  z-index: 10;
-}
-.compare-img {
-  width: 100%;
-  max-width: 200px;
-  aspect-ratio: 1 / 1;
-  object-fit: cover;
-  border-radius: 10px;
-  border: 1px solid var(--bd);
-  display: block;
-  margin: 0 auto 8px;
-}
-.compare-img-placeholder {
-  width: 100%;
-  max-width: 200px;
-  aspect-ratio: 1 / 1;
-  border-radius: 10px;
-  background: var(--bd);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 3rem;
-  margin: 0 auto 8px;
-}
-.item-morph {
-  font-size: 1rem;
-  font-weight: 900;
-  color: var(--txt);
-  margin-bottom: 2px;
-}
-.item-id {
-  font-size: 0.72rem;
-  color: var(--txt);
-  opacity: 0.4;
-}
-
-/* 基因標籤 */
-.gene-cell {
-  flex-wrap: wrap;
-  flex-direction: row;
-}
-.gene-tag {
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 0.75rem;
-  font-weight: bold;
-  background: var(--bd);
-  color: var(--txt);
-  border: 1px solid transparent;
-}
-.gene-tag.shared {
-  background: rgba(232, 68, 10, 0.12);
-  color: var(--pri);
-  border-color: var(--pri-glow);
-}
-.gene-tag.unique {
-  background: rgba(52, 152, 219, 0.12);
-  color: #3498db;
-  border-color: rgba(52, 152, 219, 0.3);
-}
-
-/* 狀態/價格 */
-.s-for-sale {
-  background: rgba(46, 204, 113, 0.15);
-  color: #27ae60;
-  border: 1px solid rgba(46, 204, 113, 0.3);
-  padding: 3px 10px;
-  border-radius: 10px;
-  font-size: 0.82rem;
-  font-weight: bold;
-}
-.s-auction {
-  background: rgba(232, 68, 10, 0.15);
-  color: var(--pri);
-  border: 1px solid var(--pri-glow);
-  padding: 3px 10px;
-  border-radius: 10px;
-  font-size: 0.82rem;
-  font-weight: bold;
-}
-.s-sold {
-  background: rgba(128, 128, 128, 0.15);
-  color: #888;
-  border: 1px solid rgba(128, 128, 128, 0.2);
-  padding: 3px 10px;
-  border-radius: 10px;
-  font-size: 0.82rem;
-}
-
-.compare-price-row .price-cell {
-  font-size: 1.1rem;
-  font-weight: 900;
-  color: var(--pri);
-}
-
-/* 操作按鈕 */
-.action-row .col-cell {
-  flex-direction: column;
-  gap: 8px;
-  align-items: stretch;
-}
-.btn-action {
-  display: block;
-  min-height: var(--control-min-height);
-  text-align: center;
-  padding: 9px 12px;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  font-weight: bold;
-  text-decoration: none;
-  background: var(--pri);
-  color: #fff;
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 2px 8px var(--pri-glow);
-  transition: 0.2s;
-}
-.btn-auction {
-  background: #e67e22;
-  box-shadow: 0 2px 8px rgba(230, 126, 34, 0.4);
-}
-.btn-detail {
-  background: transparent;
-  color: var(--txt);
-  border: 1px solid var(--bd);
-  box-shadow: none;
-  opacity: 0.7;
-}
-
-.clear-all-btn:focus-visible,
-.remove-btn:focus-visible,
-.btn-action:focus-visible,
-.back-btn:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 2px;
-}
-/* Mobile */
-@media (max-width: 768px) {
-  .compare-page {
-    padding: 0 8px 40px;
-    overflow-x: auto;
-  }
-  .cols-1 {
-    grid-template-columns: 80px 1fr;
-  }
-  .cols-2 {
-    grid-template-columns: 80px 1fr 1fr;
-  }
-  .cols-3 {
-    grid-template-columns: 80px minmax(100px, 1fr) minmax(100px, 1fr) minmax(100px, 1fr);
-  }
-  .compare-layout {
-    min-width: 340px;
-  }
-  .row-label {
-    font-size: 0.72rem;
-    padding: 10px 6px;
-  }
-  .col-cell {
-    font-size: 0.82rem;
-    padding: 10px 8px;
-  }
-  .compare-img {
-    max-width: 120px;
-  }
-  .item-morph {
-    font-size: 0.88rem;
-  }
-  .btn-action {
-    padding: 7px 8px;
-    font-size: 0.78rem;
-  }
-  .compare-header {
-    margin-bottom: 14px;
-  }
-  .gene-tag {
-    font-size: 0.68rem;
-    padding: 1px 5px;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .back-btn:hover {
-    opacity: 1;
-    color: var(--pri);
-  }
-  .clear-all-btn:hover {
-    opacity: 1;
-    border-color: #e74c3c;
-    color: #e74c3c;
-  }
-  .remove-btn:hover {
-    background: #e74c3c;
-    color: #fff;
-  }
-  .btn-action:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 14px var(--pri-glow);
-  }
-  .btn-detail:hover {
-    opacity: 1;
-    border-color: var(--bd-hover);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .back-btn,
-  .clear-all-btn,
-  .remove-btn,
-  .btn-action {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
-/* Phase 3 focused redesign：保留比較規則，改以語意表格呈現。 */
-.compare-page {
-  width: min(100%, 1180px);
-  padding: 1rem 1.25rem 5rem;
-  overflow: visible;
-}
-
-.compare-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2rem;
-  align-items: end;
-  margin-bottom: 0;
-  padding: clamp(1.5rem, 4vw, 3.5rem) 0 2rem;
-}
-
-.compare-header__copy {
-  max-width: 48rem;
-}
-
-.compare-eyebrow {
-  margin: 0 0 0.75rem;
-  color: var(--pri);
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.compare-header .page-title {
-  margin: 0;
-  font-size: clamp(2.3rem, 6vw, 5.25rem);
-  line-height: 1;
-  text-wrap: balance;
-}
-
-.compare-header__copy > p:last-child {
-  max-width: 60ch;
-  margin: 1rem 0 0;
-  color: var(--txt);
-  line-height: 1.7;
-  opacity: 0.68;
-  text-wrap: pretty;
-}
-
-.compare-header__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  max-width: 20rem;
-}
-
-.compare-count {
-  flex-basis: 100%;
-  color: var(--txt);
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.compare-table .gene-tag {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-.compare-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 0;
-}
-
-.gene-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  color: var(--txt);
-  font-size: 0.75rem;
-  opacity: 0.7;
-}
-
-.gene-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.legend-dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: var(--bd);
-}
-
-.legend-dot.shared {
-  background: var(--pri);
-}
-
-.legend-dot.unique {
-  background: #2f7da1;
-}
-
-.compare-scroll-hint {
-  margin: 0;
-  color: var(--txt);
-  font-size: 0.75rem;
-  opacity: 0.52;
-}
-
-.compare-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--bd);
-  border-radius: 1rem;
-  background: var(--card-bg);
-  overscroll-behavior-inline: contain;
-  scrollbar-gutter: stable;
-}
-
-.compare-scroll:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-
-.compare-table {
-  width: 100%;
-  min-width: 42rem;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-  color: var(--txt);
-}
-
-.compare-table.cols-1 {
-  min-width: 28rem;
-}
-
-.compare-table.cols-3 {
-  min-width: 58rem;
-}
-
-.compare-table th,
-.compare-table td {
-  padding: 0.7rem 0.75rem;
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  vertical-align: top;
-  text-align: left;
-}
-
-.compare-table tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
-.compare-table tbody tr:nth-child(even) > * {
-  background: color-mix(in srgb, var(--bd) 22%, transparent);
-}
-
-.compare-table .row-label {
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  width: 8rem;
-  padding: 0.7rem 0.75rem;
-  background: var(--card-bg) !important;
-  color: var(--txt);
-  font-size: 0.75rem;
-  font-weight: 800;
-  opacity: 1;
-}
-
-.compare-table .row-label--corner {
-  z-index: 3;
-  vertical-align: bottom;
-  opacity: 0.52;
-}
-
-.item-heading {
-  position: relative;
-  min-width: 13rem;
-  background: color-mix(in srgb, var(--card-bg) 92%, var(--bd));
-}
-
-.item-link {
-  display: grid;
-  gap: 0.35rem;
-  color: inherit;
-  text-decoration: none;
-}
-
-.item-link:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-
-.compare-table .remove-btn {
-  top: 0.5rem;
-  right: 0.5rem;
-  z-index: 1;
-  width: var(--control-min-height);
-  height: var(--control-min-height);
-  min-height: var(--control-min-height);
-  padding: 0;
-  border-radius: 2px;
-  background: var(--card-bg-solid);
-  border-color: var(--bd-solid);
-  color: var(--txt);
-  opacity: 0.72;
-  box-shadow: none;
-}
-
-.compare-table .compare-img,
-.compare-table .compare-img-placeholder {
-  width: 100%;
-  max-width: none;
-  margin: 0 0 0.6rem;
-  aspect-ratio: 1 / 1;
-  border-radius: 0;
-}
-
-.compare-header .page-title {
-  font-family: 'Noto Serif TC', serif;
-  font-weight: 700;
-  letter-spacing: -0.06em;
-}
-
-.compare-scroll {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.gene-tag,
-.compare-table .status-badge,
-.btn-action,
-.clear-all-btn {
-  border-radius: 2px;
-}
-
-.compare-table .compare-img-placeholder {
-  display: grid;
-  place-items: center;
-  color: var(--txt);
-  font-size: 0.72rem;
-  opacity: 0.45;
-}
-
-.compare-table .item-morph {
-  margin: 0;
-  padding-right: 2rem;
-  font-size: 1rem;
-  line-height: 1.3;
-  text-wrap: balance;
-}
-
-.compare-table .item-id {
-  font-variant-numeric: tabular-nums;
-}
-
-.compare-table td {
-  font-size: 0.88rem;
-  line-height: 1.55;
-}
-
-.numeric-cell,
-.price-cell {
-  font-variant-numeric: tabular-nums;
-}
-
-.gene-cell {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.gene-tag {
-  border-radius: 0.45rem;
-}
-
-.gene-tag.unique {
-  color: #2f7da1;
-  border-color: color-mix(in srgb, #2f7da1 36%, transparent);
-  background: color-mix(in srgb, #2f7da1 12%, transparent);
-}
-
-.empty-value {
-  opacity: 0.45;
-}
-
-.compare-table .status-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.75rem;
-  border-radius: 0.45rem;
-}
-
-.compare-table .price-cell {
-  color: var(--pri);
-  font-size: 1.1rem;
-  font-weight: 900;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.compare-table .compare-price-row > * {
-  vertical-align: middle;
-}
-
-.action-stack {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.compare-table .btn-action {
-  display: inline-flex;
-  width: 100%;
-  min-height: var(--control-min-height);
-  border-radius: 2px;
-  box-shadow: none;
-  opacity: 1;
-}
-
-.compare-table .btn-detail {
-  background: var(--btn-secondary-bg);
-  color: var(--txt);
-  border-color: var(--bd-solid);
-}
-
-.compare-header__actions .btn-app,
-.empty-compare > .btn-app {
-  border-radius: 2px;
-}
-
-.compare-header__actions .back-btn {
-  opacity: 1;
-}
-
-.compare-header__actions .clear-all-btn {
-  margin-left: 0;
-  background: var(--btn-secondary-bg);
-  color: var(--txt);
-  border-color: var(--bd-solid);
-  opacity: 1;
-  box-shadow: none;
-}
-
-.empty-compare {
-  display: grid;
-  justify-items: start;
-  max-width: 40rem;
-  padding: clamp(3rem, 10vw, 7rem) 0;
-  text-align: left;
-  opacity: 1;
-}
-
-.empty-compare__index {
-  margin: 0 0 1rem;
-  color: var(--pri);
-  font-size: 3rem;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-}
-
-.empty-compare h2 {
-  margin: 0;
-  font-size: clamp(1.8rem, 5vw, 3rem);
-  text-wrap: balance;
-}
-
-.empty-compare > p:not(.empty-compare__index) {
-  margin: 0.8rem 0 1.5rem;
-  line-height: 1.7;
-  opacity: 0.68;
-}
-
-@media (max-width: 768px) {
-  .compare-page {
-    padding: 0.5rem 0.75rem 4rem;
-    overflow: visible;
-  }
-
-  .compare-header {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-    padding-top: 0.75rem;
-  }
-
-  .compare-header__actions {
-    justify-content: flex-start;
-    max-width: none;
-  }
-
-  .compare-count {
-    text-align: left;
-  }
-
-  .compare-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 0.65rem;
-  }
-
-  .compare-scroll-hint {
-    color: var(--pri);
-    font-weight: 700;
-    opacity: 1;
-  }
-
-  .compare-table th,
-  .compare-table td,
-  .compare-table .row-label {
-    padding: 0.58rem 0.6rem;
-  }
-
-  .compare-table .row-label {
-    width: 5.75rem;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .compare-table .remove-btn:hover {
-    border-color: #e74c3c;
-    background: color-mix(in srgb, #e74c3c 12%, var(--card-bg-solid));
-    color: #e74c3c;
-    opacity: 1;
-    transform: none;
-  }
-
-  .compare-table .btn-action:hover {
-    box-shadow: none;
-  }
-
-  .compare-table .btn-detail:hover,
-  .compare-header__actions .clear-all-btn:hover {
-    border-color: var(--bd-hover-solid);
-    color: var(--pri);
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .item-link,
-  .compare-scroll {
-    scroll-behavior: auto !important;
-  }
-}
-</style>
-
-<style scoped>
-/* 手機同時看清兩隻，第三隻才需要橫向移動。 */
-.compare-table.cols-1,
-.compare-table.cols-2 {
+  padding-block: clamp(18px, 2vw, 40px) 36px;
   min-width: 0;
 }
-.compare-table .item-morph {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 767px) {
-  .compare-table.cols-1,
-  .compare-table.cols-2 {
-    width: 100%;
-    min-width: 0;
-  }
-  .compare-table.cols-3 {
-    width: calc(150% - 32px);
-    min-width: calc(150% - 32px);
-  }
-  .compare-table .row-label {
-    width: 64px;
-    padding: 8px 6px;
-  }
-  .compare-table th,
-  .compare-table td {
-    padding: 8px;
-  }
-  .compare-table .btn-action {
-    white-space: normal;
-    font-size: 12px;
-    padding: 6px;
-  }
-  .compare-table .item-heading {
-    min-width: 0;
-  }
-  .compare-table .remove-btn {
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-  }
-  .compare-table .price-cell {
-    font-size: 16px;
-    white-space: normal;
-  }
-  .compare-scroll {
-    max-width: 100%;
-    scrollbar-gutter: auto;
-  }
-}
-</style>
-
-<style scoped>
-.compare-toolbar {
-  gap: 8px;
-  margin: 8px 0 10px;
-  padding: 0;
+.compare-header,
+.compare-header__actions,
+.compare-toolbar,
+.gene-legend,
+.gene-legend span,
+.summary,
+.compare-end,
+.genome-heading,
+.action-stack,
+.empty-compare {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   flex-wrap: wrap;
+}
+.compare-header,
+.compare-end,
+.genome-heading,
+.empty-compare {
+  justify-content: space-between;
+}
+.compare-eyebrow {
+  font: 700 12px/1.5 var(--font-body-zh);
+  color: var(--pri);
+  letter-spacing: 0.15em;
+  margin: 0 0 6px;
+}
+#main-content .compare-header .page-title {
+  margin: 0 !important;
+  border: none;
+  padding: 0;
+}
+.compare-count,
+.genome-heading > p,
+.compare-scroll-hint,
+.empty-compare p {
+  font-size: 14px;
+  color: var(--txt-muted);
+}
+.compare-toolbar,
+.empty-compare,
+.compare-end,
+.compare-match-status {
+  padding: 14px 20px;
+  background: var(--soft);
+  border-radius: 20px;
+  margin-block: 20px;
 }
 .compare-toolbar p {
   margin: 0;
-  font-size: 12px;
 }
 .compare-toolbar input {
-  width: 100%;
+  max-width: 100%;
+}
+.compare-toolbar > .btn-app:last-of-type {
+  margin-left: auto;
+}
+.summary {
   font-size: 16px;
-  min-height: 40px;
 }
-.missing-items {
-  padding: 10px;
-  border: 1px solid var(--bd);
-  margin: 8px 0;
+.scale {
+  display: flex;
+  gap: 4px;
 }
-.missing-items button {
+.scale i {
+  width: 12px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bd);
+}
+.scale .lit,
+.matrix .lit {
+  background: var(--pri);
+}
+.gene-legend {
+  font-size: 13px;
+  color: var(--txt-muted);
+}
+.gene-legend span {
+  gap: 6px;
+}
+.legend-dot,
+.matrix i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--bd);
+}
+.legend-dot.shared {
+  background: var(--pri);
+}
+.legend-dot.unique {
+  background: var(--txt-muted);
+}
+.compare-scroll-hint.swipe {
+  display: none;
+}
+.compare-differences[aria-pressed='true'] {
+  color: var(--pri);
+  box-shadow: inset 0 0 0 1px var(--pri);
+}
+#main-content .compare-page .compare-scroll {
+  overflow-x: auto;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+.compare-table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  text-align: left;
+  font-size: 16px;
+}
+.row-label {
+  width: clamp(108px, 10vw, 180px);
+  text-align: left;
+  font-size: 14px;
+  color: var(--txt-muted);
+  padding-left: 14px;
+}
+.row-label--corner {
+  vertical-align: bottom;
+  padding-bottom: 24px;
+}
+.different:before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pri);
+  margin-right: 7px;
+  vertical-align: middle;
+}
+#main-content .compare-table .item-heading {
+  position: relative;
+  vertical-align: top;
+  text-align: left;
+  padding: 0 12px 18px;
+  background: none;
+}
+.item-link {
+  display: grid;
+  gap: 6px;
+  text-decoration: none;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.compare-img,
+.compare-img-placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  object-fit: contain;
+  background: var(--soft);
+  border-radius: 20px;
+  margin-bottom: 8px;
+}
+.compare-img-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--txt-muted);
+}
+.item-morph {
+  font: 700 clamp(18px, 1.55vw, 32px)/1.35 var(--font-heading-zh);
+}
+.item-id {
+  font: 600 13px/1.5 var(--font-body-zh);
+  letter-spacing: 0.07em;
+  color: var(--txt-muted);
+}
+.item-heading .remove-btn {
+  position: absolute;
+  right: 22px;
+  top: 10px;
+  z-index: 1;
+  background: var(--card-bg-solid);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+#main-content .compare-page .compare-table tbody :is(td, th) {
+  border-top: 1px solid var(--bd);
+  padding: 15px 12px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: var(--bg-dark);
+  vertical-align: middle;
+}
+.gene-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gene-tag,
+.status-badge {
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 14px;
+  background: var(--soft);
+  display: inline-flex;
+  align-items: center;
+}
+.gene-tag.shared {
+  background: var(--accent);
+  color: var(--pri);
+}
+.gene-tag.unique:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--txt-muted);
+  margin-right: 6px;
+  flex: none;
+}
+.s-for-sale {
+  color: var(--ok-text);
+}
+.price-cell {
+  font-size: clamp(18px, 1.55vw, 26px);
+}
+.action-stack {
+  gap: 8px;
+}
+.action-stack .btn-app {
+  flex: 1;
   min-height: 44px;
 }
+.genome {
+  margin-top: 28px;
+  border-top: 1px solid var(--bd);
+  padding-top: 28px;
+}
+.genome-heading h2,
+.empty-compare h2 {
+  margin: 0;
+  font: 700 clamp(24px, 2vw, 38px)/1.35 var(--font-heading-zh);
+}
+.matrix {
+  margin-top: 16px;
+  background: var(--soft);
+  padding: 6px 20px;
+  border-radius: 20px;
+}
+.matrix-row {
+  display: grid;
+  grid-template-columns: clamp(108px, 10vw, 180px) repeat(var(--n), minmax(0, 1fr));
+  align-items: center;
+  padding: 13px 0;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.matrix-row + .matrix-row {
+  border-top: 1px solid var(--bd);
+}
+.matrix-row > :not(:first-child) {
+  text-align: center;
+}
+.matrix-row strong {
+  font-size: 14px;
+}
+.matrix i {
+  width: 14px;
+  height: 14px;
+}
+.compare-end {
+  margin-bottom: 0;
+}
+.empty-compare {
+  padding: 4%;
+  min-height: 310px;
+  gap: 24px;
+}
+.empty-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 50%;
+}
+.empty-photos :deep(img) {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 16px;
+}
+.compare-table.cols-1 .item-link {
+  max-width: 360px;
+}
+.cols-1 .item-heading .remove-btn {
+  left: min(315px, 80%);
+}
+.cols-1 .action-stack {
+  max-width: 360px;
+}
+.cols-2 .item-link {
+  max-width: 460px;
+  margin-inline: auto;
+}
+.cols-2 .item-heading .remove-btn {
+  right: max(22px, calc(50% - 220px));
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  #main-content .compare-page .compare-table tbody tr:hover > :is(td, th) {
+    background: var(--soft);
+  }
+  .item-link:hover .item-morph {
+    color: var(--pri);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .compare-img {
+      transition: scale var(--ui-settle) var(--ui-spring);
+    }
+    .item-link:hover .compare-img {
+      scale: 1.018;
+    }
+  }
+}
+</style>
+<style scoped>
+@media (max-width: 950px) {
+  .compare-header__actions {
+    gap: 8px;
+  }
+  .action-stack {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .empty-photos {
+    width: 100%;
+  }
+}
 @media (max-width: 767px) {
-  .common-document-meta,
-  .compare-eyebrow {
+  .compare-header__actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .compare-count {
+    font-size: 13px;
+  }
+  .compare-toolbar {
+    gap: 8px;
+    padding: 12px;
+    margin: 12px 0;
+  }
+  .summary {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .gene-legend {
+    order: 3;
+  }
+  .compare-scroll-hint.swipe {
+    display: block;
+    order: 4;
+    width: 100%;
+    font-size: 13px;
+  }
+  .compare-table {
+    --label: 66px;
+    font-size: 14px;
+  }
+  .compare-table.cols-3 {
+    width: calc(150% - 33px);
+  }
+  .compare-table .row-label {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    width: var(--label);
+    font-size: 12px;
+    background: var(--bg-dark);
+    padding-left: 2px;
+  }
+  #main-content .compare-page .compare-table tbody :is(td, th) {
+    padding: 12px 5px;
+  }
+  #main-content .compare-page .compare-table .item-heading {
+    padding-inline: 5px;
+  }
+  .compare-img,
+  .compare-img-placeholder {
+    border-radius: 14px;
+    margin-bottom: 4px;
+  }
+  .item-heading .remove-btn,
+  .cols-2 .item-heading .remove-btn {
+    top: 4px;
+    right: 9px;
+    min-width: 44px;
+  }
+  .item-morph {
+    font-size: 16px;
+  }
+  .item-id {
+    font-size: 12px;
+  }
+  .different:before {
     display: none;
   }
-  .compare-header {
-    margin-bottom: 8px;
+  .gene-tag,
+  .status-badge {
+    font-size: 12px;
+    padding: 5px;
   }
-  .compare-table .compare-img,
-  .compare-table .compare-img-placeholder {
-    max-height: 110px;
-    object-fit: cover;
+  .gene-tag.unique:before {
+    width: 5px;
+    height: 5px;
+    margin-right: 3px;
   }
-  .compare-table .item-heading {
-    padding-top: 6px;
-    padding-bottom: 6px;
+  .price-cell {
+    font-size: 16px;
+  }
+  .matrix {
+    padding: 4px 10px;
+  }
+  .matrix-row {
+    grid-template-columns: 80px repeat(var(--n), minmax(0, 1fr));
+    font-size: 14px;
+  }
+  .matrix-row strong {
+    font-size: 12px;
+    letter-spacing: -0.03em;
+  }
+  .genome-heading {
+    gap: 6px;
+  }
+  .genome-heading > p {
+    margin: 0;
+  }
+  .compare-end {
+    padding: 14px;
+    font-size: 14px;
+  }
+  .empty-compare {
+    padding: 18px;
+  }
+}
+</style>
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .matrix-row,
+  .item-link {
+    animation: appear var(--motion-duration-ui) var(--motion-ease-out);
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.5;
+      translate: 0 4px;
+    }
   }
 }
 </style>

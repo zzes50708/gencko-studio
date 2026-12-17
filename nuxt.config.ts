@@ -10,8 +10,7 @@ import {
   SITE_SLOGAN,
   WEBSITE_AT_ID,
   ORG_AT_ID,
-  STARTER_SPECIES_PATH,
-  STUDIO_EVIDENCE_PATH
+  STARTER_SPECIES_PATH
 } from './utils/site-constants'
 import { serializeJsonLd } from './utils/structured-data'
 import { tresProductionDevtools } from './utils/tres-production-devtools.mjs'
@@ -35,11 +34,18 @@ export default defineNuxtConfig({
   buildDir,
   compatibilityDate: '2024-04-16',
   devtools: { enabled: true },
+  hooks: {
+    'pages:extend'(pages) {
+      if (process.env.NODE_ENV === 'development') return
+      const previewIndex = pages.findIndex((page) => page.path === '/hero-lab-preview')
+      if (previewIndex !== -1) pages.splice(previewIndex, 1)
+    }
+  },
   // 測試截圖、追蹤與獨立建置不是網站原始碼，避免寫入時觸發整頁重載。
   ignore: ['output/**', 'test-results/**'],
 
   // 注意：不要在這裡用 routeRules 對 `/` 做 redirect，
-  // 會影響 Nuxt 內部導覽（例如點 Logo 回 `/` 也會被導到 `/about`）。
+  // 會影響 Nuxt 內部導覽。
 
   // 修正 dev 時 Vite 無法解析 `#app-manifest`（Nuxt app manifest 虛擬模組）
   experimental: {
@@ -341,7 +347,7 @@ export default defineNuxtConfig({
     },
     prerender: {
       concurrency: process.platform === 'win32' ? 1 : undefined,
-      routes: ['/about', '/faq', '/qs', '/compare', '/calculator']
+      routes: ['/faq', '/qs', '/compare', '/calculator']
     }
   },
 
@@ -350,7 +356,7 @@ export default defineNuxtConfig({
   // 保留必要內嵌相容性並禁止 eval；較嚴格內嵌政策先以 Report-Only 驗證。
   routeRules: {
     '/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } },
-    '/why-gencko': { redirect: { to: STUDIO_EVIDENCE_PATH, statusCode: 301 } },
+    '/why-gencko': { redirect: { to: '/buying-guide', statusCode: 301 } },
     '/shop/curate': {
       headers: {
         'Cache-Control': 'private, no-store',
@@ -400,12 +406,14 @@ export default defineNuxtConfig({
     '~/assets/css/style.css',
     '~/assets/css/page-headings.css',
     '~/assets/css/reading.css',
-    '~/assets/css/site-experience.css'
+    '~/assets/css/site-experience.css',
+    '~/assets/css/spatial.css',
+    '~/assets/css/editorial.css'
   ],
 
   // 🌟 全站應用程式設定
   app: {
-    pageTransition: { name: 'page', mode: 'out-in' },
+    pageTransition: false,
     head: {
       titleTemplate: '%s | Gencko Studio',
       title: 'Gencko 專業守宮選育｜特殊基因品系 × 新手飼養教學一站式服務',

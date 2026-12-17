@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useCopyFeedback } from '~/composables/useCopyFeedback'
+const beginCopy = useCopyFeedback()
 import HomeReveal from '~/components/home/HomeReveal.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useHead } from '#imports'
 import { SOCIAL_LINKS } from '~/utils/site-constants'
 import { MERCH_AVAILABILITY } from '~/utils/merch-availability'
@@ -61,6 +63,7 @@ type Configuration = {
 const configuration = ref<Configuration>({ rows: 4, columns: 2, finish: '待選擇' })
 const needs = ref({ species: '', space: '', budget: '', note: '', boxSize: '', finish: '' })
 const copyStatus = ref('')
+let copyRequest = 0
 const summaryField = ref<HTMLTextAreaElement | null>(null)
 const accessoryPrices = [
   ['溫度計', '200／個'],
@@ -129,18 +132,41 @@ const inquiry = computed(() =>
     '以上僅為規劃討論，非正式訂單。'
   ].join('\n')
 )
-watch(inquiry, () => {
-  copyStatus.value = ''
+watch(
+  inquiry,
+  () => {
+    copyRequest++
+    copyStatus.value = ''
+  },
+  { flush: 'sync' }
+)
+onBeforeUnmount(() => {
+  copyRequest++
 })
 async function copyInquiry() {
+  const request = ++copyRequest
+  const text = inquiry.value
+  const trigger = document.activeElement
+  copyStatus.value = ''
+  const feedback = beginCopy()
   try {
-    await navigator.clipboard.writeText(inquiry.value)
+    await navigator.clipboard.writeText(text)
+    if (!feedback.current()) return
+    if (request !== copyRequest) return
+    feedback.success()
     copyStatus.value = '已複製，請開啟 Gencko LINE 並貼上需求。'
   } catch {
+    if (!feedback.current()) return
+    if (request !== copyRequest) return
+    if (document.activeElement !== trigger) {
+      copyStatus.value = '無法自動複製，請手動複製需求摘要。'
+      return
+    }
     summaryField.value?.focus({ preventScroll: true })
     summaryField.value?.select()
     try {
       if (!document.execCommand('copy')) throw new Error('複製失敗')
+      feedback.success()
       copyStatus.value = '已複製，請開啟 Gencko LINE 並貼上需求。'
     } catch {
       copyStatus.value = '無法自動複製，已選取需求摘要，請手動複製。'
@@ -186,24 +212,32 @@ useHead({
 <template>
   <div class="site-document-page cabinet-page">
     <header class="cabinet-hero">
-      <h1 class="page-title">客製化爬蟲設備</h1>
-      <aside class="cabinet-availability" role="note" aria-label="販售狀態與購買地區">
-        <strong>規劃中・尚未開始販售</strong>
-        <span>未來開放後僅限台灣地區購買。</span>
-      </aside>
+      <div>
+        <span class="eyebrow">GENCKO　/　HABITAT STUDIO</span>
+        <h1 class="page-title">客製化爬蟲設備</h1>
+        <aside class="cabinet-availability" role="note" aria-label="販售狀態與購買地區">
+          <strong>規劃中・尚未開始販售</strong>
+          <span>未來開放後僅限台灣地區購買。</span>
+        </aside>
+      </div>
       <div class="cabinet-hero__actions">
-        <button
-          v-if="mobileCabinet"
-          ref="mobileCabinetLaunch"
-          type="button"
-          class="btn-app btn-app--primary"
-          aria-haspopup="dialog"
-          aria-controls="mobile-cabinet-dialog"
-          @click="openMobileCabinet"
-        >
-          開始配置
-        </button>
-        <a v-else href="#cabinet-configurator" class="btn-app btn-app--primary">開始配置</a>
+        <ClientOnly>
+          <template #fallback>
+            <span class="btn-app btn-app--primary" aria-hidden="true">開始配置</span>
+          </template>
+          <button
+            v-if="mobileCabinet"
+            ref="mobileCabinetLaunch"
+            type="button"
+            class="btn-app btn-app--primary"
+            aria-haspopup="dialog"
+            aria-controls="mobile-cabinet-dialog"
+            @click="openMobileCabinet"
+          >
+            開始配置
+          </button>
+          <a v-else href="#cabinet-configurator" class="btn-app btn-app--primary">開始配置</a>
+        </ClientOnly>
         <a href="#cabinet-inquiry" class="btn-app btn-app--secondary">整理需求</a>
       </div>
     </header>
@@ -214,9 +248,64 @@ useHead({
       aria-labelledby="cabinet-3d-title"
       tabindex="-1"
     >
-      <div class="cabinet-section-head">
+      <div class="cabinet-section-head model-head">
         <span>01 / CONFIGURE IN 3D</span>
         <h2 id="cabinet-3d-title">3D 客製模擬系統</h2>
+      </div>
+      <div class="plan-preview">
+        <div class="drawing" aria-hidden="true">
+          <svg
+            viewBox="0 0 170 162"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          >
+            <path d="M16 26L51 8H154L119 26Z M119 26L154 8V124L119 145Z" fill="var(--tint)" />
+            <path d="M16 26H119V145H16ZM16 44H119M23 32H43V38H23Z" />
+            <path stroke="var(--pri)" stroke-width="3" d="M28 35H38M50 35H55" />
+            <svg
+              x="21"
+              y="49"
+              width="93"
+              height="91"
+              :viewBox="'0 0 ' + configuration.columns * 50 + ' ' + configuration.rows * 24"
+              preserveAspectRatio="none"
+            >
+              <g
+                v-for="n in configuration.rows * configuration.columns"
+                :key="n"
+                :transform="
+                  'translate(' +
+                  ((n - 1) % configuration.columns) * 50 +
+                  ' ' +
+                  Math.floor((n - 1) / configuration.columns) * 24 +
+                  ')'
+                "
+              >
+                <rect
+                  x="1"
+                  y="1"
+                  width="48"
+                  height="22"
+                  rx="2"
+                  vector-effect="non-scaling-stroke"
+                />
+                <path d="M17 6H33" stroke="var(--pri)" vector-effect="non-scaling-stroke" />
+              </g>
+            </svg>
+          </svg>
+        </div>
+        <div class="model-stats">
+          <span>{{ configuration.boxLabel || '盒款待確認' }}</span>
+          <b>{{ configuration.columns }} 抽 × {{ configuration.rows }} 層</b>
+          <span>共 {{ configuration.columns * configuration.rows }} 抽</span>
+          <span v-if="configuration.dimensions">
+            寬 × 高 × 深　{{ configuration.dimensions.width }} ×
+            {{ configuration.dimensions.height }} × {{ configuration.dimensions.depth }} cm
+          </span>
+          <small v-else class="plan-help">開啟配置後可選盒款與尺寸</small>
+        </div>
       </div>
       <ClientOnly>
         <dialog
@@ -252,16 +341,6 @@ useHead({
           <p class="cabinet-note">正在準備配置預覽；也可以直接填寫下方訂製需求。</p>
         </template>
       </ClientOnly>
-      <section class="cabinet-price-reference" aria-labelledby="cabinet-price-title">
-        <h3 id="cabinet-price-title">加購配件參考</h3>
-        <p>以下僅為規劃階段參考，非正式售價，目前尚未開始販售；實際規格與價格以未來公告為準。</p>
-        <dl>
-          <div v-for="item in accessoryPrices" :key="item[0]">
-            <dt>{{ item[0] }}</dt>
-            <dd>{{ item[1] }}</dd>
-          </div>
-        </dl>
-      </section>
     </section>
 
     <HomeReveal
@@ -275,47 +354,63 @@ useHead({
         <span>02 / DEFINE THE SYSTEM</span>
         <h2 id="cabinet-systems-title">木製爬櫃標準配置</h2>
       </div>
-      <div class="cabinet-system-grid">
+      <div class="standard-grid">
         <article>
+          <svg class="guide-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M4 4h24v24H4zM4 12h24M4 20h24M13 8h6m-6 8h6m-6 8h6" />
+          </svg>
           <span>01</span>
           <h3>貼皮木製櫃體</h3>
           <p>爬櫃統一採木製貼皮櫃體，層板與櫃壁厚 2 公分，依盒體安排抽數與整體尺寸。</p>
         </article>
         <article>
+          <svg class="guide-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M3 5h26v22H3zM7 9h18v9H7zM10 14l3-2 4 3 4-3M8 22h3m8 0h5" />
+          </svg>
           <span>02</span>
           <h3>內嵌式溫控</h3>
           <p>標準配置包含內嵌式溫控；需增加控制分區時，再確認額外溫控數量。</p>
         </article>
         <article>
+          <svg class="guide-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M3 22h26v5H3zM9 18C3 12 14 11 9 5m7 13c-6-6 5-7 0-13m7 13c-6-6 5-7 0-13" />
+          </svg>
           <span>03</span>
           <h3>美國加熱墊</h3>
           <p>標準配置包含美國加熱墊；配置位置與溫控方式依實際製作規格確認。</p>
         </article>
         <article>
+          <svg class="guide-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M4 3h8v25H4zM12 14l7-10 7 5-14 17M20 16h8v12H8M8 23v1M4 10h8M4 17h8" />
+          </svg>
           <span>04</span>
           <h3>貼皮樣本確認</h3>
           <p>可先選擇外觀方向，正式花色、材質與色號需依實際樣本確認。</p>
         </article>
       </div>
     </HomeReveal>
-
-    <section class="cabinet-cases" aria-labelledby="cabinet-cases-title">
-      <div class="cabinet-section-head">
-        <span>03 / BUILT EXAMPLES</span>
-        <h2 id="cabinet-cases-title">實際案例</h2>
+    <section class="cabinet-price-reference" aria-labelledby="cabinet-price-title">
+      <div>
+        <span class="eyebrow">OPTIONS</span>
+        <h3 id="cabinet-price-title">加購配件參考</h3>
+        <p>以下僅為規劃階段參考，非正式售價，目前尚未開始販售；實際規格與價格以未來公告為準。</p>
       </div>
-      <p class="cabinet-note">目前尚未刊登實作案例。</p>
+      <dl>
+        <div v-for="item in accessoryPrices" :key="item[0]">
+          <dt>{{ item[0] }}</dt>
+          <dd>{{ item[1] }}</dd>
+        </div>
+      </dl>
     </section>
-
     <HomeReveal
       as="section"
       :lift="false"
       id="cabinet-process"
-      class="cabinet-process"
+      class="planning"
       aria-labelledby="cabinet-process-title"
     >
       <div class="cabinet-section-head">
-        <span>04 / HOW WE PLAN</span>
+        <span>03 / HOW WE PLAN</span>
         <h2 id="cabinet-process-title">預計規劃流程</h2>
       </div>
       <ol>
@@ -350,8 +445,8 @@ useHead({
       tabindex="-1"
     >
       <div class="cabinet-section-head">
-        <span>05 / YOUR PROJECT</span>
-        <h2 id="cabinet-inquiry-title">把想法交給我們</h2>
+        <span>04 / YOUR PROJECT</span>
+        <h2 id="cabinet-inquiry-title">整理訂製需求</h2>
       </div>
       <p>填寫你已經確定的需求，複製摘要後透過 Gencko LINE 討論；不確定的項目可以留白。</p>
       <div class="cabinet-inquiry-grid">
@@ -396,6 +491,7 @@ useHead({
         </div>
         <div class="cabinet-inquiry-summary">
           <label for="cabinet-summary">需求摘要</label>
+          <span class="eyebrow">　/　{{ configuration.rows * configuration.columns }} 抽</span>
           <textarea
             id="cabinet-summary"
             ref="summaryField"
@@ -407,14 +503,14 @@ useHead({
           <div class="cabinet-hero__actions">
             <button
               type="button"
-              class="cabinet-button cabinet-button--primary"
+              class="cabinet-button cabinet-button--primary btn-app btn-app--primary"
               @click="copyInquiry"
             >
               複製需求摘要
             </button>
             <a
               :href="SOCIAL_LINKS.line"
-              class="cabinet-button"
+              class="cabinet-button btn-app btn-app--secondary"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -427,456 +523,426 @@ useHead({
         </div>
       </div>
     </HomeReveal>
-    <aside class="cabinet-note">
-      <strong>爬缸規劃｜後續開放</strong>
-      <br />
-      爬缸的材質、通風與灑水規格另行整理，目前模擬器與標配僅適用於木製爬櫃。
-    </aside>
+    <div class="updates">
+      <aside class="cabinet-note">
+        <strong id="cabinet-cases-title">實際案例</strong>
+        <br />
+        目前尚未刊登實作案例。
+      </aside>
+      <aside class="cabinet-note">
+        <strong>爬缸規劃｜後續開放</strong>
+        <br />
+        爬缸的材質、通風與灑水規格另行整理，目前模擬器與標配僅適用於木製爬櫃。
+      </aside>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.cabinet-availability {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 0;
-  padding: 8px 12px;
-  border-left: 3px solid var(--pri);
-  background: var(--card-bg);
+.cabinet-page {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
   color: var(--txt);
-  font-size: 0.9rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
+  --gap: clamp(14px, 1.5vw, 28px);
 }
-.cabinet-availability strong {
+.cabinet-page .eyebrow,
+.cabinet-section-head > span {
+  font: 700 12px/1.6 var(--font-body-zh);
   color: var(--pri);
-}
-.cabinet-price-reference {
-  margin-top: 1rem;
-  border-block: 1px solid var(--bd);
-  padding: 0.9rem 0;
-}
-.cabinet-price-reference h3 {
+  letter-spacing: 0.13em;
   margin: 0;
-  font-size: 1rem;
 }
-.cabinet-price-reference p {
-  color: var(--txt-muted);
-  line-height: 1.7;
-}
-.cabinet-price-reference dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 1.5rem;
-}
+#main-content .cabinet-page .cabinet-hero,
+.cabinet-availability,
+.cabinet-hero__actions,
+.model-stats,
 .cabinet-price-reference dl > div {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+#main-content .cabinet-page .cabinet-hero {
   justify-content: space-between;
-  gap: 0.75rem;
-  border-top: 1px solid var(--bd);
-  padding: 0.6rem 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.cabinet-availability {
+  gap: 0 12px;
+  color: var(--txt-muted);
+  font-size: 15px;
+}
+.cabinet-availability strong,
+.model-stats b,
+.guide-mark,
+.cabinet-price-reference dd,
+.planning b {
+  color: var(--pri);
+}
+.cabinet-hero__actions {
+  gap: 10px;
+}
+.cabinet-hero__actions > * {
+  min-height: 44px;
+}
+#cabinet-configurator,
+#cabinet-inquiry {
+  scroll-margin-top: 90px;
+}
+.cabinet-section-head h2,
+.cabinet-price-reference h3 {
+  margin: 4px 0 14px;
+}
+.cabinet-price-reference h3 {
+  font: 700 clamp(22px, 2vw, 32px)/1.35 var(--font-heading-zh);
+}
+.cabinet-3d-slot {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.cabinet-3d-slot > :not(.model-head, .plan-preview) {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.model-stats {
+  justify-content: end;
+  font-size: 15px;
+  gap: 6px 16px;
+  color: var(--txt-muted);
+}
+.model-stats b {
+  font-size: 18px;
+}
+.drawing,
+.plan-help {
+  display: none;
+}
+@media (max-width: 767px), (pointer: coarse), (hover: none) {
+  .drawing,
+  .plan-help {
+    display: block;
+  }
+  .plan-preview {
+    display: grid;
+    grid-template-columns: minmax(110px, 40%) 1fr;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    background: var(--soft);
+    border-radius: 20px;
+    grid-column: 1/-1;
+  }
+  .plan-preview .model-stats {
+    display: grid;
+    justify-content: start;
+  }
+}
+.drawing > svg {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+}
+.cabinet-page :deep(.cabinet-workspace:not(.is-expanded)) {
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid var(--bd);
+}
+.cabinet-page :deep(:is(.workspace-toolbar, .workspace-footer)) {
+  background: var(--soft);
+  border-color: var(--bd);
+  color: var(--txt);
+}
+.cabinet-page :deep(.workspace-toolbar span) {
+  color: var(--pri);
+}
+.cabinet-page
+  :deep(:is(.workspace-options, .workspace-light-control, .workspace-size, .workspace-box-size)) {
+  border-radius: 16px;
+}
+.cabinet-page :deep(.workspace-toolbar button) {
+  border-radius: 24px;
+}
+.cabinet-page :deep(.cabinet-workspace) {
+  background: var(--bg-dark);
+  color: var(--txt);
+}
+.cabinet-page :deep(.cabinet-workspace .workspace-stage) {
+  background: color-mix(in srgb, var(--bg-dark) 91%, var(--txt));
+}
+.cabinet-page
+  :deep(
+    .cabinet-workspace
+      :is(
+        .workspace-options,
+        .workspace-light-control,
+        .workspace-size,
+        .workspace-box-size,
+        .mobile-confirm,
+        .workspace-footer,
+        .mobile-dimensions
+      )
+  ) {
+  background: var(--card-bg-solid);
+  color: var(--txt);
+  border-color: var(--bd);
+}
+.cabinet-page
+  :deep(
+    .cabinet-workspace
+      :is(
+        .field-note,
+        .workspace-size span,
+        .workspace-box-size span,
+        .workspace-box-size small,
+        .workspace-size small
+      )
+  ) {
+  color: var(--txt-muted);
+}
+.cabinet-page :deep(.cabinet-workspace :is(legend, .light-control-heading > span)) {
+  color: var(--pri);
+}
+.cabinet-page
+  :deep(
+    .cabinet-workspace
+      :is(.toolbar-actions, .workspace-options, .workspace-view-stack)
+      :is(input[type='number'], select, button:not(.sheet-handle))
+  ) {
+  background-color: var(--soft);
+  color: var(--txt);
+  border-color: var(--bd);
+  border-radius: 12px;
+}
+.cabinet-page
+  :deep(
+    .cabinet-workspace
+      :is(.workspace-options, .workspace-view-stack)
+      button:is(.active, [aria-pressed='true'], [aria-checked='true'])
+  ) {
+  border-color: var(--pri);
+  color: var(--pri);
+  background-color: var(--tint);
+}
+.cabinet-page :deep(.cabinet-workspace input) {
+  accent-color: var(--pri);
+}
+.standard-grid,
+.planning ol,
+.cabinet-price-reference,
+.cabinet-price-reference dl,
+.cabinet-inquiry-grid,
+.cabinet-fields,
+.updates {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.standard-grid,
+.planning ol {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.standard-grid article,
+.cabinet-inquiry-summary,
+.cabinet-fields,
+.cabinet-price-reference {
+  background: var(--soft);
+  border-radius: 20px;
+  padding: var(--pad);
+}
+.guide-mark {
+  width: 36px;
+  height: 36px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.standard-grid article > span {
+  float: right;
+  color: var(--txt-muted);
+  font-variant-numeric: tabular-nums;
+}
+.standard-grid h3 {
+  margin: 12px 0 6px;
+  font-size: 20px;
+}
+.standard-grid p,
+.cabinet-price-reference p,
+.planning li span,
+.cabinet-note,
+.cabinet-inquiry > p,
+#cabinet-inquiry-status {
+  color: var(--txt-muted);
+  font-size: 15px;
+  margin: 0;
+}
+.cabinet-price-reference {
+  grid-template-columns: 1fr 2.3fr;
+  gap: 3vw;
+  margin-top: var(--gap);
+  align-items: center;
+}
+.cabinet-price-reference dl {
+  margin: 0;
+  gap: 0 30px;
+}
+.cabinet-price-reference dl > div {
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid var(--bd);
+  padding: 10px 0;
 }
 .cabinet-price-reference dd {
   margin: 0;
-  flex-shrink: 0;
+  font-weight: 650;
 }
-@media (max-width: 600px) {
+.planning,
+.cabinet-inquiry,
+.updates {
+  margin-top: clamp(24px, 3vw, 52px);
+}
+.planning ol {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0;
+}
+.planning li {
+  padding: 16px 0 0;
+  border-top: 2px solid var(--bd);
+  position: relative;
+}
+.planning li::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  background: var(--pri);
+}
+.planning b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+.cabinet-inquiry-grid {
+  margin-top: 18px;
+}
+.cabinet-fields {
+  align-content: start;
+  gap: 18px;
+}
+.cabinet-fields label:last-child {
+  grid-column: 1/-1;
+}
+.cabinet-inquiry-grid label {
+  font-weight: 650;
+  min-width: 0;
+}
+.cabinet-inquiry-grid :is(input, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--bd);
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: var(--txt);
+  font: 400 16px/1.6 var(--font-body-zh);
+  margin-top: 6px;
+  background: var(--bg-dark);
+  resize: vertical;
+}
+.cabinet-fields textarea {
+  min-height: 145px;
+}
+.cabinet-inquiry-summary textarea {
+  height: 242px;
+  margin-bottom: 14px;
+}
+#cabinet-inquiry-status {
+  margin-top: 10px;
+}
+.updates {
+  border-top: 1px solid var(--bd);
+  padding-top: 22px;
+}
+.updates strong {
+  color: var(--txt);
+  font-size: 17px;
+}
+@media (max-width: 1050px) {
+  .standard-grid,
+  .planning ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cabinet-price-reference,
+  .cabinet-inquiry-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 767px) {
+  .cabinet-3d-slot,
+  .cabinet-fields,
+  .updates,
   .cabinet-price-reference dl {
     grid-template-columns: 1fr;
   }
-}
-.cabinet-box-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr 2fr;
-  gap: 1rem;
-  padding-top: 1rem;
-}
-.cabinet-box-fields label {
-  display: grid;
-  gap: 0.4rem;
-  color: var(--txt);
-}
-.cabinet-box-fields input,
-.cabinet-box-fields select {
-  width: 100%;
-  min-width: 0;
-  padding: 0.65rem;
-  color: var(--txt);
-  background: var(--bg-dark);
-  border: 1px solid var(--bd);
-  font: inherit;
-  font-size: 16px;
-}
-@media (max-width: 760px) {
-  .cabinet-box-fields {
-    grid-template-columns: 1fr 1fr;
+  .cabinet-hero__actions {
+    width: 100%;
   }
-  .cabinet-box-fields label:last-child {
-    grid-column: 1 / -1;
+  .cabinet-hero__actions > * {
+    flex: auto;
   }
-}
-.cabinet-page section {
-  scroll-margin-top: 100px;
-}
-.cabinet-inquiry {
-  padding-top: 2rem;
-}
-.cabinet-inquiry > p,
-.cabinet-inquiry-summary p {
-  color: var(--txt-muted);
-  line-height: 1.7;
-}
-.cabinet-inquiry-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-  border-top: 1px solid var(--bd);
-  padding-top: 1rem;
-}
-.cabinet-fields {
-  display: grid;
-  gap: 1rem;
-}
-.cabinet-inquiry label {
-  display: grid;
-  gap: 0.4rem;
-  color: var(--txt);
-  font-weight: 700;
-}
-.cabinet-inquiry input,
-.cabinet-inquiry textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--bd);
-  border-radius: 0;
-  background: var(--bg-dark);
-  color: var(--txt);
-  padding: 0.7rem;
-  font: 400 16px/1.65 var(--font-body-zh);
-}
-.cabinet-inquiry textarea {
-  resize: vertical;
-}
-.cabinet-inquiry input:focus-visible,
-.cabinet-inquiry textarea:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
-}
-.cabinet-hero .btn-app {
-  min-height: 44px;
-}
-.cabinet-inquiry-summary > textarea {
-  margin-top: 0.4rem;
-}
-.cabinet-inquiry-summary p {
-  font-size: 0.875rem;
-}
-.cabinet-button {
-  cursor: pointer;
-}
-@media (max-width: 760px) {
-  .cabinet-inquiry-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .standard-grid,
+  .planning ol {
+    gap: 12px;
   }
-}
-.cabinet-page {
-  width: min(100%, 1160px);
-  margin: 0 auto;
-  padding: 0.65rem 1.25rem 4rem;
-}
-.cabinet-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: 1.5rem 0 1.75rem;
-  border-bottom: 1px solid var(--bd);
-}
-.cabinet-section-head > span,
-.cabinet-preview > div > span {
-  color: var(--pri);
-  font: 800 0.68rem/1.4 var(--font-body-zh);
-  letter-spacing: 0.12em;
-}
-.cabinet-hero h1,
-.cabinet-section-head h2 {
-  margin: 0.55rem 0 0;
-  color: var(--txt);
-  font-family: var(--font-heading-zh);
-  text-wrap: balance;
-}
-.cabinet-hero h1 {
-  max-width: 12ch;
-  font-size: clamp(2rem, 5vw, 4.2rem);
-  line-height: 1.04;
-}
-.cabinet-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-}
-.cabinet-button {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  padding: 0.65rem 1rem;
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  font: 700 0.82rem/1.4 var(--font-body-zh);
-  text-decoration: none;
-}
-.cabinet-button--primary {
-  border-color: var(--pri);
-  background: var(--pri);
-  color: #fff;
-}
-.cabinet-planning,
-.cabinet-systems,
-.cabinet-3d-slot,
-.cabinet-cases,
-.cabinet-process {
-  padding-top: 2rem;
-}
-.cabinet-section-head h2 {
-  font-size: clamp(1.5rem, 3vw, 2.3rem);
-  line-height: 1.12;
-}
-.cabinet-template-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: 1.6rem;
-  border: 1px solid var(--bd);
-  background: var(--bd);
-}
-.cabinet-template {
-  display: grid;
-  width: 100%;
-  min-height: 172px;
-  align-content: start;
-  gap: 0.7rem;
-  padding: 1.15rem;
-  border: 0;
-  background: var(--bg-dark);
-  color: var(--txt);
-  text-align: left;
-  cursor: pointer;
-}
-.cabinet-template.is-selected {
-  background: color-mix(in srgb, var(--pri) 8%, var(--bg-dark));
-  box-shadow: inset 0 3px var(--pri);
-}
-.cabinet-template > span,
-.cabinet-system-grid article > span {
-  color: var(--pri);
-  font:
-    800 0.7rem/1 ui-monospace,
-    monospace;
-}
-.cabinet-template strong {
-  font: 700 1.05rem/1.35 var(--font-heading-zh);
-}
-.cabinet-template small {
-  color: var(--txt-muted);
-  font: 400 0.88rem/1.65 var(--font-body-zh);
-}
-.cabinet-preview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(1.25rem, 4vw, 3rem);
-  align-items: center;
-  padding: clamp(1.3rem, 4vw, 2.2rem);
-  border: 1px solid var(--bd);
-  border-top: 0;
-}
-.cabinet-preview__drawing {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 7px;
-  aspect-ratio: 1/1;
-  padding: 10px;
-  border: 1px solid var(--txt);
-  background: color-mix(in srgb, var(--txt) 3%, transparent);
-}
-.cabinet-preview__drawing i {
-  display: block;
-  border: 1px solid var(--pri);
-}
-.cabinet-preview h3 {
-  margin: 0.45rem 0 0;
-  color: var(--txt);
-  font: 700 clamp(1.45rem, 3vw, 2.2rem)/1.2 var(--font-heading-zh);
-}
-.cabinet-preview p {
-  margin: 0.7rem 0;
-  color: var(--txt-muted);
-  line-height: 1.7;
-}
-.cabinet-preview ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  color: var(--txt);
-  font-size: 0.88rem;
-}
-.cabinet-preview li::before {
-  content: '— ';
-  color: var(--pri);
-}
-.cabinet-system-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: 1.6rem;
-  border: 1px solid var(--bd);
-  background: var(--bd);
-}
-.cabinet-system-grid article {
-  min-height: 165px;
-  padding: 1.15rem;
-  background: var(--bg-dark);
-}
-.cabinet-system-grid h3 {
-  margin: 1.8rem 0 0.65rem;
-  color: var(--txt);
-  font: 700 1.05rem/1.35 var(--font-heading-zh);
-}
-.cabinet-system-grid p {
-  margin: 0;
-  color: var(--txt-muted);
-  font-size: 0.92rem;
-  line-height: 1.7;
-}
-.cabinet-process {
-  padding-bottom: 1rem;
-}
-.cabinet-process ol {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  padding: 0;
-  margin: 1.6rem 0 0;
-  list-style: none;
-  border: 1px solid var(--bd);
-  background: var(--bd);
-}
-.cabinet-process li {
-  display: grid;
-  gap: 0.65rem;
-  min-height: 125px;
-  padding: 1.15rem;
-  background: var(--bg-dark);
-}
-.cabinet-process b {
-  color: var(--pri);
-  font: 700 1rem/1.35 var(--font-heading-zh);
-}
-.cabinet-process span,
-.cabinet-note {
-  color: var(--txt-muted);
-  font-size: 0.95rem;
-  line-height: 1.75;
-}
-.cabinet-note {
-  margin: 1rem 0 0;
-  padding-left: 1rem;
-  border-left: 2px solid var(--pri);
-}
-.cabinet-case-grid h3 {
-  margin: 0.5rem 0 0;
-  color: var(--txt);
-  font: 700 clamp(1.35rem, 2.6vw, 2rem)/1.25 var(--font-heading-zh);
-}
-.cabinet-3d-slot__intro,
-.cabinet-cases__intro,
-.cabinet-case-grid p {
-  color: var(--txt-muted);
-  font-size: 0.95rem;
-  line-height: 1.75;
-}
-.cabinet-3d-slot__intro {
-  max-width: 42rem;
-  margin: 0.75rem 0 1.25rem;
-}
-.cabinet-cases__intro {
-  margin: 0.75rem 0 0;
-}
-.cabinet-case-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: 1.35rem;
-  border: 1px solid var(--bd);
-  background: var(--bd);
-}
-.cabinet-case-grid article {
-  padding: 0.85rem;
-  background: var(--bg-dark);
-}
-.cabinet-case-placeholder {
-  display: grid;
-  min-height: 190px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--txt) 28%, var(--bd));
-  background: color-mix(in srgb, var(--txt) 3%, transparent);
-  color: var(--pri);
-  font: 800 0.68rem/1 var(--font-body-zh);
-  letter-spacing: 0.1em;
-}
-.cabinet-case-grid h3 {
-  font-size: 1.1rem;
-}
-.cabinet-case-grid p {
-  margin: 0.45rem 0 0;
-}
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
-}
-@media (max-width: 760px) {
-  .cabinet-page {
-    padding-inline: 1rem;
+  .standard-grid article {
+    padding: 14px;
   }
-  .cabinet-hero {
-    grid-template-columns: 1fr;
-    gap: 1.4rem;
-    padding-top: 1.75rem;
+  .standard-grid h3,
+  .planning b {
+    font-size: 16px;
   }
-  .cabinet-template-grid,
-  .cabinet-system-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .standard-grid p,
+  .planning li span {
+    font-size: 14px;
   }
-  .cabinet-template {
-    min-height: 150px;
+  .standard-grid article > span {
+    display: none;
   }
-  .cabinet-preview,
-  .cabinet-process ol {
-    grid-template-columns: 1fr;
+  .guide-mark {
+    width: 28px;
+    height: 28px;
   }
-  .cabinet-preview__drawing {
-    width: min(230px, 100%);
+  .cabinet-fields textarea {
+    min-height: 100px;
   }
-  .cabinet-system-grid article {
-    min-height: 150px;
+  .cabinet-inquiry-summary textarea {
+    height: 310px;
   }
-  .cabinet-case-grid {
-    grid-template-columns: 1fr;
-  }
-  .cabinet-case-grid article {
+  .cabinet-inquiry-summary .cabinet-hero__actions {
     display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    column-gap: 0.85rem;
-    align-items: center;
+    grid-template-columns: 1fr;
   }
-  .cabinet-case-placeholder {
-    grid-row: span 2;
-    min-height: 96px;
+  #cabinet-inquiry {
+    scroll-margin-top: 10px;
+  }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .guide-mark {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .standard-grid article:hover .guide-mark {
+    transform: translateY(-3px) scale(1.09);
   }
 }
 .mobile-cabinet-dialog {
@@ -889,8 +955,8 @@ a:focus-visible {
   max-height: none;
   padding: 0;
   border: 0;
-  background: #faf9f6;
-  color: #29251f;
+  background: var(--bg-dark);
+  color: var(--txt);
   overflow: hidden;
 }
 .mobile-cabinet-dialog[open] {
@@ -898,7 +964,7 @@ a:focus-visible {
   flex-direction: column;
 }
 .mobile-cabinet-dialog::backdrop {
-  background: #faf9f6;
+  background: var(--bg-dark);
 }
 .mobile-cabinet-dialog > header {
   display: flex;
@@ -906,7 +972,7 @@ a:focus-visible {
   justify-content: space-between;
   flex-shrink: 0;
   padding: calc(6px + env(safe-area-inset-top)) 10px 6px;
-  border-bottom: 1px solid #d7d3ca;
+  border-bottom: 1px solid var(--bd);
 }
 .mobile-cabinet-dialog h2 {
   margin: 0;
@@ -939,7 +1005,7 @@ a:focus-visible {
 /* 閱讀與服務操作的回饋，保留原有資料及判斷規則。 */
 
 .cabinet-fields label {
-  transition: color 160ms ease;
+  transition: color var(--motion-duration-ui) var(--motion-ease-out);
 }
 .cabinet-fields label:focus-within {
   color: var(--pri);

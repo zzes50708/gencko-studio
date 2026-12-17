@@ -7,6 +7,7 @@ import { getCleanUrl } from '~/utils/image'
 const store = useMainStore()
 const published = await useShopCollections()
 const client = useSupabaseClient()
+const speciesNames = ['豹紋守宮', '肥尾守宮']
 const species = useState('shop-entry-species', () => '豹紋守宮')
 const onlyFavorites = useState('shop-only-favorites', () => false)
 const onlyHistory = useState('shop-only-history', () => false)
@@ -74,19 +75,30 @@ useHead({
     <header class="collection-header">
       <p class="collection-eyebrow">THE GECKO COLLECTION</p>
       <h1>依品系選購</h1>
-      <NuxtLink no-prefetch :to="catalogLink('all')" class="collection-all">
+      <NuxtLink
+        no-prefetch
+        :to="catalogLink('all')"
+        class="collection-all btn-app btn-app--primary"
+      >
         瀏覽全部個體
         <span aria-hidden="true">↗</span>
       </NuxtLink>
     </header>
     <p v-if="published.error.value" role="alert" class="collection-empty">
       分類設定暫時無法更新。
-      <button type="button" @click="published.refresh()">重新載入分類</button>
+      <button class="btn-app btn-app--secondary" type="button" @click="published.refresh()">
+        重新載入分類
+      </button>
     </p>
     <div class="collection-toolbar">
-      <div class="collection-species" role="group" aria-label="選擇物種">
+      <div
+        class="collection-species ui-segments"
+        :style="{ '--selected': speciesNames.indexOf(species) }"
+        role="group"
+        aria-label="選擇物種"
+      >
         <button
-          v-for="name in ['豹紋守宮', '肥尾守宮']"
+          v-for="name in speciesNames"
           :key="name"
           type="button"
           :aria-pressed="species === name"
@@ -99,22 +111,26 @@ useHead({
     </div>
     <div v-if="error && !inventory.length" class="collection-empty" role="alert">
       <p>分類資料暫時無法載入。</p>
-      <button type="button" @click="refresh()">重新載入</button>
+      <button class="btn-app btn-app--secondary" type="button" @click="refresh()">重新載入</button>
     </div>
     <div v-else-if="!total" class="collection-empty" role="status">
       <p>{{ store.loading ? '正在整理目前的個體…' : '這個物種目前暫無上架個體。' }}</p>
-      <NuxtLink no-prefetch :to="catalogLink('all')">查看個體清單</NuxtLink>
+      <NuxtLink class="btn-app btn-app--secondary" no-prefetch :to="catalogLink('all')">
+        查看個體清單
+      </NuxtLink>
     </div>
     <div class="collection-grid">
       <NuxtLink
         v-for="category in [...categories].sort(
-          (a, b) => Number(['all', 'featured'].includes(b.id)) - Number(['all', 'featured'].includes(a.id))
-            || Number(b.count > 0) - Number(a.count > 0)
+          (a, b) =>
+            Number(['all', 'featured'].includes(b.id)) -
+              Number(['all', 'featured'].includes(a.id)) ||
+            Number(b.count > 0) - Number(a.count > 0)
         )"
         :key="species + category.id"
         no-prefetch
         :to="catalogLink(category.id)"
-        class="collection-tile"
+        class="collection-tile ui-card"
         :aria-label="`${species}・${category.label}（${category.count} 隻）`"
       >
         <div class="collection-photo">
@@ -136,7 +152,7 @@ useHead({
     </div>
     <footer class="collection-footnote">
       <p>同一個體可能出現在不同品系分類。照片為現有個體，發色請以最新紀錄為準。</p>
-      <NuxtLink no-prefetch to="/buying-guide">
+      <NuxtLink class="btn-app btn-app--ghost" no-prefetch to="/buying-guide">
         購買流程
         <span aria-hidden="true">↗</span>
       </NuxtLink>
@@ -171,19 +187,9 @@ useHead({
   font-family: var(--font-heading-zh);
 }
 .collection-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 36px;
-  margin: 0;
-  line-height: 1.2;
   grid-column: 2;
   grid-row: 1 / 3;
   align-self: center;
-  color: var(--txt);
-  border-bottom: 1px solid var(--txt);
-  text-decoration: none;
-  font-weight: 650;
 }
 .collection-toolbar {
   display: flex;
@@ -193,25 +199,7 @@ useHead({
   padding: 4px 0;
 }
 .collection-species {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-.collection-species button {
-  min-height: 36px;
-  padding: 4px 2px;
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--txt-muted);
-  font: inherit;
-  line-height: 1.2;
-  cursor: pointer;
-}
-.collection-species button[aria-pressed='true'] {
-  border-color: var(--pri);
-  color: var(--txt);
-  font-weight: 700;
+  font-size: 16px;
 }
 .collection-count {
   color: var(--txt-muted);
@@ -240,7 +228,7 @@ useHead({
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform 500ms var(--motion-ease-out);
+  transition: transform var(--motion-duration-scene) var(--motion-ease-out);
 }
 .collection-caption {
   display: flex;
@@ -262,7 +250,7 @@ useHead({
 }
 .collection-direction {
   font-size: 22px;
-  transition: transform 240ms var(--motion-ease-out);
+  transition: transform var(--motion-duration-ui) var(--motion-ease-out);
 }
 .collection-footnote {
   display: flex;
@@ -277,12 +265,8 @@ useHead({
 .collection-footnote p {
   margin: 0;
 }
-.collection-footnote a {
-  color: var(--txt);
-  min-height: 44px;
-  display: inline-flex;
+.collection-footnote {
   align-items: center;
-  gap: 18px;
 }
 .collection-empty {
   padding: 50px 0;
@@ -303,8 +287,7 @@ useHead({
   .collection-tile:hover .collection-direction {
     transform: translate(2px, -2px);
   }
-  .collection-tile:hover h2,
-  .collection-all:hover {
+  .collection-tile:hover h2 {
     color: var(--pri);
   }
 }
@@ -339,7 +322,6 @@ useHead({
     padding: 2px 0;
   }
   .collection-species {
-    gap: 12px;
     font-size: 14px;
   }
   .collection-species button {

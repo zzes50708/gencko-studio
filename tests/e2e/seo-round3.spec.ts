@@ -25,7 +25,6 @@ test('全站物種連結使用已核對的實際物種，不指向電影或演�
   let checked = 0
   for (const path of [
     '/home',
-    '/about',
     '/articles',
     '/articles/ART-007',
     '/genes',

@@ -2,7 +2,6 @@
 import { nextTick, shallowRef, onMounted, onUnmounted } from 'vue'
 import { useLoop, useTresContext } from '@tresjs/core'
 import * as THREE from 'three'
-import { STUDIO_EVIDENCE_PATH } from '~/utils/site-constants'
 import {
   HERO_PREVIEW_VIDEO_ATLAS,
   HERO_PREVIEW_POSTER_ATLAS,
@@ -3373,14 +3372,14 @@ const HERO_CARDS: HeroCard[] = [
       '收錄繁殖、基因、健康與市場觀察，將 Gencko 的實務經驗轉成可閱讀、可追溯的專題內容。'
   },
   {
-    title: '信任保證',
+    title: '個體證書',
     color: '#d69a52',
     accent: '#69aa94',
     atlasIndex: 2,
-    to: STUDIO_EVIDENCE_PATH,
+    to: '/certificates',
     year: '2026',
-    kind: 'TRUST / STANDARD',
-    description: '公開個體紀錄、飼養標準與售後原則，讓每一次選購都能建立在透明資訊與長期照護上。'
+    kind: 'CERTIFICATE',
+    description: '輸入完整的個體 ID，查詢工作室建檔的個體紀錄證書。'
   },
   {
     title: '種群展示',

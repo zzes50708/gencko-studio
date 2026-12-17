@@ -11,7 +11,7 @@ const viewport = { width: 480, height: 270 }
 const routes = [
   '/care',
   '/articles',
-  '/about#studio-evidence',
+  '/certificates',
   '/breeders',
   '/shop',
   '/genes',

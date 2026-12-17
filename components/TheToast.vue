@@ -1,13 +1,19 @@
 <script setup>
-const props = defineProps({
+import { useMainStore } from '~/stores/useMainStore'
+const store = useMainStore()
+defineProps({
   show: { type: Boolean, default: false }
 })
 </script>
 
 <template>
-  <Transition name="toast-anim">
-    <div v-show="show" class="toast" role="status" aria-live="polite">已複製到剪貼簿</div>
-  </Transition>
+  <div class="toast" :data-visible="show" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path pathLength="1" d="m4 12 5 5L20 6" />
+    </svg>
+    已複製到剪貼簿
+  </div>
+  <span class="sr-only" role="status" aria-live="polite">{{ show && store.announceToast ? '已複製到剪貼簿' : '' }}</span>
 </template>
 
 <style scoped>
@@ -21,12 +27,21 @@ const props = defineProps({
   /* 配合底部安全區與導航列，讓提示氣泡浮在偏下方但不會被擋住 */
   bottom: calc(100px + env(safe-area-inset-bottom, 0px));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-out),
+    transform var(--motion-duration-fast) var(--motion-ease-out),
+    visibility 0s linear var(--motion-duration-fast);
   /* 🌟 反向變數：達到完美的視覺反差 */
   background: var(--txt);
   color: var(--bg-dark);
   padding: 12px 24px;
-  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 24px;
   max-width: calc(100vw - 32px);
   width: max-content;
   box-sizing: border-box;
@@ -34,7 +49,7 @@ const props = defineProps({
   font-weight: bold;
   font-size: 0.95rem;
   z-index: 999999;
-  box-shadow: none;
+  box-shadow: inset 0 1px rgb(255 255 255 / 20%), 0 8px 24px rgb(0 0 0 / 16%);
   pointer-events: none; /* 不阻擋底下的點擊事件 */
   white-space: normal;
   overflow-wrap: anywhere;
@@ -42,25 +57,21 @@ const props = defineProps({
   line-height: 1.5;
 }
 
-/* 🌟 Vue Transition 動畫設定 */
-.toast-anim-enter-active,
-.toast-anim-leave-active {
-  transition:
-    opacity var(--motion-duration-ui) var(--motion-ease-out),
-    transform var(--motion-duration-ui) var(--motion-ease-out);
+.toast[data-visible="true"] {
+  opacity: 1;
+  transform: translateX(-50%);
+  visibility: visible;
+  transition-duration: var(--motion-duration-ui), var(--motion-duration-ui), 0s;
+  transition-delay: 0s;
 }
 
-.toast-anim-leave-active {
-  transition-duration: var(--motion-duration-fast);
+@media (prefers-reduced-motion: no-preference) {
+  .toast path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .toast[data-visible="true"] path {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset var(--motion-duration-ui) var(--motion-ease-out);
+  }
 }
-
-.toast-anim-enter-from,
-.toast-anim-leave-to {
-  opacity: 0;
-  /* 從下方滑出並配合置中的 transform */
-  transform: translate(-50%, 8px);
-}
-
 @media (max-width: 768px) {
   .toast {
     font-size: 0.9rem;
@@ -70,13 +81,10 @@ const props = defineProps({
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .toast-anim-enter-active,
-  .toast-anim-leave-active {
-    transition: none;
-  }
-  .toast-anim-enter-from,
-  .toast-anim-leave-to {
+  .toast,
+  .toast[data-visible="true"] {
     transform: translateX(-50%);
+    transition: none;
   }
 }
 </style>

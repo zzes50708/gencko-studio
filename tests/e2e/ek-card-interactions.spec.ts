@@ -177,9 +177,9 @@ test('觸控介面保持平面，閱讀入口預設可見', async ({ browser, ba
   await context.close()
 })
 
-test('品牌證據的證書入口可用鍵盤操作', async ({ page }) => {
+test('購買指南的證書入口可用鍵盤操作', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await open(page, '/about#studio-evidence')
+  await open(page, '/buying-guide')
   const certificate = page.getByRole('link', { name: '查詢個體證書' })
   await certificate.press('Enter')
   await expect(page).toHaveURL(/\/certificates$/)

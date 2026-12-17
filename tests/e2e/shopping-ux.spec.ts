@@ -108,6 +108,9 @@ test('手機篩選草稿、價格驗證、固定操作及返回隔離', async ({
   await expect(page).toHaveURL(/\/shop\/all$/)
   await page.getByRole('button', { name: '篩選', exact: true }).tap()
   await expect(dialog.getByLabel('最低價格')).toHaveValue('')
+  await dialog.locator('.filter-dialog-shell').evaluate(async (shell) => {
+    await Promise.allSettled(shell.getAnimations().map((animation) => animation.finished))
+  })
   const before = (await dialog.locator('.filter-dialog-actions').boundingBox())!.y
   await dialog.locator('.filter-dialog-body').evaluate((e) => (e.scrollTop = e.scrollHeight))
   expect((await dialog.locator('.filter-dialog-actions').boundingBox())!.y).toBe(before)
@@ -139,8 +142,23 @@ test('手機基因草稿提交與切物種清理，總數不只顯示載入數',
     .filter({ hasText: /^多遺傳/ })
     .tap()
   await dialog.getByLabel('土匪', { exact: true }).check()
+  await dialog.getByLabel('最高價格').fill('7999')
+  await page.evaluate(() => {
+    const back = history.back.bind(history)
+    history.back = () => {
+      ;(window as Window & { resumeFilterHistory?: () => void }).resumeFilterHistory = () => {
+        history.back = back
+        back()
+      }
+    }
+  })
   await expect(page).toHaveURL(/\/shop\/all$/)
   await dialog.getByRole('button', { name: /顯示.*隻/ }).tap()
+  await expect(page.locator('.catalog-summary')).toContainText('共 44 隻')
+  await expect(page).toHaveURL(/\/shop\/all$/)
+  await page.evaluate(() => {
+    ;(window as Window & { resumeFilterHistory?: () => void }).resumeFilterHistory?.()
+  })
   await expect(page).toHaveURL(/genes=/)
   await page.getByRole('button', { name: '肥尾守宮', exact: true }).tap()
   await expect(page.locator('.catalog-card')).toHaveCount(1)
@@ -182,6 +200,12 @@ test('窄手機價格完整、工具列緊湊，兩隻比較同屏', async ({ br
     .getByRole('button', { name: '加入比較', exact: true })
     .tap()
   expect((await page.locator('.compare-bar').boundingBox())!.height).toBeLessThanOrEqual(80)
+  await page.locator('.compare-bar').getByRole('button', { name: '管理', exact: true }).tap()
+  const panel = page.getByRole('dialog', { name: '管理收藏與比較' })
+  await panel.getByRole('button', { name: /^移除 .* 比較項目/ }).tap()
+  await expect(panel.getByText('尚未加入比較，最多可選三隻。')).toBeVisible()
+  await panel.getByRole('button', { name: '關閉' }).tap()
+  await expect(page.locator('.compare-bar')).toBeHidden()
   await page.goto('/compare?ids=UX-1,UX-2')
   await seed(page)
   expect(
@@ -218,4 +242,19 @@ test('載入較多個體後返回列表保留位置，不跳到底部', async ({
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before - 50)
   expect(await page.evaluate(() => scrollY)).toBeLessThan(before + 50)
   await context.close()
+})
+
+test('Compare dock keyboard focus follows removed items and returns to the toolbar', async ({ page }) => {
+  await page.goto('/shop/all')
+  await seed(page)
+  await page.locator('.catalog-card').nth(0).getByRole('button', { name: '加入比較', exact: true }).click()
+  await page.locator('.catalog-card').nth(1).getByRole('button', { name: '加入比較', exact: true }).click()
+  const buttons = page.locator('.compare-bar-item button')
+  await expect(buttons).toHaveCount(2)
+  await buttons.first().press('Enter')
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons.first()).toBeFocused()
+  await buttons.first().press('Enter')
+  await expect(page.locator('.catalog-toolbar')).toBeFocused()
+  await expect(page.locator('.compare-bar')).toBeHidden()
 })

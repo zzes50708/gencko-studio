@@ -19,9 +19,6 @@ import {
 } from '~/utils/hospitalExperience'
 import { preciseMapHospitals } from '~/utils/hospitalMap'
 
-// Keep urgent navigation and browser Back responsive while the directory loads.
-definePageMeta({ pageTransition: false })
-
 const store = useMainStore()
 
 // SSR：從 Supabase 抓特寵醫院清單
@@ -386,24 +383,34 @@ useHead({
 
 <template>
   <div
-    class="site-document-page hosp-page-wrapper"
+    class="site-document-page hosp-page-wrapper directory"
     data-scroll-page="/hospital"
     :data-scroll-ready="viewportReady && hospitalsStatus !== 'pending'"
   >
-    <div class="hosp-intro">
-      <header class="hosp-hero">
-        <div class="hosp-document-meta" aria-label="醫院名錄說明">
-          <span>GENCKO CARE DIRECTORY</span>
-          <span>SEARCH / SAVE / CONTACT</span>
-        </div>
-        <span>EXOTIC CARE DIRECTORY / 全台資源</span>
+    <header class="directory-head">
+      <div>
+        <p class="directory-label">GENCKO　/　CARE DIRECTORY</p>
         <h1>特寵醫院查詢</h1>
-        <p>
-          院所資料不是即時門診資訊。出發前請先致電確認爬蟲收診、值班醫師與看診時間；緊急狀況請直接聯絡院所。
-        </p>
-      </header>
-    </div>
-
+      </div>
+      <dl v-if="HOSPITAL_DATA.length" class="coverage">
+        <div>
+          <dt>收錄院所</dt>
+          <dd>{{ HOSPITAL_DATA.length }}</dd>
+        </div>
+        <div>
+          <dt>涵蓋縣市</dt>
+          <dd>{{ hospAvailableCities.size }}</dd>
+        </div>
+        <div>
+          <dt>已收藏</dt>
+          <dd>{{ hospWishlist.length }}</dd>
+        </div>
+      </dl>
+    </header>
+    <p class="phone-note">
+      <strong>出發前先致電</strong>
+      院所資料不是即時門診資訊。請先致電確認爬蟲收診、值班醫師與看診時間，緊急狀況請直接聯絡院所。
+    </p>
     <div ref="mapSection" tabindex="-1" class="hosp-map-section" id="hospital-mobile-map">
       <LazyHospitalUnifiedMap
         v-if="viewportReady"
@@ -431,26 +438,15 @@ useHead({
         @interact="cancelPendingMapFit"
       >
         <template #filters>
-          <details class="hosp-sidebar-filter-details" :open="!isMobile">
-            <summary>篩選條件</summary>
+          <details data-disclosure class="hosp-sidebar-filter-details" :open="!isMobile">
+            <summary>
+              篩選條件
+              <span aria-hidden="true">
+                {{ hospCity === 'all' ? '所有縣市' : hospCity }}
+                {{ hospDistrict === 'all' ? '' : hospDistrict }} {{ savedOnly ? '· 收藏' : '' }} ⌄
+              </span>
+            </summary>
             <aside class="hosp-filter-panel hosp-sidebar-filters" aria-label="醫院篩選條件">
-              <div class="hosp-alert-box">
-                <span class="icon">i</span>
-                <div class="text-content" role="status" aria-live="polite">
-                  <strong>
-                    {{ favoriteStorageError ? '暫時無法儲存收藏' : '收藏儲存在這台裝置' }}
-                  </strong>
-                  <span>
-                    {{
-                      favoriteStorageError
-                        ? '目前收藏僅保留於本次瀏覽；重新整理後可能不會保留。'
-                        : '清除瀏覽器資料或更換裝置後，收藏紀錄不會保留。'
-                    }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Filter Section -->
               <div class="hosp-filter-row">
                 <div class="hosp-select-group">
                   <label class="hosp-label">區域與縣市</label>
@@ -505,11 +501,38 @@ useHead({
 
               <div class="hosp-filter-actions">
                 <label>
-                  <input type="checkbox" v-model="savedOnly" @change="beginMapSearch" />
+                  <input
+                    class="ui-check"
+                    type="checkbox"
+                    v-model="savedOnly"
+                    @change="beginMapSearch"
+                  />
                   只看收藏（{{ hospWishlist.length }}）
                 </label>
-                <button type="button" @click="clearFilters">清除篩選</button>
+                <button
+                  class="btn-app btn-app--text btn-app--sm"
+                  type="button"
+                  @click="clearFilters"
+                >
+                  清除篩選
+                </button>
               </div>
+              <div class="hosp-alert-box">
+                <span class="icon">i</span>
+                <div class="text-content" role="status" aria-live="polite">
+                  <strong>
+                    {{ favoriteStorageError ? '暫時無法儲存收藏' : '收藏儲存在這台裝置' }}
+                  </strong>
+                  <span>
+                    {{
+                      favoriteStorageError
+                        ? '目前收藏僅保留於本次瀏覽；重新整理後可能不會保留。'
+                        : '清除瀏覽器資料或更換裝置後，收藏紀錄不會保留。'
+                    }}
+                  </span>
+                </div>
+              </div>
+
               <div class="hosp-count-row" aria-live="polite">
                 <span v-if="hospitalsVerifiedDate" class="hosp-verified">
                   最近一筆確認
@@ -518,7 +541,12 @@ useHead({
                   }}；各院所確認日不同，日期較早或未提供的資料需重新致電確認。
                 </span>
               </div>
-              <button v-if="hospitalsError" type="button" @click="refreshHospitals()">
+              <button
+                class="btn-app btn-app--secondary btn-app--sm"
+                v-if="hospitalsError"
+                type="button"
+                @click="refreshHospitals()"
+              >
                 重新載入院所
               </button>
             </aside>
@@ -528,8 +556,8 @@ useHead({
           <div class="hosp-sidebar-directory">
             <section class="hosp-list-panel" aria-label="特寵醫院清單">
               <div class="hosp-list-heading">
-                <span>DIRECTORY</span>
-                <strong>點選醫院查看聯絡方式</strong>
+                <span>院所清單</span>
+                <strong>點選查看聯絡方式</strong>
               </div>
 
               <!-- Hospital List -->
@@ -545,7 +573,9 @@ useHead({
                         : '醫院名錄暫時無法載入，請稍後重試。'
                     }}
                   </p>
-                  <button type="button" @click="refreshHospitals()">重新載入</button>
+                  <button class="btn-app btn-app--secondary btn-app--sm" type="button" @click="refreshHospitals()">
+                    重新載入
+                  </button>
                 </div>
                 <div v-else-if="!HOSPITAL_DATA.length" class="hosp-empty">目前尚未收錄院所。</div>
                 <div v-else-if="resultHospitals.length === 0" class="hosp-empty">
@@ -558,7 +588,9 @@ useHead({
                           : '目前畫面內沒有符合的院所，可縮小地圖或調整篩選。'
                     }}
                   </p>
-                  <button type="button" @click="clearFilters">清除篩選</button>
+                  <button class="btn-app btn-app--secondary btn-app--sm" type="button" @click="clearFilters">
+                    清除篩選
+                  </button>
                 </div>
 
                 <article
@@ -575,7 +607,7 @@ useHead({
                   <div class="hosp-header">
                     <button
                       type="button"
-                      class="hosp-header-toggle"
+                      class="hosp-header-toggle ui-press ui-compact"
                       :aria-expanded="isHospExpanded(h.id)"
                       :aria-current="focusedHospital?.id === h.id ? 'true' : undefined"
                       :aria-controls="`hosp-details-${h.id}`"
@@ -589,13 +621,27 @@ useHead({
                           :class="{ expanded: isHospExpanded(h.id) }"
                           aria-hidden="true"
                         >
-                          ▼
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M3 6l5 5 5-5"
+                              stroke="currentColor"
+                              stroke-width="1.8"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
                         </span>
                       </div>
                     </button>
                     <button
                       type="button"
-                      class="fav-btn hosp-fav-btn"
+                      class="hosp-fav-btn ui-press ui-compact"
                       :class="{ active: hospWishlist.includes(h.id) }"
                       :aria-pressed="hospWishlist.includes(h.id)"
                       :aria-label="
@@ -603,96 +649,107 @@ useHead({
                       "
                       @click="toggleHospWishlist(h.id)"
                     >
-                      ❤
+                      <svg
+                        aria-hidden="true"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        :fill="hospWishlist.includes(h.id) ? 'currentColor' : 'none'"
+                      >
+                        <path d="M12 21 3.6 12.7C-2 6.8 5.4-.8 12 5.8 18.6-.8 26 6.8 20.4 12.7Z" />
+                      </svg>
                     </button>
                   </div>
 
-                  <Transition name="hospital-panel">
-                    <div
-                      :id="`hosp-details-${h.id}`"
-                      v-show="isHospExpanded(h.id)"
-                      class="hosp-expansion"
-                    >
-                      <div class="hosp-expansion-inner">
-                        <div class="hosp-details">
-                          <button
-                            type="button"
-                            class="hosp-map-focus"
-                            @click="showHospitalOnMap(h, $event)"
-                          >
-                            在地圖上定位 ↗
-                          </button>
-                          <dl class="hosp-record-facts">
-                            <template v-if="hospitalHours(h.hours)">
-                              <dt>看診時間</dt>
-                              <dd>{{ hospitalHours(h.hours) }}（請先致電確認）</dd>
-                            </template>
-                            <template v-if="!hospitalHours(h.hours)">
-                              <dt>看診時間</dt>
-                              <dd>尚未提供，請先致電確認</dd>
-                            </template>
-                            <template v-if="hospitalSpecies(h.acceptSpecies)">
-                              <dt>收診物種</dt>
-                              <dd>{{ hospitalSpecies(h.acceptSpecies) }}</dd>
-                            </template>
-                            <template v-if="h.hasEmergency === true">
-                              <dt>急診資訊</dt>
-                              <dd>有提供急診紀錄，出發前請致電確認</dd>
-                            </template>
-                            <template v-if="hospitalVerifiedDate(h.verifiedAt)">
-                              <dt>資料確認</dt>
-                              <dd>{{ hospitalVerifiedDate(h.verifiedAt) }}</dd>
-                            </template>
-                          </dl>
-                          <p v-if="!hasHospitalLocation(h)" class="hosp-location-note">
-                            此院所目前未顯示地圖定位點，請先致電確認地址與看診安排。
-                          </p>
-                          <a
-                            :href="getMapLink(h)"
-                            target="_blank"
-                            class="hosp-detail-row hosp-link"
-                            rel="noopener noreferrer"
-                          >
-                            <svg
-                              class="hosp-icon"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                              <circle cx="12" cy="10" r="3"></circle>
-                            </svg>
-                            <span>{{ h.address }}</span>
-                          </a>
-
-                          <div class="hosp-detail-row">
-                            <span class="hosp-phone-label">TEL</span>
-                            <span class="hosp-phone">
-                              {{ hospitalPhone(h.phone).number || '尚未提供電話' }}
-                            </span>
-                            <span
-                              v-if="hospitalPhone(h.phone).extension"
-                              class="hosp-phone-extension"
-                            >
-                              分機 {{ hospitalPhone(h.phone).extension }}
-                            </span>
-                          </div>
-
+                  <div
+                    :id="`hosp-details-${h.id}`"
+                    :data-expanded="isHospExpanded(h.id)"
+                    :inert="!isHospExpanded(h.id)"
+                    class="hosp-expansion ui-disclosure"
+                  >
+                    <div class="hosp-expansion-inner">
+                      <div class="hosp-details">
+                        <div class="contact-actions">
                           <a
                             v-if="hospitalPhone(h.phone).href"
                             :href="hospitalPhone(h.phone).href"
-                            class="hosp-call-btn"
+                            class="hosp-call-btn btn-app btn-app--primary btn-app--sm"
                             @click.stop
                           >
                             撥打電話
                           </a>
+                          <button
+                            type="button"
+                            class="hosp-map-focus btn-app btn-app--secondary btn-app--sm"
+                            @click="showHospitalOnMap(h, $event)"
+                          >
+                            在地圖上定位 ↗
+                          </button>
                         </div>
+                        <p v-if="!hasHospitalLocation(h)" class="hosp-location-note">
+                          此院所目前未顯示地圖定位點，請先致電確認地址與看診安排。
+                        </p>
+                        <a
+                          :href="getMapLink(h)"
+                          target="_blank"
+                          class="hosp-detail-row hosp-link"
+                          rel="noopener noreferrer"
+                        >
+                          <svg
+                            class="hosp-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                            <circle cx="12" cy="10" r="3"></circle>
+                          </svg>
+                          <span>{{ h.address }}</span>
+                        </a>
+
+                        <div class="hosp-detail-row">
+                          <span class="hosp-phone-label">TEL</span>
+                          <span class="hosp-phone">
+                            {{ hospitalPhone(h.phone).number || '尚未提供電話' }}
+                          </span>
+                          <span
+                            v-if="hospitalPhone(h.phone).extension"
+                            class="hosp-phone-extension"
+                          >
+                            分機 {{ hospitalPhone(h.phone).extension }}
+                          </span>
+                        </div>
+
+                        <dl class="hosp-record-facts">
+                          <template v-if="hospitalHours(h.hours)">
+                            <dt>看診時間</dt>
+                            <dd>{{ hospitalHours(h.hours) }}（請先致電確認）</dd>
+                          </template>
+                          <template v-if="!hospitalHours(h.hours)">
+                            <dt>看診時間</dt>
+                            <dd>尚未提供，請先致電確認</dd>
+                          </template>
+                          <template v-if="hospitalSpecies(h.acceptSpecies)">
+                            <dt>收診物種</dt>
+                            <dd>{{ hospitalSpecies(h.acceptSpecies) }}</dd>
+                          </template>
+                          <template v-if="h.hasEmergency === true">
+                            <dt>急診資訊</dt>
+                            <dd>有提供急診紀錄，出發前請致電確認</dd>
+                          </template>
+                          <template v-if="hospitalVerifiedDate(h.verifiedAt)">
+                            <dt>資料確認</dt>
+                            <dd>{{ hospitalVerifiedDate(h.verifiedAt) }}</dd>
+                          </template>
+                        </dl>
                       </div>
                     </div>
-                  </Transition>
+                  </div>
                 </article>
               </div>
             </section>
@@ -700,7 +757,11 @@ useHead({
         </template>
       </LazyHospitalUnifiedMap>
       <div v-else class="hosp-map-placeholder" role="status">正在準備醫院地圖與搜尋…</div>
-      <p class="hosp-refresh-status" :role="hospitalsError ? 'alert' : 'status'">
+      <p
+        v-if="hospitalsStatus === 'pending' || hospitalsError"
+        class="hosp-refresh-status"
+        :role="hospitalsError ? 'alert' : 'status'"
+      >
         <template v-if="hospitalsStatus === 'pending'">
           正在更新院所資料，地圖暫時保留目前位置。
         </template>
@@ -713,1217 +774,349 @@ useHead({
         </template>
       </p>
     </div>
+
+    <section class="call-plan" aria-labelledby="call-heading">
+      <div>
+        <p class="directory-label">BEFORE YOU GO</p>
+        <h2 id="call-heading">致電前的確認清單</h2>
+        <p v-if="focusedHospital" class="call-name">
+          {{ focusedHospital.name }} ·
+          {{ hospitalPhone(focusedHospital.phone).number || '尚未提供電話' }}
+        </p>
+      </div>
+      <ol>
+        <li>
+          <strong>確認收診</strong>
+          說明守宮種類、目前狀況與發生時間。
+        </li>
+        <li>
+          <strong>確認醫師</strong>
+          詢問今天是否有能看爬蟲的醫師值班。
+        </li>
+        <li>
+          <strong>確認到院時間</strong>
+          詢問掛號方式、看診時段與院所地址。
+        </li>
+      </ol>
+    </section>
   </div>
 </template>
-
 <style scoped>
-.hosp-map-empty-state {
+.directory {
+  --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  color: var(--txt);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  padding-top: clamp(14px, 1.4vw, 28px);
+}
+.directory-head,
+.coverage,
+.phone-note,
+.hosp-filter-actions,
+.hosp-list-heading,
+.hosp-header,
+.hosp-header-right,
+.hosp-detail-row,
+.hosp-sidebar-filter-details summary {
   display: flex;
   align-items: center;
+  gap: 10px;
+}
+.directory-head,
+.hosp-list-heading,
+.hosp-sidebar-filter-details summary {
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--bd);
-  font-size: 14px;
 }
-.hosp-map-empty-state button {
-  min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  cursor: pointer;
+.directory-head {
+  flex-wrap: wrap;
 }
-.hosp-phone-extension {
-  font-size: 12px;
-  color: var(--txt-muted);
-}
-.hosp-map-section {
-  scroll-margin-top: 110px;
-}
-.hosp-map-placeholder {
-  min-height: clamp(480px, calc(100dvh - 150px), 700px);
-  padding: 24px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-}
-.hosp-refresh-status {
-  min-height: 3.2em;
-  margin-block: 8px 0;
-  line-height: 1.6;
-}
-@media (max-width: 767px), (pointer: coarse) {
-  .hosp-map-placeholder {
-    min-height: calc(clamp(200px, 68svh, 540px) + 260px);
-  }
-}
-.hosp-map-focus {
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  min-height: 40px;
-  border: 1px solid var(--pri);
-  color: var(--pri);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-}
-/*
-  [局部樣式修復] 
-  已清除所有寫死深淺色的背景與文字色碼。
-  全面導入 CSS 變數，徹底移除所有不必要的 :global(body.day-mode) 覆寫。
-*/
-.hosp-page-wrapper {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding-top: 15px;
-}
-
-.hosp-document-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.hosp-document-meta span:first-child {
-  color: var(--pri);
-}
-
-.hosp-hero {
-  max-width: 760px;
-  margin-bottom: 24px;
-}
-.hosp-hero > span,
-.hosp-list-heading > span {
-  color: var(--pri);
-  font-size: 0.7rem;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-}
-.hosp-hero h1 {
-  margin: 8px 0;
-  color: var(--txt);
-  font-size: clamp(2.1rem, 5vw, 4rem);
-  line-height: 1;
-  letter-spacing: -0.055em;
-}
-.hosp-hero p {
-  max-width: 64ch;
-  margin: 0;
-  color: var(--txt-muted);
-  line-height: 1.65;
-}
-.hosp-workspace {
-  display: grid;
-  grid-template-columns: minmax(260px, 330px) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-.hosp-filter-panel {
-  position: sticky;
-  top: 84px;
-  padding: 16px;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-lg);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-card);
-}
-.hosp-list-heading {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-  padding: 0 4px 12px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt);
-}
-.hosp-search-group {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-.hosp-search {
-  width: 100%;
-  min-height: var(--control-min-height);
-  padding: 0 12px;
-  border: 1px solid var(--bd-solid);
-  border-radius: var(--radius-sm);
-  background: var(--gb-inner-bg);
-  color: var(--txt);
-  font: inherit;
-}
-.hosp-search:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
+.directory-label,
+.hosp-list-heading span,
 .hosp-phone-label {
+  font: 700 12px/1.6 var(--font-body-zh);
+  letter-spacing: 0.13em;
   color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.12em;
+  margin: 0;
 }
-.hosp-phone {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+.directory h1 {
+  margin: 3px 0 !important;
+  line-height: 1.25 !important;
+}
+.coverage {
+  gap: clamp(16px, 3vw, 60px);
+  margin: 0;
+}
+.coverage div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.coverage dt,
+.hosp-list-heading strong {
+  font-size: 14px;
+  color: var(--txt-muted);
+}
+.coverage dd {
+  margin: 0;
+  font: 700 clamp(22px, 2vw, 38px)/1.25 var(--font-body-zh);
+  color: var(--lens-ink);
   font-variant-numeric: tabular-nums;
 }
-
-/* Responsive Utilities */
-.dt-only {
+.phone-note {
+  margin: 12px 0 16px;
+  font-size: 15px;
+}
+.phone-note strong {
+  color: var(--lens-ink);
+  background: var(--tint);
+  padding: 4px 10px;
+  border-radius: 9px;
+  flex: none;
+}
+.directory .hosp-map-section {
   display: block;
+  scroll-margin-top: 86px;
 }
-@media (max-width: 768px) {
-  .dt-only {
-    display: none !important;
-  }
-}
-
-/* Alert Box */
-.hosp-alert-box {
-  background: rgba(128, 128, 128, 0.05);
-  border: 1px dashed var(--pri);
-  color: var(--txt);
-  padding: 12px 15px;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  margin-bottom: 20px;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-.hosp-alert-box .icon {
-  font-size: 1.2rem;
-  line-height: 1.2;
-}
-.hosp-alert-box .text-content {
-  display: flex;
-  flex-direction: column;
-}
-.hosp-alert-box strong {
-  color: var(--pri);
-  margin-bottom: 4px;
-}
-.hosp-alert-box span {
-  opacity: 0.8;
-}
-
-/* Filter Section */
-.hosp-filter-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.hosp-select-group {
-  position: relative;
-}
-.hosp-label {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 700;
-  margin-bottom: 6px;
-  color: var(--txt);
-  opacity: 0.6;
-}
-.hosp-select {
-  width: 100%;
-  padding: 12px;
-  min-height: var(--control-min-height);
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  border-radius: 8px;
-  font-weight: bold;
-  font-size: 0.95rem;
-  outline: none;
-  appearance: none;
-  cursor: pointer;
-  transition: 0.2s;
-}
-.hosp-select:focus {
-  border-color: var(--pri);
-}
-.hosp-select:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-.hosp-select-icon {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  pointer-events: none;
-  opacity: 0.4;
-  color: var(--txt);
-  font-size: 0.8rem;
-}
-
-/* Results Info */
-.hosp-count-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0;
-  padding-top: 12px;
-  gap: 12px;
-  border-top: 1px solid var(--bd);
-}
-.hosp-verified {
-  font-size: 0.72rem;
-  color: var(--txt);
-  opacity: 0.55;
-  white-space: nowrap;
-}
-.hosp-count {
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: var(--pri);
-  white-space: nowrap;
-}
-.hosp-divider {
-  height: 1px;
-  flex: 1;
-  background: var(--bd);
-  margin: 0 15px;
-  opacity: 0.3;
-}
-
-/* Hospital List */
-.hosp-list {
-  counter-reset: hospital;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 20px;
-}
-.hosp-empty {
-  text-align: center;
-  padding: 40px 0;
-  border: 1px dashed var(--bd);
-  opacity: 0.5;
-  color: var(--txt);
-  font-weight: bold;
-  font-size: 0.9rem;
-  border-radius: 8px;
-}
-
-.hosp-card {
-  padding: 0;
-  border: 1px solid var(--bd);
-  background: var(--card-bg);
-  position: relative;
-  transition:
-    border-color 0.25s,
-    box-shadow 0.25s;
-  display: flex;
-  flex-direction: column;
-  border-radius: 10px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
-  overflow: hidden;
-}
-.hosp-card.expanded {
-  border-color: var(--pri);
-  box-shadow: 0 6px 18px rgba(255, 69, 0, 0.12);
-}
-
-.hosp-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  user-select: none;
-}
-.hosp-header-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-  min-height: var(--control-min-height);
-  padding: 0;
+.directory .hosp-map-placeholder {
+  background: var(--paper);
   border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  border-radius: 22px;
 }
-.hosp-header-toggle:focus-visible,
-.hosp-fav-btn:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-.hosp-fav-btn {
-  position: relative;
-  z-index: 1;
-  min-width: var(--control-min-height);
-  min-height: var(--control-min-height);
-  padding: 0;
+#main-content .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-sidebar) {
+  box-shadow: none;
   border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--txt);
-  cursor: pointer;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  background: var(--paper);
+  border-radius: 20px;
+  margin-block: 0;
+  padding: 16px;
+  backdrop-filter: none;
 }
-.hosp-fav-btn.active {
-  transform: scale(1.05);
+#main-content .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-stage) {
+  margin-left: 0;
 }
-.hosp-header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.hosp-toggle-icon {
-  color: var(--pri);
-  font-size: 0.75rem;
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: rgba(255, 69, 0, 0.08);
-}
-.hosp-toggle-icon.expanded {
-  transform: rotate(180deg);
-}
-
-.hosp-details {
-  padding: 0 16px 14px 16px;
-  border-top: 1px solid var(--bd);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  animation: hospDetailsFadeIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-@keyframes hospDetailsFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.hosp-name {
-  font-size: 1.1rem;
-  font-weight: bold;
-  margin: 0;
-  color: var(--txt);
-  flex: 1;
-  min-width: 0;
-}
-.hosp-detail-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 0.85rem;
-  color: var(--txt);
-  opacity: 0.7;
-  line-height: 1.4;
-  margin: 0;
-}
-.hosp-location-note {
-  margin: 0 0 10px;
-  padding-left: 10px;
-  border-left: 2px solid var(--pri);
-  color: var(--txt-muted);
-  font-size: 0.82rem;
-  line-height: 1.65;
-}
-.hosp-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--pri);
-}
-.hosp-link {
-  text-decoration: none;
-  color: inherit;
-  transition: 0.2s;
-  display: flex;
-  align-items: center;
-  min-height: var(--control-min-height);
-}
-
-.hosp-tag {
-  font-size: 0.75rem;
-  font-weight: bold;
-  padding: 4px 8px;
-  border: 1px solid var(--bd);
-  background: rgba(128, 128, 128, 0.05);
-  color: var(--pri);
-  border-radius: 6px;
-  white-space: nowrap;
-}
-.hosp-call-btn {
-  padding: 10px 15px;
-  font-size: 0.9rem;
-  font-weight: bold;
-  border: 1px solid var(--pri);
-  color: var(--pri);
-  text-decoration: none;
-  transition: 0.2s;
-  border-radius: 8px;
-  background: transparent;
-  text-align: center;
-  margin-top: 6px;
-  display: block;
-  min-height: var(--control-min-height);
-}
-
-@media (max-width: 768px) {
-  /* 🌟 Mobile Optimizations for App-like feel */
-  .hosp-page-wrapper {
-    padding-top: 0;
-  }
-
-  .hosp-hero h1 {
-    font-size: 2.35rem;
-  }
-
-  .hosp-workspace {
-    grid-template-columns: 1fr;
-  }
-
-  .hosp-filter-panel {
-    position: static;
-    padding: 12px;
-  }
-
-  .hosp-alert-box {
-    padding: 10px 12px; /* #16: 確保提示訊息可見 */
-    margin-bottom: 10px;
-    font-size: 0.8rem;
-  }
-
-  .hosp-filter-row {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .hosp-select {
-    padding: 6px 10px; /* 縮小輸入框高度 */
-    font-size: 0.9rem;
-  }
-
-  .hosp-label {
-    margin-bottom: 0px;
-  }
-
-  .hosp-card {
-    padding: 0;
-    border-radius: 12px;
-  }
-
-  .hosp-header {
-    padding: 8px 14px;
-    gap: 8px;
-  }
-
-  .hosp-header-toggle {
-    gap: 8px;
-  }
-
-  .hosp-header-right {
-    gap: 6px;
-  }
-
-  .hosp-name {
-    font-size: 0.95rem;
-  }
-
-  .hosp-details {
-    padding: 10px 14px 12px 14px;
-    gap: 6px;
-  }
-
-  .hosp-detail-row {
-    font-size: 0.8rem;
-  }
-
-  .hosp-icon {
-    width: 12px;
-    height: 12px;
-    margin-top: 1px;
-  }
-
-  /* #2: 撥打電話按鈕 touch target ≥ 44px（WCAG 建議） */
-  .hosp-call-btn {
-    width: 100%;
-    padding: 10px 16px;
-    min-height: 44px;
-    font-size: 0.85rem;
-    margin-top: 4px;
-  }
-
-  .hosp-tag {
-    font-size: 0.7rem;
-    padding: 2px 6px;
-  }
-
-  .hosp-toggle-icon {
-    width: 20px;
-    height: 20px;
-    font-size: 0.7rem;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .hosp-card:hover {
-    border-color: var(--pri);
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-  }
-  .hosp-header-toggle:hover {
-    background: rgba(255, 69, 0, 0.03);
-  }
-  .hosp-link:hover {
-    color: var(--pri);
-  }
-  .hosp-call-btn:hover {
-    background: var(--pri);
-    color: #fff;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hosp-card,
-  .hosp-select,
-  .hosp-header-toggle,
-  .hosp-toggle-icon,
-  .hosp-link,
-  .hosp-call-btn,
-  .hosp-fav-btn,
-  .hosp-details {
-    transition: none;
-    animation: none;
-  }
-  .hosp-fav-btn.active {
-    transform: none;
-  }
-}
-/* 醫療資訊維持嚴謹可掃讀的清單感，地圖與聯絡資料不受影響。 */
-.hosp-page-wrapper,
-.hosp-filter-panel,
-.hosp-alert-box,
-.hosp-card,
-.hosp-empty {
-  border-radius: 0;
+#main-content .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-body) {
   box-shadow: none;
+  border-radius: 20px;
 }
-
-.hosp-hero h1,
-.hosp-list-heading h2,
-.hosp-card h2 {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.03em;
-}
-
-.hosp-filter-panel,
-.hosp-card {
-  background-image: none;
-}
-
-.hosp-search,
-.hosp-select,
-.hosp-filter-panel button,
-.hosp-card a {
-  border-radius: 2px;
-  box-shadow: none;
-}
-
-/* 醫院名單採可掃讀的服務清單，篩選與展開資訊不再被卡片框切碎。 */
-.hosp-hero {
-  padding: 32px 0;
-  border-width: 1px 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.hosp-workspace {
-  gap: 32px;
-}
-
-.hosp-filter-panel {
-  padding: 18px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.hosp-search,
-.hosp-select {
-  border-width: 0 0 1px;
-  border-radius: 0;
-  background: transparent;
-}
-
-.hosp-alert-box,
-.hosp-empty {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.hosp-list {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-}
-
-.hosp-card,
-.hosp-card.expanded {
-  counter-increment: hospital;
-  border-width: 0 0 1px;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.hosp-header::before {
-  content: counter(hospital, decimal-leading-zero);
-  align-self: center;
-  margin-right: 12px;
-  color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 850;
-  letter-spacing: 0.08em;
-}
-
-.hosp-card.expanded {
-  border-color: var(--pri);
-}
-
-.hosp-header {
-  padding: 18px 0;
-}
-
-.hosp-header-toggle {
-  min-height: 36px;
-}
-
-.hosp-fav-btn,
-.hosp-toggle-icon,
-.hosp-tag,
-.hosp-call-btn {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.hosp-toggle-icon {
-  background: transparent;
-  border: 1px solid var(--bd);
-}
-
-.hosp-details {
-  padding: 14px 0 20px;
-  background: transparent;
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .hosp-card:hover,
-  .hosp-card.expanded:hover {
-    border-color: var(--pri);
-    box-shadow: none;
+@media (min-width: 1024px) {
+  #main-content .directory :deep(.hospital-unified-map:not(:fullscreen)) {
+    grid-template-columns: clamp(345px, 28vw, 480px) minmax(0, 1fr);
+    gap: 16px;
   }
-
-  .hosp-header-toggle:hover {
-    background: transparent;
-    color: var(--pri);
+  .directory :deep(.unified-map-search input) {
+    flex: 1 1 120px;
+    min-width: 0;
   }
-}
-
-@media (max-width: 768px) {
-  .hosp-hero,
-  .hosp-filter-panel {
-    padding: 20px 0;
-  }
-
-  .hosp-card {
-    border-radius: 0;
-  }
-
-  .hosp-header,
-  .hosp-details {
-    padding-left: 0;
-    padding-right: 0;
-  }
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .hosp-card:hover {
-    transform: none;
-    box-shadow: none;
-  }
-}
-/* 醫療名錄保留篩選、展開與電話的清楚操作層級。 */
-.hosp-page-wrapper {
-  padding: 0 18px 18px;
-}
-.hosp-hero {
-  padding-block: 12px 14px;
-  margin-bottom: 12px;
-}
-.hosp-hero h1 {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(2rem, 4.5vw, 3.5rem);
-  line-height: 1.3;
-}
-.hosp-workspace {
-  gap: 18px;
-}
-.hosp-alert-box {
-  padding: 10px 0;
-  margin-bottom: 12px;
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-}
-.hosp-filter-panel {
-  padding-block: 12px;
-  border-radius: 0;
-  box-shadow: none;
-}
-.hosp-document-meta {
-  margin-bottom: 10px;
-  padding-bottom: 10px;
-}
-.hosp-search-group,
-.hosp-filter-row {
-  margin-bottom: 10px;
-}
-.hosp-count-row {
-  padding-top: 9px;
-}
-.hosp-list-heading {
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-}
-.hosp-search,
-.hosp-select {
-  border: 1px solid var(--bd);
-  border-radius: 2px;
-  min-height: 44px;
-}
-.hosp-header {
-  padding-block: 10px;
-}
-.hosp-header-toggle,
-.hosp-fav-btn {
-  min-height: 44px;
-}
-.hosp-fav-btn {
-  min-width: 44px;
-  border: 1px solid transparent;
-  color: var(--txt);
-  transition:
-    color 0.16s ease-out,
-    background-color 0.16s ease-out,
-    border-color 0.16s ease-out,
-    transform 0.16s ease-out;
-}
-.hosp-fav-btn.active {
-  border-color: #e91e63;
-  background: rgba(233, 30, 99, 0.08);
-  color: #e91e63;
-  box-shadow: none;
-}
-.hosp-name {
-  font-family: var(--font-heading-zh);
-  line-height: 1.5;
-}
-.hosp-call-btn {
-  border: 1px solid var(--txt);
-  border-radius: 2px;
-  min-height: 44px;
-  padding: 10px 14px;
-}
-.hosp-link {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
-}
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
-}
-
-@media (max-width: 768px) {
-  .hosp-page-wrapper {
-    padding: 0 14px 12px;
-  }
-
-  .hosp-document-meta {
-    margin-bottom: 8px;
-    padding-bottom: 8px;
-  }
-
-  .hosp-hero,
-  .hosp-filter-panel {
-    padding-block: 10px;
-  }
-
-  .hosp-hero {
-    margin-bottom: 8px;
-  }
-
-  .hosp-workspace {
-    gap: 12px;
-  }
-
-  .hosp-alert-box {
-    padding-block: 8px;
-    margin-bottom: 8px;
-  }
-
-  .hosp-search-group,
-  .hosp-filter-row {
-    margin-bottom: 8px;
-  }
-
-  .hosp-filter-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .hosp-count-row {
-    padding-top: 8px;
-  }
-
-  .hosp-list-heading {
-    margin-bottom: 4px;
-    padding-bottom: 7px;
-  }
-
-  .hosp-header {
-    padding-block: 8px;
-  }
-
-  .hosp-details {
-    padding-top: 8px;
-    padding-bottom: 10px;
-  }
-}
-/* 共用一組搜尋與篩選，接續地圖工具列，避免同頁重複展示。 */
-.hosp-intro {
-  display: block;
-  margin-bottom: 8px;
-}
-.hosp-intro .hosp-hero {
-  margin: 0;
-  max-width: none;
-}
-.hosp-intro .hosp-hero p {
-  max-width: none;
-}
-:global(#main-content .hosp-page-wrapper .hosp-intro .hosp-hero) {
-  padding-bottom: 0 !important;
-}
-.hosp-intro .hosp-filter-panel {
-  position: static;
-  min-width: 0;
-}
-.hosp-workspace {
-  display: block;
-}
-.hosp-list-panel {
-  min-width: 0;
-}
-@media (max-width: 767px) {
-  .hosp-intro {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    margin-bottom: 8px;
-  }
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .hosp-intro .hosp-filter-panel {
-    display: grid;
-    grid-template-columns: minmax(180px, 1.4fr) minmax(260px, 1.2fr) auto;
-    gap: 8px 12px;
-    padding: 8px 0;
-    border-width: 1px 0;
-  }
-  .hosp-filter-panel .hosp-alert-box,
-  .hosp-filter-panel .hosp-count-row {
-    grid-column: 1 / -1;
-  }
-  .hosp-filter-panel .hosp-alert-box {
-    margin: 0;
-    padding: 4px 0;
-    border: 0;
-    font-size: 12px;
-  }
-  .hosp-alert-box .text-content {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    align-items: baseline;
-  }
-  .hosp-alert-box strong {
-    margin: 0;
-  }
-  .hosp-filter-panel .hosp-search-group,
-  .hosp-filter-panel .hosp-filter-row {
-    margin: 0;
-  }
-  .hosp-filter-panel .hosp-filter-actions {
-    align-self: end;
-    margin: 0;
-  }
-  .hosp-filter-panel .hosp-count-row {
-    padding-top: 4px;
-  }
-}
-@media (min-width: 768px) and (max-width: 1099px) and (hover: hover) and (pointer: fine) {
-  .hosp-intro .hosp-filter-panel {
-    grid-template-columns: minmax(180px, 1fr) minmax(260px, 1fr);
-  }
-  .hosp-filter-panel .hosp-filter-actions {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 767px), (pointer: coarse) {
-  .hosp-header-toggle {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .hosp-header-right {
-    justify-content: space-between;
-  }
-  .hosp-name {
-    width: 100%;
+  .directory :deep(.unified-map-search button) {
+    flex: 0 0 auto;
   }
 }
 </style>
-
 <style scoped>
-.hosp-sidebar-filter-details > summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
+.hosp-sidebar-filter-details summary {
   cursor: pointer;
-  font-size: 14px;
+  min-height: 44px;
   font-weight: 700;
-  border-bottom: 1px solid var(--bd);
+  font-size: 15px;
 }
-.hosp-sidebar-filters {
-  position: static !important;
-  display: block !important;
-  padding: 0 !important;
-  border: 0 !important;
-  background: transparent;
-}
-.hosp-sidebar-filters .hosp-alert-box {
-  padding: 8px 0;
-  margin: 0 0 10px;
-  border: 0;
-  font-size: 11px;
-  line-height: 1.55;
-}
-.hosp-sidebar-filters .hosp-alert-box .text-content {
-  display: block;
-}
-.hosp-sidebar-filters .hosp-alert-box .text-content > span {
-  display: block;
-}
-.hosp-sidebar-filters .hosp-filter-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0 0 10px;
-}
-.hosp-sidebar-filters .hosp-select {
-  font-size: 14px;
-  padding: 8px 26px 8px 8px;
-  min-height: 44px;
-}
-.hosp-sidebar-filters .hosp-filter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  margin: 0;
-}
-.hosp-sidebar-filters .hosp-filter-actions label {
-  font-size: 13px;
-}
-.hosp-sidebar-filters .hosp-filter-actions button {
-  min-height: 44px;
-  padding: 6px 10px;
-  font-size: 13px;
-}
-.hosp-sidebar-filters .hosp-count-row {
-  padding-top: 6px;
-  margin-bottom: 0;
-}
-.hosp-sidebar-directory .hosp-list-heading {
-  padding: 0;
-  margin-bottom: 8px;
-  font-size: 12px;
-  gap: 8px;
-}
-.hosp-sidebar-directory .hosp-header {
-  padding: 10px 0;
-  gap: 6px;
-}
-.hosp-sidebar-directory .hosp-header::before {
-  display: none;
-}
-.hosp-sidebar-directory .hosp-header-toggle {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.hosp-sidebar-directory .hosp-name {
-  font-size: 14px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.hosp-sidebar-directory .hosp-header-right {
-  justify-content: flex-start;
-  gap: 6px;
-}
-.hosp-sidebar-directory .hosp-tag {
-  font-size: 11px;
-}
-.hosp-sidebar-directory .hosp-fav-btn {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  background: transparent;
-  border: 0;
+.hosp-sidebar-filter-details summary span {
+  font-weight: 500;
   color: var(--txt-muted);
-  text-shadow: none;
-  filter: none;
-}
-.hosp-sidebar-directory .hosp-fav-btn.active {
-  color: var(--pri);
-}
-.hosp-sidebar-directory .hosp-details {
-  padding: 8px 0 12px;
   font-size: 13px;
-}
-.hosp-sidebar-directory .hosp-empty {
-  padding: 14px 0;
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .hosp-sidebar-filter-details > summary {
     display: none;
   }
 }
-</style>
-
-<style scoped>
-.hosp-filter-actions,
-.hosp-mobile-map-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-.hosp-mobile-map-actions {
-  margin-top: 0;
-  gap: 6px;
-}
-.hosp-mobile-map-actions strong {
-  margin-right: auto;
-  font-size: 13px;
-}
-.hosp-map-picker {
+.hosp-filter-row {
   display: grid;
-  gap: 4px;
-  margin-top: 8px;
-  font-size: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 2px;
 }
-.hosp-map-picker select,
-.hosp-map-picker input {
-  width: 100%;
+.hosp-select-group {
+  position: relative;
   min-width: 0;
+}
+.hosp-label {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.hosp-select {
+  display: block;
+  width: 100%;
   min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--bd);
   background: var(--card-bg-solid);
   color: var(--txt);
+  border: 1px solid var(--bd);
+  border-radius: 12px;
   font: inherit;
+  font-size: 16px;
+  padding: 6px 25px 6px 10px;
+  appearance: none;
 }
-.hosp-map-empty {
-  padding: 16px 0;
+.hosp-select:disabled {
+  opacity: 0.6;
+}
+.hosp-select-icon {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  pointer-events: none;
+  font-size: 10px;
+}
+.hosp-filter-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 4px;
 }
 .hosp-filter-actions label {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-}
-.hosp-filter-actions button,
-.hosp-mobile-map-actions button,
-.hosp-empty button {
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font: inherit;
   cursor: pointer;
 }
-.hosp-mobile-map iframe {
-  width: 100%;
-  height: clamp(220px, 60vw, 270px);
-  border: 0;
-  pointer-events: none;
-}
-.hosp-mobile-map iframe.interactive {
-  pointer-events: auto;
-}
-.hosp-mobile-map p {
+.hosp-alert-box,
+.hosp-count-row {
+  display: flex;
+  gap: 6px;
   font-size: 12px;
-  margin: 8px 0;
+  color: var(--txt-muted);
+  line-height: 1.6;
+  margin: 5px 0;
 }
-.hosp-map-section {
-  scroll-margin-top: 80px;
+.hosp-alert-box .icon {
+  display: none;
 }
-@media (max-width: 767px), (pointer: coarse) {
-  .hosp-filter-actions {
-    font-size: 13px;
-  }
-  .hosp-map-section {
-    scroll-margin-top: 12px;
-  }
+.hosp-alert-box strong {
+  color: var(--txt);
+  margin-right: 6px;
+}
+.hosp-count-row:empty {
+  display: none;
 }
 </style>
-
 <style scoped>
+.hosp-list-heading {
+  margin: 0 0 8px;
+  gap: 4px;
+}
+.hosp-list-heading strong {
+  font-weight: 500;
+  font-size: 12px;
+}
+.hosp-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+#main-content .directory .hosp-card {
+  min-width: 0;
+  background: var(--card-bg-solid);
+  border: 1px solid transparent;
+  border-radius: 16px;
+  box-shadow: none;
+  padding: 0 12px;
+  margin: 0;
+  scroll-margin: 10px;
+}
+#main-content .directory .hosp-card.selected {
+  border-color: var(--pri);
+}
+.hosp-header-toggle {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-height: 54px;
+  min-width: 0;
+  text-align: left;
+  padding: 10px 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+.hosp-name {
+  font: 700 16px/1.5 var(--font-body-zh);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hosp-header-right {
+  gap: 5px;
+  font-size: 13px;
+  color: var(--txt-muted);
+}
+.hosp-toggle-icon {
+  display: inline-flex;
+}
+.hosp-toggle-icon.expanded {
+  transform: rotate(180deg);
+}
+.directory .hosp-header .hosp-fav-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  background: transparent;
+  border: 0;
+  color: var(--txt-muted);
+  cursor: pointer;
+}
+.directory .hosp-header .hosp-fav-btn.active {
+  color: var(--pri);
+}
+.hosp-expansion-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.hosp-details {
+  padding: 12px 0;
+  border-top: 1px solid var(--bd);
+  font-size: 14px;
+}
+.hosp-detail-row {
+  gap: 6px;
+  margin: 9px 0;
+  flex-wrap: wrap;
+  color: var(--txt);
+}
+.hosp-link {
+  min-height: var(--control-min-height);
+  flex-wrap: nowrap;
+  text-underline-offset: 4px;
+}
+.hosp-icon {
+  width: 17px;
+  flex: none;
+  color: var(--pri);
+}
+.hosp-phone {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .hosp-record-facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px 10px;
-  margin: 6px 0 12px;
-  font-size: 13px;
+  gap: 6px 10px;
+  margin: 14px 0 0;
+  border-top: 1px solid var(--bd);
+  padding-top: 10px;
   line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.hosp-record-facts:empty {
-  display: none;
 }
 .hosp-record-facts dt {
   color: var(--txt-muted);
@@ -1932,52 +1125,113 @@ useHead({
   margin: 0;
   white-space: pre-line;
 }
-.hosp-map-focus {
-  min-height: 44px;
-}
-.hosp-name,
-.hosp-link {
-  overflow-wrap: anywhere;
+.hosp-empty {
+  padding: 12px 0;
 }
 </style>
-
 <style scoped>
-.hosp-sidebar-directory .hosp-card.selected {
-  box-shadow: inset 3px 0 var(--pri);
-}
-</style>
-
-<style scoped>
-/* 閱讀與服務操作的回饋，保留原有資料及判斷規則。 */
-
-.hosp-expansion {
+.call-plan,
+.call-plan ol {
   display: grid;
-  grid-template-rows: 1fr;
+  gap: 18px;
+  grid-template-columns: 1fr 3fr;
 }
-.hosp-expansion-inner {
-  min-height: 0;
-  overflow: hidden;
+.call-plan {
+  margin-top: 24px;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--bd);
 }
-.hosp-expansion .hosp-details {
-  animation: none;
+.call-plan h2 {
+  font: 700 clamp(20px, 1.6vw, 32px)/1.5 var(--font-heading-zh);
+  margin: 5px 0;
 }
-.hospital-panel-enter-active,
-.hospital-panel-leave-active {
-  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1);
+.call-name {
+  font-size: 14px;
+  margin: 0;
 }
-.hosp-expansion.hospital-panel-enter-from,
-.hosp-expansion.hospital-panel-leave-to {
-  grid-template-rows: 0fr;
+.call-plan ol {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: call;
 }
-.hosp-header-toggle[aria-expanded='true'] .hosp-toggle-icon {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: white;
+.call-plan li {
+  background: var(--paper);
+  padding: 18px;
+  border-radius: 16px;
+  font-size: 15px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .hospital-panel-enter-active,
-  .hospital-panel-leave-active {
-    transition: none;
+.call-plan strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 17px;
+}
+.call-plan strong::before {
+  counter-increment: call;
+  content: counter(call, decimal-leading-zero);
+  margin-right: 10px;
+  color: var(--pri);
+  font-size: 14px;
+}
+</style>
+<style scoped>
+@media (max-width: 1000px) {
+  .call-plan {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .coverage div {
+    gap: 6px;
+  }
+}
+@media (max-width: 767px) {
+  .coverage {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .coverage dt {
+    font-size: 13px;
+  }
+  .coverage dd {
+    font-size: 19px;
+  }
+  .phone-note {
+    display: block;
+    font-size: 14px;
+    margin: 8px 0 12px;
+  }
+  .phone-note strong {
+    padding: 0;
+    background: none;
+    margin-right: 6px;
+  }
+  .call-plan ol {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .call-plan li {
+    padding: 14px;
+  }
+  .call-plan strong {
+    margin: 0;
+  }
+  #main-content .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-sidebar) {
+    padding: 10px;
+  }
+  .hosp-filter-actions {
+    font-size: 13px;
+  }
+}
+</style>
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .hosp-toggle-icon {
+    transition: transform var(--motion-duration-ui) var(--motion-ease-out);
+  }
+  .hosp-card {
+    transition: border-color var(--motion-duration-ui) var(--motion-ease-out);
   }
 }
 </style>

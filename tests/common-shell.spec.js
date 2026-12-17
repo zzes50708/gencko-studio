@@ -23,11 +23,10 @@ describe('Phase 1 共用殼層 contract', () => {
     )
   })
 
-  it('Lightbox 直接更新 compositor 屬性、繼承放手速度並保留雙側安全區', () => {
+  it('Lightbox updates compositor properties during drag and preserves safe-area padding', () => {
     expect(lightbox).toContain('canvas.value.style.transform =')
     expect(lightbox).toContain('canvas.value.style.opacity =')
     expect(lightbox).toContain('gesture.settle(0, velocity)')
-    expect(lightbox).not.toContain('will-change:')
     expect(lightbox).toMatch(
       /\.lightbox-overlay\s*\{[\s\S]*?padding:\s*env\(safe-area-inset-top, 0px\)\s+env\(safe-area-inset-right, 0px\)\s+env\(safe-area-inset-bottom, 0px\)\s+env\(safe-area-inset-left, 0px\)/
     )
@@ -36,8 +35,10 @@ describe('Phase 1 共用殼層 contract', () => {
   it('Toast 使用狀態公告與只動 opacity/transform 的短 transition', () => {
     expect(toast).toContain('role="status"')
     expect(toast).toContain('aria-live="polite"')
+    expect(toast).toContain(':data-visible="show"')
+    expect(toast).not.toContain('<Transition')
     expect(toast).toMatch(
-      /\.toast-anim-enter-active,[\s\S]*?transition:\s*opacity var\(--motion-duration-ui\) var\(--motion-ease-out\),\s*transform var\(--motion-duration-ui\) var\(--motion-ease-out\)/
+      /transition:\s*opacity var\(--motion-duration-fast\) var\(--motion-ease-out\),\s*transform var\(--motion-duration-fast\) var\(--motion-ease-out\)/
     )
   })
 })

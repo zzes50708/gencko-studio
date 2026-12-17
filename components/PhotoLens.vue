@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 
 // 採用 Inspira UI Lens 的圓形遮罩與游標原點縮放；觸控裝置不綁定滑鼠事件。
@@ -14,67 +14,82 @@ const props = withDefaults(
 )
 const enabled = useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')
 const hovering = ref(false)
-const lensFailed = ref(false)
-const position = ref({ x: 0, y: 0 })
+const activated = ref(false)
+const loadedSource = ref('')
+const overlay = ref<HTMLElement | null>(null)
+const zoomImage = ref<HTMLImageElement | null>(null)
+let frame = 0
+let point: { target: HTMLElement; x: number; y: number } | null = null
+
 function move(event: MouseEvent) {
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  position.value = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  point = { target: event.currentTarget as HTMLElement, x: event.clientX, y: event.clientY }
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    if (!point || !overlay.value) return
+    const rect = point.target.getBoundingClientRect()
+    overlay.value.style.setProperty('--lens-x', (point.x - rect.left) + 'px')
+    overlay.value.style.setProperty('--lens-y', (point.y - rect.top) + 'px')
+  })
 }
+
+function onImageLoad(event: Event) {
+  if (event.target === zoomImage.value) loadedSource.value = props.src
+}
+
+function leave() {
+  hovering.value = false
+  cancelAnimationFrame(frame)
+  frame = 0
+  point = null
+}
+
 const listeners = computed(() =>
   enabled.value
     ? {
         mouseenter: (event: MouseEvent) => {
-          move(event)
+          activated.value = true
           hovering.value = true
+          move(event)
         },
         mousemove: move,
-        mouseleave: () => {
-          hovering.value = false
-        }
+        mouseleave: leave
       }
     : {}
 )
-const origin = computed(() => `${position.value.x}px ${position.value.y}px`)
-const mask = computed(
-  () =>
-    `radial-gradient(circle ${props.lensSize / 2}px at ${origin.value}, black 100%, transparent 100%)`
-)
-watch(enabled, () => {
-  hovering.value = false
+watch(enabled, (value) => {
+  if (value) return
+  leave()
+  activated.value = false
+  loadedSource.value = ''
 })
-watch(
-  () => props.src,
-  () => {
-    hovering.value = false
-    lensFailed.value = false
-  }
-)
+watch(() => props.src, () => { loadedSource.value = '' }, { flush: 'sync' })
+onBeforeUnmount(leave)
 </script>
 
 <template>
   <div class="photo-lens" :data-lens-enabled="enabled" v-on="listeners">
     <slot />
-    <Transition name="photo-lens-focus">
-      <div
-        v-if="enabled && hovering && !lensFailed"
-        class="photo-lens__overlay"
-        aria-hidden="true"
-        :style="{ maskImage: mask, WebkitMaskImage: mask, transformOrigin: origin }"
-      >
-        <div
-          class="photo-lens__zoom"
-          :style="{ transform: `scale(${zoomFactor})`, transformOrigin: origin }"
-        >
-          <img
-            :src="src"
-            alt=""
-            draggable="false"
-            :style="{ objectFit: fit }"
-            @error="lensFailed = true"
-          />
-        </div>
+    <div
+      v-if="enabled && activated"
+      ref="overlay"
+      class="photo-lens__overlay"
+      :data-visible="hovering && loadedSource === src"
+      :style="{ '--lens-radius': (lensSize / 2) + 'px' }"
+      aria-hidden="true"
+    >
+      <div class="photo-lens__zoom" :style="{ scale: zoomFactor }">
+        <img
+          :key="src"
+          ref="zoomImage"
+          :src="src"
+          alt=""
+          draggable="false"
+          :style="{ objectFit: fit }"
+          @load="onImageLoad"
+        />
       </div>
-    </Transition>
+    </div>
   </div>
 </template>
 
@@ -93,6 +108,24 @@ watch(
 }
 .photo-lens__overlay {
   overflow: hidden;
+  mask-image: radial-gradient(
+    circle var(--lens-radius) at var(--lens-x, 50%) var(--lens-y, 50%),
+    black 100%,
+    transparent 100%
+  );
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-out),
+    visibility 0s linear var(--motion-duration-fast);
+}
+.photo-lens__overlay[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.photo-lens__zoom {
+  transform-origin: var(--lens-x, 50%) var(--lens-y, 50%);
 }
 .photo-lens__zoom img {
   display: block;
@@ -101,28 +134,9 @@ watch(
   max-width: none;
   max-height: none;
 }
-.photo-lens-focus-enter-active,
-.photo-lens-focus-leave-active {
-  transition:
-    opacity 180ms ease,
-    transform 180ms var(--motion-ease-out);
-}
-.photo-lens-focus-enter-from {
-  opacity: 0;
-  transform: scale(0.58);
-}
-.photo-lens-focus-leave-to {
-  opacity: 0;
-  transform: scale(0.8);
-}
 @media (prefers-reduced-motion: reduce) {
-  .photo-lens-focus-enter-active,
-  .photo-lens-focus-leave-active {
+  .photo-lens__overlay {
     transition: none;
-  }
-  .photo-lens-focus-enter-from,
-  .photo-lens-focus-leave-to {
-    transform: none;
   }
 }
 </style>

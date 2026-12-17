@@ -1,3 +1,4 @@
+import { showNotice } from '~/utils/brand-dialog'
 import { useMainStore } from '~/stores/useMainStore'
 import { readOAuthFailure } from '~/utils/line-login'
 
@@ -37,7 +38,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (failure) {
       const url = new URL(failure.url)
       await router.replace(url.pathname + url.search + url.hash)
-      window.alert(failure.message)
+      showNotice(failure.message)
     }
   })
   nuxtApp.vueApp.onUnmount(() => {

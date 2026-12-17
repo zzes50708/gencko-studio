@@ -1,4 +1,6 @@
 <script setup>
+import { GENES_DB } from '~/utils/genes-db'
+import { GENE_ALIASES } from '~/utils/gene-reference'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { geneInheritanceSummary, reviewedGeneContent } from '~/utils/reviewed-gene-content'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
@@ -19,6 +21,21 @@ onMounted(() => {
 })
 
 const geneName = computed(() => String(route.params.id || '').trim())
+const entry = computed(() => {
+  for (const [species, groups] of Object.entries(GENES_DB)) {
+    for (const [mode, names] of Object.entries(groups)) {
+      const index = names.indexOf(geneName.value)
+      if (index >= 0)
+        return {
+          species,
+          mode,
+          related: [...names.slice(index + 1), ...names.slice(0, index)].slice(0, 3)
+        }
+    }
+  }
+  return null
+})
+const aliases = computed(() => GENE_ALIASES[geneName.value] || [])
 const zeroGeneNote = computed(() =>
   geneName.value === '零'
     ? '購買或配對前，請確認 Zero 與無紋的個體紀錄及繁殖者採用的遺傳模型。'
@@ -272,7 +289,7 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 </script>
 
 <template>
-  <div class="site-document-page gene-detail-wrapper">
+  <div class="site-document-page folio">
     <div
       v-if="isHydrated && pending"
       class="detail-read-state"
@@ -285,7 +302,9 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
     <div v-else-if="geneError" class="gene-load-error" role="alert">
       <h2>基因資料暫時無法載入</h2>
       <p>請稍後重試，或返回圖鑑。</p>
-      <button type="button" @click="refreshGene()">重新載入</button>
+      <button class="btn-app btn-app--secondary" type="button" @click="refreshGene()">
+        重新載入
+      </button>
       <TheBackButton fallback="/genes" text="返回圖鑑列表" />
     </div>
     <div
@@ -302,12 +321,34 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
       />
     </div>
 
-    <div v-else class="gene-container">
-      <header class="gene-title-row">
-        <h1 class="gene-title">{{ viewingGene.Name }}</h1>
+    <div v-else class="entry">
+      <header class="mast">
+        <div class="identity">
+          <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <g v-for="n in 10" :key="n" :transform="'rotate(' + n * 18 + ' 50 50)'">
+              <ellipse cx="50" cy="50" rx="22" ry="46" stroke="currentColor" stroke-width="1.3" />
+            </g>
+          </svg>
+          <div>
+            <p class="kicker">
+              GENCKO　/　基因圖鑑
+              <template v-if="entry">　·　{{ entry.species }}　·　{{ entry.mode }}</template>
+            </p>
+            <h1 class="gene-title">{{ viewingGene.Name }}</h1>
+            <p v-if="aliases.length" class="aliases">{{ aliases.join('　/　') }}</p>
+          </div>
+        </div>
+        <nav class="gene-tool-nav" aria-label="基因詞條工具">
+          <div class="gene-tools-actions">
+            <TheBackButton fallback="/genes" text="返回圖鑑" />
+            <NuxtLink no-prefetch to="/calculator" class="btn-app btn-app--primary">
+              前往基因計算機
+            </NuxtLink>
+          </div>
+        </nav>
       </header>
       <aside v-if="geneWarningText" class="warn-box" aria-labelledby="gene-warning-title">
-        <span class="warn-icon" aria-hidden="true">⚠️</span>
+        <span class="warn-icon" aria-hidden="true">!</span>
         <div>
           <h2 id="gene-warning-title" class="gene-section-title">警語</h2>
           <span class="warn-text">{{ geneWarningText }}</span>
@@ -317,15 +358,15 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
       <section class="gene-summary" aria-label="詞條速讀">
         <dl class="gene-facts">
           <div>
-            <dt>外觀辨識與簡述</dt>
+            <dt data-number="01">外觀辨識與簡述</dt>
             <dd class="brief-txt">{{ brief || '本詞條尚未提供外觀簡述。' }}</dd>
           </div>
           <div>
-            <dt>遺傳資訊</dt>
+            <dt data-number="02">遺傳資訊</dt>
             <dd>{{ inheritance || '本詞條未單獨標示遺傳模式。' }}</dd>
           </div>
           <div>
-            <dt>判讀限制</dt>
+            <dt data-number="03">判讀限制</dt>
             <dd>
               外觀、成年發色與帶因狀態需配合來源及繁殖紀錄確認。資料不足時，健康風險仍待確認。
             </dd>
@@ -333,21 +374,16 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
         </dl>
       </section>
 
-      <nav class="gene-tool-nav" aria-label="基因詞條工具">
-        <div class="gene-tools-actions">
-          <TheBackButton fallback="/genes" text="返回圖鑑" />
-          <NuxtLink no-prefetch to="/calculator" class="btn-app btn-app--primary">
-            前往基因計算機
-          </NuxtLink>
-        </div>
-      </nav>
-
-      <div class="content-card">
-        <div class="gene-layout" :class="{ 'gene-layout--text-only': !imageUrl }">
+      <div class="reading" :class="{ solo: !detail && !imageUrl && !viewingGene.DiscoveryYear }">
+        <div
+          v-show="detail || imageUrl || viewingGene.DiscoveryYear"
+          class="gene-layout"
+          :class="{ 'gene-layout--text-only': !imageUrl }"
+        >
           <figure v-if="imageUrl" class="gene-observation">
             <button
               type="button"
-              class="gene-image-button"
+              class="gene-image-button ui-press"
               :aria-label="`放大檢視${viewingGene.Name}外觀範例`"
               @click="
                 store.openLightbox({ Name: viewingGene.Name, ImageURL: viewingGene.ImageURL })
@@ -373,582 +409,313 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
               <h2 class="gene-section-title">詳細敘述</h2>
               <p class="detail-txt">{{ detail }}</p>
             </section>
-
-            <section
-              id="gene-sources"
-              class="gene-sources"
-              tabindex="-1"
-              aria-labelledby="gene-sources-title"
-            >
-              <h2 id="gene-sources-title" class="gene-section-title">資料來源</h2>
-              <div v-if="source.length" class="source-text">
-                <template v-for="(part, index) in source" :key="index">
-                  <a
-                    v-if="part.href"
-                    :href="part.href"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn-app btn-app--text"
-                  >
-                    {{ part.text }}
-                  </a>
-                  <span v-else>{{ part.text }}</span>
-                </template>
-              </div>
-              <p v-else class="source-text">尚未提供資料來源。</p>
-            </section>
           </div>
         </div>
+        <section
+          id="gene-sources"
+          class="references"
+          tabindex="-1"
+          aria-labelledby="gene-sources-title"
+        >
+          <h2 id="gene-sources-title" class="gene-section-title" aria-label="資料來源">
+            資料來源：
+          </h2>
+          <div v-if="source.length" class="source-text">
+            <template v-for="(part, index) in source" :key="index">
+              <a
+                v-if="part.href"
+                :href="part.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="citation"
+              >
+                {{ part.text }}
+              </a>
+              <span v-else>{{ part.text }}</span>
+            </template>
+          </div>
+          <p v-else class="source-text">尚未提供資料來源。</p>
+        </section>
       </div>
+      <section v-if="entry?.related.length" class="related">
+        <h2>同類詞條</h2>
+        <div class="links">
+          <NuxtLink no-prefetch
+            v-for="name in entry.related"
+            :key="name"
+            :to="'/genes/' + encodeURIComponent(name)"
+            class="ui-card"
+          >
+            <span>
+              {{ name }}
+              <small>{{ GENE_ALIASES[name]?.[0] }}</small>
+            </span>
+            <span aria-hidden="true">↗</span>
+          </NuxtLink>
+        </div>
+      </section>
     </div>
   </div>
 </template>
-
 <style scoped>
-.gene-observation {
+.folio {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  color: var(--txt);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  overflow-wrap: anywhere;
+}
+.entry,
+.reading,
+.identity,
+.gene-layout,
+.gene-text-content,
+.references,
+.mast > * {
   min-width: 0;
+}
+.mast,
+.identity,
+.gene-tools-actions,
+.warn-box,
+.links a {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.folio .gene-tools-actions :deep(.nav-action-row) {
+  width: auto;
   margin: 0;
-  align-self: start;
-  flex: 0 0 42%;
-  width: 42%;
+}
+#main-content .folio .gene-layout .gene-text-content {
+  max-width: none;
+  margin: 0;
+}
+.mast {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.identity svg {
+  width: clamp(66px, 7vw, 116px);
+  color: var(--pri);
+  flex: none;
+}
+.kicker,
+.gene-facts dt::before {
+  font: 700 12px/1.6 var(--font-body-zh);
+  letter-spacing: 0.1em;
+  color: var(--pri);
+  margin: 0;
+}
+.folio .gene-title {
+  margin: 4px 0 !important;
+  line-height: 1.2 !important;
+  font-size: clamp(32px, 3.5vw, 58px) !important;
+}
+.aliases,
+.links small,
+figcaption {
+  color: var(--txt-muted);
+  font-size: 15px;
+  margin: 0;
+}
+.gene-tools-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.warn-box {
+  border-inline-start: 4px solid var(--pri);
+  padding: 16px 20px;
+  background: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  border-radius: 0 16px 16px 0;
+  margin-bottom: 14px;
+  line-height: 1.75;
+}
+.warn-icon {
+  font: italic 700 36px Georgia;
+  color: var(--pri);
+}
+.folio h2 {
+  font: 700 22px/1.5 var(--font-heading-zh);
+  margin: 0 0 12px;
+}
+.warn-box h2 {
+  color: var(--pri);
+  font-size: 18px;
+  margin: 0;
+}
+.gene-facts,
+.links,
+.reading {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+#main-content .folio .gene-facts > div {
+  border: 0;
+  box-shadow: none;
+  background: var(--soft);
+}
+.gene-facts > div,
+.links a {
+  background: var(--soft);
+  border-radius: 20px;
+  padding: clamp(17px, 1.7vw, 32px);
+  min-width: 0;
+}
+.gene-facts dt::before {
+  content: attr(data-number);
+}
+.gene-facts dt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 9px;
+}
+.gene-facts dd,
+.detail-txt,
+.source-text,
+.warn-text {
+  white-space: pre-line;
+  margin: 0;
+  line-height: 1.85;
+  font-size: 16px;
+}
+</style>
+<style scoped>
+.reading {
+  grid-template-columns: minmax(0, min(62%, 880px)) minmax(0, 1fr);
+  gap: 5vw;
+  margin: 32px 0;
+  align-items: start;
+}
+.reading.solo {
+  grid-template-columns: 1fr;
+}
+.detail-txt {
+  font-size: 17px;
+  line-height: 2;
+}
+.references {
+  border-top: 2px solid var(--pri);
+  padding-top: 14px;
+}
+.source-text {
+  color: var(--txt-muted);
+  font-size: 15px;
+}
+.source-text span {
+  display: block;
+  white-space: normal;
+  font-weight: 600;
+  color: var(--txt);
+}
+.citation {
+  margin: 4px 0 20px;
+  text-wrap: pretty;
+  display: block;
+  color: var(--pri);
+  word-break: break-all;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.gene-observation {
+  margin: 0 0 20px;
 }
 .gene-image-button {
   position: relative;
-  display: block;
   width: 100%;
-  min-height: 44px;
-  padding: 6px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--soft);
   cursor: zoom-in;
 }
-.gene-image-button .gene-img {
-  display: block;
+.gene-img {
   width: 100%;
-  margin: 0;
-  max-height: 65vh;
+  max-height: 480px;
   object-fit: contain;
-  border: 0;
-}
-.gene-image-button:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 4px;
 }
 .gene-zoom-label {
   position: absolute;
-  bottom: 10px;
-  right: 10px;
-  padding: 8px 10px;
+  bottom: 14px;
+  right: 14px;
   background: var(--card-bg-solid);
   color: var(--txt);
-  border: 1px solid var(--bd);
-  font-size: 0.75rem;
+  padding: 8px 14px;
+  border-radius: 30px;
 }
-.gene-observation figcaption {
-  margin-top: 8px;
-  color: var(--txt-muted);
-  font-size: 0.75rem;
-  line-height: 1.6;
+.related {
+  border-top: 1px solid var(--bd);
+  padding-top: 22px;
 }
-@media (max-width: 768px) {
-  .gene-observation {
-    flex-basis: auto;
-    width: 100%;
-  }
-}
-@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
-  .gene-observation {
-    position: sticky;
-    top: calc(var(--site-nav-height, 64px) + 16px);
-  }
-  .gene-zoom-label {
-    transition:
-      transform 200ms var(--motion-ease-out),
-      background-color 160ms ease,
-      color 160ms ease;
-  }
-  .gene-image-button:is(:hover, :focus-visible) .gene-zoom-label {
-    transform: translateY(-3px);
-    background: var(--pri-btn);
-    color: white;
-    border-color: var(--pri-btn);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .gene-zoom-label {
-    transition: none;
-  }
-  .gene-image-button:is(:hover, :focus-visible) .gene-zoom-label {
-    transform: none;
-  }
-}
-.gene-detail-wrapper {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding-top: 5px;
-  padding-bottom: 20px;
-}
-
-.gene-tool-nav {
-  display: flex;
+.links a {
   justify-content: space-between;
-  gap: 18px;
-  align-items: center;
-  margin-bottom: 16px;
-  padding: 14px 16px;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-md);
-  background: var(--card-bg);
-}
-.gene-tool-nav > div {
-  display: grid;
-  gap: 3px;
+  font-size: 19px;
   color: var(--txt);
+  font-weight: 700;
+  text-decoration: none;
 }
-.gene-tool-nav span {
-  color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-}
-
-/* 🌟 卡片化內容 (適配日夜變數) */
-.content-card {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-  padding: 30px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-}
-
-.gene-title {
-  font-size: 2.2rem;
-  margin: 0 0 20px 0;
-  color: var(--txt);
-  line-height: 1.2;
-  padding: 0;
-}
-.gene-title-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  align-items: end;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--bd);
-}
-.gene-title-row .gene-title {
-  margin: 6px 0 0;
-}
-.gene-facts {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
-  margin: 0;
-  border-block: 1px solid var(--bd);
-}
-.gene-summary {
-  margin-block: 12px;
-}
-.gene-facts > div {
-  min-width: 0;
-  padding: 12px;
-}
-.gene-facts > div + div {
-  border-inline-start: 1px solid var(--bd);
-}
-.gene-facts dt {
-  margin-bottom: 4px;
-  color: var(--pri);
-  font-size: 0.875rem;
-  font-weight: 800;
-}
-.gene-facts dd {
-  margin: 0;
-  color: var(--txt);
-  line-height: 1.65;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.warn-box {
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  background: rgba(244, 67, 54, 0.1);
-  border: 1px solid #f44336;
-  color: var(--txt);
-  padding: 15px;
-  border-radius: 10px;
-  margin-bottom: 25px;
-  font-weight: bold;
-  font-size: 0.95rem;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  line-height: 1.5;
-  overflow: hidden;
-}
-
-.warn-icon {
-  font-size: 1.2rem;
-  line-height: 1.5;
-}
-
-.warn-text {
-  min-width: 0;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-
-.gene-layout {
-  display: flex;
-  gap: 30px;
-  align-items: flex-start;
-}
-
-.gene-img {
-  width: 45%;
-  border-radius: 12px;
-  object-fit: cover;
-  border: 1px solid var(--bd);
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
-}
-
-.gene-text-content {
-  flex: 1;
-  min-width: 0; /* 🌟 解決手機版 Flex 容器被文字撐破的黑魔法 */
-  width: 100%;
-}
-
-h3,
-.gene-section-title {
-  color: var(--pri);
-  font-size: 1.25rem;
-  margin: 0 0 10px 0;
-  font-weight: bold;
-  line-height: 1.4;
-}
-
-p {
-  color: var(--txt);
-  opacity: 0.9;
-  line-height: 1.7;
-  font-size: 1.05rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-wrap: break-word;
-  word-break: normal;
-  text-align: justify;
-}
-
-.detail-section {
-  margin-top: 25px;
-}
-
-.gene-sources {
-  margin-top: 16px;
-  scroll-margin-top: calc(var(--site-nav-height, 64px) + 12px);
-}
-
-.source-text {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--txt);
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-.source-text a {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-.gene-layout--text-only .gene-text-content {
-  max-width: none;
-}
-
-/* 🌟 Mobile Responsive */
-@media (max-width: 768px) {
-  .gene-detail-wrapper {
-    padding-top: 0;
-  }
-
-  .content-card {
-    padding: 20px;
-    border-radius: 12px;
-  }
-
-  .gene-tool-nav,
-  .gene-title-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .gene-facts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .gene-facts > div + div {
-    border-inline-start: 0;
-    border-top: 1px solid var(--bd);
-  }
-
-  .gene-title {
-    font-size: 1.8rem;
-    margin-bottom: 15px;
-    padding-bottom: 10px;
-  }
-
-  .gene-layout {
-    flex-direction: column;
-    gap: 20px;
-  }
-
-  .gene-img {
-    width: 100%;
-    max-height: 350px;
-  }
-
-  p {
-    font-size: 1rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loader {
-    animation: none;
-  }
-}
-/* 詞條頁維持閱讀節奏，不以浮誇容器搶走基因內容。 */
-.gene-container,
-.gene-tool-nav,
-.gene-img,
-.gene-text-content {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.gene-title,
-.gene-section-title {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.035em;
-}
-
-.gene-img {
-  aspect-ratio: 1;
-  object-fit: cover;
-}
-
-/* 基因詞條採單篇閱讀版，讓來源、遺傳模式與影像成為同一份資料頁。 */
-.gene-tool-nav,
-.content-card,
-.warn-box,
-.gene-img {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.gene-tool-nav {
-  margin-bottom: 28px;
-  padding: 16px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.content-card {
-  padding: 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.gene-title-row {
-  padding: 26px 0 18px;
-}
-
-.warn-box {
-  padding: 14px 0 14px 14px;
-  border-width: 1px 0 1px 3px;
-  background: transparent;
-}
-
-.gene-layout {
-  padding: 26px 0;
-}
-
-.gene-img {
-  width: 45%;
-}
-
-@media (max-width: 768px) {
-  .content-card,
-  .gene-title-row,
-  .gene-layout {
-    padding-left: 0;
-    padding-right: 0;
-  }
-}
-/* 詞條以圖文與資料列呈現。 */
-.gene-detail-wrapper {
-  padding: 8px 18px 28px;
-}
-.content-card {
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.gene-title {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(2rem, 4.5vw, 3.5rem);
-  line-height: 1.3;
-}
-.gene-title-row {
-  margin-bottom: 12px;
-  padding: 0;
-  gap: 20px;
-}
-.gene-tool-nav {
-  padding: 12px 0;
-  margin-block: 12px;
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-}
-.gene-img {
-  border-radius: 0;
-  box-shadow: none;
-  object-fit: contain;
-}
-.warn-box {
-  border-radius: 0;
-  box-shadow: none;
-  margin-bottom: 0;
-  padding: 12px 0 12px 12px;
-}
-.detail-section {
-  margin-top: 20px;
-  padding-top: 16px;
-}
-.brief-txt,
-.detail-txt {
-  font-family: var(--font-body-zh);
-  line-height: 1.8;
-}
-.gene-layout {
-  padding: 16px 0 0;
-}
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
-}
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
-}
-/* 標題先呈現，工具操作保留同列，窄螢幕可自然換行。 */
-.gene-title-row {
-  align-items: start;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.gene-tool-nav {
+.links small {
   display: block;
-  margin: 0 0 12px;
-  padding: 8px 0;
+  font-weight: 400;
+  margin-top: 4px;
 }
-.gene-tool-nav > span {
-  display: block;
-  margin-bottom: 4px;
+.links a > span + span {
+  color: var(--pri);
 }
-.gene-tool-nav .gene-tools-actions {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.gene-tools-actions :deep(.nav-action-row) {
-  width: auto;
-  margin-bottom: 0;
-}
-.gene-title {
-  overflow-wrap: anywhere;
+.detail-read-state,
+.gene-load-error {
+  text-align: center;
+  padding: 10vh 0;
 }
 </style>
-
 <style scoped>
-.gene-load-error {
-  padding: 24px 0;
-}
-.gene-load-error button {
-  min-height: 44px;
-  padding: 8px 14px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  border: 1px solid var(--bd);
-  font: inherit;
-}
-@media (max-width: 767px) {
-  /* 工具操作直接呈現，減少閱讀正文前的重複標籤與間距。 */
-  .gene-tool-nav {
-    padding-block: 6px;
-    margin-bottom: 6px;
+@media (max-width: 850px) {
+  .gene-facts,
+  .links,
+  .reading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
-  .gene-tool-nav > span {
-    display: none;
+  .reading {
+    gap: 24px;
+    margin: 24px 0;
+  }
+  .identity {
+    gap: 12px;
+  }
+  .kicker {
+    font-size: 11px;
   }
   .gene-tools-actions {
     gap: 6px;
   }
-  .gene-layout {
-    padding-top: 10px;
-    gap: 12px;
+  .gene-facts dt {
+    margin-bottom: 4px;
   }
-  .gene-section-title {
-    margin-bottom: 6px;
+  .links a {
+    padding: 14px 18px;
   }
-  .detail-section {
-    margin-top: 12px;
-    padding-top: 8px;
+  .aliases {
+    font-size: 13px;
   }
-  .source-text {
-    margin-top: 14px;
-    padding-top: 8px;
+  .warn-icon {
+    display: none;
   }
 }
-</style>
-
-<style scoped>
-.detail-read-state {
-  padding: 100px 0;
-}
-@media (max-width: 767px) {
-  /* 載入與查無資料沿用相同緊湊節奏，保留清楚的返回操作。 */
-  .detail-read-state {
-    padding: 16px 0;
-    color: var(--txt) !important;
-    opacity: 1 !important;
+@media (prefers-reduced-motion: no-preference) {
+  .identity svg {
+    transition: transform var(--ui-settle) var(--ui-spring);
   }
-  .detail-read-state h2 {
-    font-size: 20px;
-    line-height: 1.4;
-    margin: 0 0 8px;
-  }
-  .detail-read-state p {
-    margin: 6px 0;
-  }
-  .detail-read-state .loader {
-    margin-bottom: 10px !important;
-  }
-  .detail-read-state :deep(.nav-action-row),
-  .detail-read-state > button {
-    margin: 10px auto 0 !important;
+  @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+    .identity:hover svg {
+      transform: rotate(30deg);
+    }
   }
 }
 </style>

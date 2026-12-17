@@ -140,13 +140,13 @@ test('首頁各尺寸與日夜模式完整呈現，並保留檢視截圖', async
     }
   }
   // 切換既有主題按鈕，確認新增展示區一同配合日夜模式。
-  await page.getByRole('switch', { name: '切換為暗色模式' }).click()
-  await expect(page.getByRole('switch', { name: '切換為亮色模式' })).toBeVisible()
+  await page.getByRole('switch', { name: '夜間模式', exact: true }).click()
+  await expect(page.getByRole('switch', { name: '夜間模式', exact: true })).toHaveAttribute('aria-checked', 'true')
   await page.screenshot({ path: 'output/brand-experience/home-1440-dark.png', fullPage: true })
   await page
     .getByRole('region', { name: '選育與照護工具' })
     .screenshot({ path: 'output/brand-experience/tools-dark.png' })
-  await page.getByRole('switch', { name: '切換為亮色模式' }).click()
+  await page.getByRole('switch', { name: '夜間模式', exact: true }).click()
   await page.locator('.brand-bridge').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await page
     .locator('.brand-bridge')

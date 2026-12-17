@@ -38,7 +38,7 @@ describe('customer assessment safeguards', () => {
       }
     }
     expect(QUIZ_READINESS_ACTIONS.e1?.href).toBe('/care#temp')
-    expect(QUIZ_READINESS_ACTIONS.k3?.href).toBe('/about#studio-evidence')
+    expect(QUIZ_READINESS_ACTIONS.k3?.href).toBe('/certificates')
     expect(QUIZ_READINESS_ACTIONS.b3?.href).toBe('/hospital')
   })
 })

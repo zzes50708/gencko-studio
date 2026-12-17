@@ -3,6 +3,7 @@ import {
   taipeiDateTime,
   parseTaipeiDateTime,
   listingError,
+  listingIssue,
   restoreListingIntent,
   nextAuctionSchedule
 } from '../utils/auction-listing.js'
@@ -62,6 +63,20 @@ it('上架時間固定採台灣時間，拒絕不存在的日期', () => {
   expect(taipeiDateTime(now)).toBe('2026-10-19T16:00')
   for (const value of ['', '2026-02-30T12:00', '2026-10-19T25:00', '2026-10-19'])
     expect(parseTaipeiDateTime(value)).toBeNull()
+})
+it('送出只標示第一個錯誤欄位，修正後按表單順序往下檢查', () => {
+  const draft = {
+    ...form, animalId: '', startPrice: -1, increment: 0,
+    mode: 'scheduled', startTime: '', endTime: ''
+  }
+  for (const [field, value] of Object.entries({
+    animalId: form.animalId, startPrice: 200, increment: 100,
+    startTime: '2026-10-20T15:00', endTime: '2026-10-20T16:00'
+  })) {
+    expect(listingIssue(draft, now)).toEqual({ field, message: listingError(draft, now) })
+    draft[field] = value
+  }
+  expect(listingIssue(draft, now)).toBeNull()
 })
 it('立即及預約均查核金額、個體與時間先後', () => {
   expect(listingError(form, now)).toBe('')

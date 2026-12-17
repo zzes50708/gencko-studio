@@ -190,7 +190,7 @@
   }
 }
 
-#main-content :is(.hosp-header-toggle[aria-expanded='true'], .qs-option-btn[aria-pressed='true']) {
+#main-content .hosp-header-toggle[aria-expanded='true'] {
   box-shadow: inset 2px 0 var(--pri);
 }
 

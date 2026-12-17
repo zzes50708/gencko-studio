@@ -13,7 +13,7 @@ const expectedGroups = [
   ['選購', ['依品系選購 /shop', '線上競標 /auction', '購買與售後 /buying-guide']],
   ['飼養知識', ['新手入門 /start-here', '日常照護 /care', '知識文章 /articles', '常見問題 /faq']],
   ['工具', ['飼養準備度自評 /qs', '個體健康評估 /health', '特寵醫院 /hospital', '基因圖鑑 /genes', '基因計算 /calculator']],
-  ['工作室', ['品牌動畫 /', '關於工作室 /about', '核心種群 /breeders', '個體證書 /certificates', '設備配置預覽 /merch']]
+  ['工作室', ['品牌動畫 /', '核心種群 /breeders', '個體證書 /certificates', '設備配置預覽 /merch']]
 ]
 const describeSections = sections => sections.map(({ label, links }) => [
   label, links.map(({ label, to }) => label + ' ' + to)
@@ -64,9 +64,9 @@ describe('B2 sitemap 與 indexing 契約', () => {
   it('納入核准 Hub，排除狀態頁與 placeholder', () => {
     const sitemapPaths = PUBLIC_SITEMAP_ROUTES.map((route) => route.loc)
     expect(sitemapPaths).toEqual(
-      expect.arrayContaining(['/home', '/start-here', '/buying-guide', '/about'])
+      expect.arrayContaining(['/home', '/start-here', '/buying-guide', '/certificates'])
     )
-    for (const path of ['/hero-lab', '/compare', '/stories', '/profile', '/why-gencko', '/guide'])
+    for (const path of ['/hero-lab', '/compare', '/stories', '/profile', '/about', '/why-gencko', '/guide'])
       expect(sitemapPaths).not.toContain(path)
   })
 

@@ -1,7 +1,7 @@
-<script setup>
+﻿<script setup>
 import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
-import { useVerticalSpring } from '~/composables/useVerticalSpring'
+import { useVerticalSpring, verticalDragPosition } from '~/composables/useVerticalSpring'
 import { getCleanUrl, getDirectImageUrl } from '~/utils/image'
 
 const props = defineProps({
@@ -56,12 +56,12 @@ const onTouchMove = (event) => {
   const deltaY = touch.clientY - swipe.y
   const deltaX = Math.abs(touch.clientX - swipe.x)
   if (!isDragging && Math.max(deltaX, Math.abs(deltaY)) < 8) return
-  if (!isDragging && (deltaY <= 0 || deltaX >= deltaY)) {
+  if (!isDragging && (deltaX >= Math.abs(deltaY) || (deltaY <= 0 && swipe.position <= 0))) {
     cancelSwipe()
     return
   }
   isDragging = true
-  if (!reduceMotion.value) gesture.track(swipe.position + deltaY < 0 ? (swipe.position + deltaY) * 0.2 : swipe.position + deltaY)
+  if (!reduceMotion.value) gesture.track(verticalDragPosition(swipe.position, deltaY))
   swipe.samples = swipe.samples.filter(({ time }) => event.timeStamp - time <= flickWindowMs)
   swipe.samples.push({ y: touch.clientY, time: event.timeStamp })
 }
@@ -79,7 +79,7 @@ const onTouchEnd = (event) => {
   const velocity = elapsed > 0 ? (touch.clientY - sample.y) / elapsed : 0
   const shouldClose =
     deltaY > Math.abs(touch.clientX - swipe.x) &&
-    deltaY >= flickMinDistance && deltaY + velocity * flickProjectionMs > 100
+    deltaY >= flickMinDistance && swipe.position + deltaY + velocity * flickProjectionMs > 100
   swipe = null
   isDragging = false
   if (reduceMotion.value) {
@@ -95,19 +95,29 @@ const onTouchEnd = (event) => {
 function cancelSwipe() {
   swipe = null
   isDragging = false
-  if (reduceMotion.value) gesture.track(0)
-  else gesture.settle(0, 0)
+  if (reduceMotion.value) {
+    gesture.stop()
+    gesture.track(0)
+  } else gesture.settle(0, 0)
 }
 
 // ?? 摰????蝬脣??摩嚗Ⅱ靽?GitHub ???雯???湔憿舐內
+watch(reduceMotion, (reduce) => {
+  if (!reduce) return
+  if (swipe) cancelSwipe()
+  else gesture.finish()
+})
+
 const getImgSrc = (item) => {
   if (!item) return ''
 
   const rawUrl = item.ImageURL || item.image_url || ''
   return getCleanUrl(rawUrl)
 }
+// Keep the last frame during the native dialog exit transition.
+const preview = computed(previous => props.item ?? previous)
 const imageSrc = computed(() =>
-  directImage.value ? getDirectImageUrl(getImgSrc(props.item)) : getImgSrc(props.item)
+  directImage.value ? getDirectImageUrl(getImgSrc(preview.value)) : getImgSrc(preview.value)
 )
 watch(
   [() => props.item, () => props.item?.ImageURL, () => props.item?.image_url],
@@ -115,6 +125,7 @@ watch(
     swipe = null
     isDragging = false
     gesture.stop()
+    if (!props.item) return
     gesture.track(0)
     imageFailed.value = false
     imageLoading.value = Boolean(imageSrc.value)
@@ -133,7 +144,7 @@ function retryImage() {
 
 function onImageError(event) {
   if (event?.target && event.target !== lightboxImage.value) return
-  const origin = getDirectImageUrl(getImgSrc(props.item))
+  const origin = getDirectImageUrl(getImgSrc(preview.value))
   if (!directImage.value && origin && origin !== imageSrc.value) {
     directImage.value = true
     imageAttempt.value += 1
@@ -146,9 +157,9 @@ function onImageError(event) {
 
 <template>
   <dialog
-    v-if="item"
+    v-if="preview"
     ref="dialog"
-    class="lightbox-overlay"
+    class="lightbox-overlay ui-modal ui-panel"
     aria-label="圖片預覽"
     @cancel.prevent="emit('close')"
     @click.self="emit('close')"
@@ -163,7 +174,7 @@ function onImageError(event) {
       @touchcancel="cancelSwipe"
       @click.stop
     >
-      <button class="lightbox-close-btn" type="button" @click="emit('close')" aria-label="關閉">
+      <button class="lightbox-close-btn btn-app btn-app--icon" type="button" @click="emit('close')" aria-label="關閉">
         ×
       </button>
       <!-- ?? 銝??????內 -->
@@ -179,7 +190,7 @@ function onImageError(event) {
         ref="lightboxImage"
         :key="imageAttempt"
         :src="imageSrc"
-        :alt="item.Morph || item.Name || 'Gencko Showcase'"
+        :alt="preview.Morph || preview.Name || 'Gencko Showcase'"
         class="lightbox-img"
         loading="eager"
         decoding="async"
@@ -200,10 +211,10 @@ function onImageError(event) {
       </div>
 
       <div class="lightbox-info">
-        <h2 class="lightbox-title">{{ item.Morph || item.Name || '圖片預覽' }}</h2>
+        <h2 class="lightbox-title">{{ preview.Morph || preview.Name || '圖片預覽' }}</h2>
         <a
-          v-if="item.Status === 'ForSale' || (item.Available && item.Available !== 'No')"
-          :href="item.ExternalLink || lineLink"
+          v-if="preview.Status === 'ForSale' || (preview.Available && preview.Available !== 'No')"
+          :href="preview.ExternalLink || lineLink"
           target="_blank"
           class="btn-app btn-app--primary btn-app--lg btn-app--pill app-btn-buy"
           rel="noopener noreferrer"
@@ -227,7 +238,7 @@ function onImageError(event) {
   left: 0;
   width: 100%;
   height: 100dvh;
-  background: var(--card-bg);
+  background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   z-index: 999999;
@@ -245,11 +256,7 @@ function onImageError(event) {
   right: 12px;
   width: 44px;
   height: 44px;
-  border-radius: 2px;
-  border: 1px solid var(--txt);
-  background: var(--card-bg);
   color: var(--txt);
-  cursor: pointer;
   font-size: 1.4rem;
   font-weight: 300;
   line-height: 1;
@@ -257,29 +264,9 @@ function onImageError(event) {
   align-items: center;
   justify-content: center;
   z-index: 1000002;
-  transition:
-    background 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .lightbox-close-btn:hover {
-    background: var(--pri);
-    border-color: var(--pri);
-    color: #fff;
-    transform: none;
-    box-shadow: none;
-  }
-}
 
-.lightbox-close-btn:active {
-  transform: none;
-  box-shadow: none;
-}
 
 .lightbox-content-wrapper {
   display: flex;
@@ -408,4 +395,3 @@ function onImageError(event) {
   }
 }
 </style>
-

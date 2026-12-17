@@ -66,7 +66,7 @@ const categoryHelp = {
       <legend>快速篩選</legend>
       <label>
         <input
-          type="checkbox"
+          class="ui-check" type="checkbox"
           :checked="modelValue.beginner"
           @change="update('beginner', $event.target.checked)"
         />
@@ -78,7 +78,7 @@ const categoryHelp = {
       <div class="choice-row">
         <label>
           <input
-            type="checkbox"
+            class="ui-check" type="checkbox"
             :checked="modelValue.stock"
             @change="update('stock', $event.target.checked)"
           />
@@ -86,7 +86,7 @@ const categoryHelp = {
         </label>
         <label>
           <input
-            type="checkbox"
+            class="ui-check" type="checkbox"
             :checked="modelValue.sold"
             @change="update('sold', $event.target.checked)"
           />
@@ -129,7 +129,7 @@ const categoryHelp = {
       <div class="choice-row">
         <label>
           <input
-            type="checkbox"
+            class="ui-check" type="checkbox"
             :checked="modelValue.sexM"
             @change="update('sexM', $event.target.checked)"
           />
@@ -137,7 +137,7 @@ const categoryHelp = {
         </label>
         <label>
           <input
-            type="checkbox"
+            class="ui-check" type="checkbox"
             :checked="modelValue.sexF"
             @change="update('sexF', $event.target.checked)"
           />
@@ -146,7 +146,7 @@ const categoryHelp = {
       </div>
       <label class="choice-row">
         <input
-          type="checkbox"
+          class="ui-check" type="checkbox"
           :checked="modelValue.sexU !== false"
           @change="update('sexU', $event.target.checked)"
         />
@@ -159,7 +159,7 @@ const categoryHelp = {
       <div class="choice-row">
         <label v-for="year in years" :key="year">
           <input
-            type="checkbox"
+            class="ui-check" type="checkbox"
             :checked="modelValue.years.includes(year)"
             @change="toggle('years', year)"
           />
@@ -171,10 +171,11 @@ const categoryHelp = {
       <legend>基因篩選（可多選）</legend>
       <input v-model="geneSearch" type="search" aria-label="搜尋基因" placeholder="輸入基因名稱" />
       <p class="hint">所選基因需同時符合。</p>
-      <details
+      <details data-disclosure
         v-for="(list, category) in categories"
         :key="category"
         class="gene-category"
+        :data-instant="geneSearch.trim() ? true : undefined"
         :open="geneSearch.trim() ? true : undefined"
       >
         <summary>
@@ -185,7 +186,7 @@ const categoryHelp = {
         <div class="choice-row gene-choices">
           <label v-for="gene in matchingGenes(list)" :key="gene">
             <input
-              type="checkbox"
+              class="ui-check" type="checkbox"
               :checked="modelValue.genes.includes(gene)"
               @change="toggle('genes', gene)"
             />
@@ -193,7 +194,7 @@ const categoryHelp = {
           </label>
         </div>
         <p v-if="!matchingGenes(list).length" class="hint">沒有符合的可選基因。</p>
-        <details v-if="matchingGenes(list, true).length" class="unavailable-genes">
+        <details data-disclosure v-if="matchingGenes(list, true).length" class="unavailable-genes">
           <summary>目前無庫存（{{ matchingGenes(list, true).length }}）</summary>
           <p class="hint">這些基因目前沒有對應個體，暫不開放選取。</p>
           <span v-for="gene in matchingGenes(list, true)" :key="gene">{{ gene }}</span>

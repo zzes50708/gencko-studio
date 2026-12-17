@@ -281,7 +281,7 @@ const siteData = computed(() => {
         {
           '@type': !art.Author || /gencko/i.test(art.Author) ? 'Organization' : 'Person',
           name: art.Author || 'Gencko Breeding Studio',
-          url: 'https://www.genckobreeding.com/about'
+          url: 'https://www.genckobreeding.com/'
         }
       ],
       publisher: {
@@ -456,7 +456,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <div class="site-document-page">
+  <div class="site-document-page field-note">
     <div v-if="pending" class="detail-read-state" style="text-align: center; color: #888">
       <div class="loader" style="margin: 0 auto 20px auto"></div>
       <p>文章載入中...</p>
@@ -487,12 +487,18 @@ useHead(() => ({
     </div>
 
     <div v-else class="article-page" data-testid="article-reader-shell">
-      <div class="article-document-meta" aria-label="文章閱讀說明">
-        <span>GENCKO FIELD JOURNAL</span>
-        <span>READ / SAVE / APPLY</span>
-      </div>
       <article class="reader-container">
         <header class="reader-header">
+          <div class="route">
+            <button
+              type="button"
+              @click="goBack"
+              class="btn-app btn-app--ghost btn-app--md btn-app--pill"
+            >
+              返回列表
+            </button>
+            <span>GENCKO　/　FIELD JOURNAL</span>
+          </div>
           <span v-if="readingArticle.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
           <div class="reader-category">{{ readingArticle.Category }}</div>
           <h1>{{ readingArticle.Title }}</h1>
@@ -501,54 +507,58 @@ useHead(() => ({
               {{ fmtDate(readingArticle.PublishDate) }}
             </time>
             <span>{{ readingArticle.Author }}</span>
-            <span>GENCKO FIELD NOTE</span>
           </div>
           <p v-if="summary" class="reader-summary">{{ summary }}</p>
         </header>
-        <div class="reader-actions">
-          <button
-            type="button"
-            @click="goBack"
-            class="btn-app btn-app--ghost btn-app--md btn-app--pill"
-          >
-            返回列表
-          </button>
-          <nav class="reader-context-nav" aria-label="文章延伸路徑">
-            <NuxtLink no-prefetch to="/articles">知識文章</NuxtLink>
-            <span aria-hidden="true">/</span>
-            <NuxtLink no-prefetch to="/care">飼養指南</NuxtLink>
-            <span aria-hidden="true">/</span>
-            <NuxtLink no-prefetch to="/genes">基因圖鑑</NuxtLink>
-            <span aria-hidden="true">/</span>
-            <NuxtLink no-prefetch to="/hospital">特寵醫院</NuxtLink>
+        <div class="spread">
+          <aside>
+            <div v-if="coverUrl" class="article-hero-image">
+              <ArticleImage
+                :src="coverUrl"
+                :alt="readingArticle.Title"
+                sizes="(min-width: 1600px) 1600px, 94vw"
+                loading="eager"
+                retryable
+              />
+            </div>
+            <nav class="reader-context-nav" aria-label="文章延伸路徑">
+              <NuxtLink class="btn-app btn-app--ghost btn-app--sm" no-prefetch to="/articles">
+                知識文章
+              </NuxtLink>
+
+              <NuxtLink class="btn-app btn-app--ghost btn-app--sm" no-prefetch to="/care">
+                飼養指南
+              </NuxtLink>
+
+              <NuxtLink class="btn-app btn-app--ghost btn-app--sm" no-prefetch to="/genes">
+                基因圖鑑
+              </NuxtLink>
+
+              <NuxtLink class="btn-app btn-app--ghost btn-app--sm" no-prefetch to="/hospital">
+                特寵醫院
+              </NuxtLink>
+            </nav>
+          </aside>
+          <div class="reader-reading-track" aria-hidden="true"><span /></div>
+          <nav v-if="outline.length > 1" class="reader-outline" aria-label="文章章節">
+            <button
+              class="ui-press ui-compact"
+              v-for="(item, index) in outline"
+              :key="item.id"
+              type="button"
+              :aria-current="selectedChapter === item.id ? 'location' : undefined"
+              :title="item.label"
+              @click="goToChapter(item.id)"
+            >
+              <b aria-hidden="true" :data-number="String(index + 1).padStart(2, '0')" />
+              <span>{{ item.label }}</span>
+            </button>
           </nav>
+          <div ref="content" class="reader-content" v-html="readingArticle.Content"></div>
         </div>
-        <div v-if="coverUrl" class="article-hero-image">
-          <ArticleImage
-            :src="coverUrl"
-            :alt="readingArticle.Title"
-            sizes="(min-width: 1600px) 1600px, 94vw"
-            loading="eager"
-            retryable
-          />
-        </div>
-        <div class="reader-reading-track" aria-hidden="true"><span /></div>
-        <nav v-if="outline.length > 1" class="reader-outline" aria-label="文章章節">
-          <button
-            v-for="item in outline"
-            :key="item.id"
-            type="button"
-            :aria-current="selectedChapter === item.id ? 'location' : undefined"
-            :title="item.label"
-            @click="goToChapter(item.id)"
-          >
-            <span>{{ item.label }}</span>
-          </button>
-        </nav>
-        <div ref="content" class="reader-content" v-html="readingArticle.Content"></div>
 
         <!-- 🌟 E-E-A-T 作者資訊卡：提升 AI 引用可信度 & 品牌識別 -->
-        <div class="author-card" itemscope itemtype="https://schema.org/Organization">
+        <div class="author-card credits" itemscope itemtype="https://schema.org/Organization">
           <img
             src="/logo.png"
             alt="Gencko Studio Logo"
@@ -567,7 +577,7 @@ useHead(() => ({
                 href="https://www.instagram.com/gencko_breeding"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="author-link"
+                class="btn-app btn-app--ghost btn-app--sm"
                 itemprop="sameAs"
               >
                 Instagram
@@ -576,40 +586,39 @@ useHead(() => ({
                 href="https://www.facebook.com/profile.php?id=61579393505049"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="author-link"
+                class="btn-app btn-app--ghost btn-app--sm"
                 itemprop="sameAs"
               >
                 Facebook
               </a>
-              <NuxtLink no-prefetch to="/about" class="author-link">關於我們</NuxtLink>
             </div>
           </div>
         </div>
       </article>
       <!-- 🌟 相關文章（內部連結 + SEO 停留時間）-->
-      <section v-if="relatedArticles.length > 0" class="related-articles-section">
+      <section v-if="relatedArticles.length > 0" class="more-notes">
         <h2 class="related-title">延伸閱讀</h2>
-        <div class="related-articles-grid">
+        <div class="note-grid">
           <NuxtLink
             no-prefetch
             v-for="art in relatedArticles"
             :key="art.ID"
             :to="`/articles/${art.ID}`"
-            class="related-art-card"
+            class="related-art-card ui-card"
             style="text-decoration: none; color: inherit"
           >
             <div class="related-art-img-wrap">
               <ArticleImage
-                :src="art.ImageURL ? getCleanUrl(art.ImageURL, 300) : undefined"
+                :src="art.ImageURL ? getCleanUrl(art.ImageURL, 700) : undefined"
                 :alt="art.Title"
               />
             </div>
             <div class="related-art-info">
               <span v-if="art.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
               <span class="related-art-cat">{{ art.Category }}</span>
-              <div class="related-art-title editorial-card-title">
+              <div class="note-title">
                 <span>{{ art.Title }}</span>
-                <span class="editorial-card-arrow" aria-hidden="true">↗</span>
+                <span class="outward" aria-hidden="true">↗</span>
               </div>
             </div>
           </NuxtLink>
@@ -629,655 +638,285 @@ useHead(() => ({
 </template>
 
 <style scoped>
-.article-page {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 8px 18px 48px;
-}
-
-.article-document-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 14px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.article-document-meta span:first-child {
-  color: var(--pri);
-}
-
-.reader-context-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  color: var(--txt-muted);
-  font-size: 0.8rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.reader-context-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-min-height);
+.field-note {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
   color: var(--txt);
-  text-decoration: none;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-
-.reader-container {
-  position: relative;
-  max-width: 900px;
-  margin: 0 auto;
-  overflow: clip;
-  border: 1px solid var(--bd);
-  border-radius: calc(var(--radius-lg) + 8px);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-card);
-}
-
-.article-hero-image {
-  position: relative;
+#main-content .field-note .article-page .reader-container,
+.field-note .article-page {
   width: 100%;
-  min-height: 0;
-  max-height: none;
-  overflow: hidden;
-  border-bottom: 1px solid var(--bd);
-}
-
-.article-hero-image::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 45%;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.5));
-  pointer-events: none;
-}
-
-.article-hero-image img {
-  display: block;
-  width: 100% !important;
   max-width: none;
-  height: auto !important;
-  object-fit: contain;
+  margin: 0;
+  padding: 0;
 }
-/* 正文維持可讀字級，透過章節與段落節奏縮短閱讀高度。 */
-@media (max-width: 767px) {
-  .reader-content {
-    padding-block: 12px 6px;
-  }
-  .reader-content :deep(h2) {
-    margin-block: 24px 10px;
-  }
-  .reader-content :deep(h3) {
-    margin-block: 18px 8px;
-  }
-  .reader-content :deep(h2:first-child),
-  .reader-content :deep(h3:first-child) {
-    margin-top: 8px;
-  }
-  .reader-content :deep(p),
-  .reader-content :deep(ul),
-  .reader-content :deep(ol) {
-    margin-bottom: 12px;
-  }
-  .reader-content :deep(p),
-  .reader-content :deep(li) {
-    line-height: 1.75;
-  }
-  .reader-content :deep(blockquote) {
-    margin-block: 14px;
-    padding: 10px 12px;
-  }
-  .reader-content :deep(img),
-  .reader-content :deep(table) {
-    margin-block: 16px;
-  }
-  .author-card {
-    padding-block: 12px;
-    margin-top: 16px;
-  }
-  .related-articles-section {
-    margin-top: 16px;
-  }
+.route,
+.reader-meta,
+.reader-context-nav,
+.credits,
+.author-links,
+.note-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-
-.reader-header {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: clamp(28px, 6vw, 68px) clamp(20px, 6vw, 72px) 26px;
-  border-bottom: 1px solid var(--bd);
+.route,
+.note-title {
+  justify-content: space-between;
 }
-
-.reader-category {
-  display: inline-flex;
-  margin-bottom: 16px;
-  padding: 5px 10px;
-  border: 1px solid var(--bd-hover);
-  border-radius: 999px;
+.route span,
+.reader-category,
+.related-art-cat,
+.outward,
+.reader-outline b {
+  font: 700 12px/1.6 var(--font-body-zh);
   color: var(--pri);
-  font-size: 0.75rem;
-  font-weight: 900;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.13em;
+  margin: 0;
 }
-
+.reader-category {
+  margin: 16px 0 6px;
+  font-size: 15px;
+}
+.reader-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 24px;
+  margin-bottom: 24px;
+}
+.reader-header > * {
+  grid-column: 1/-1;
+}
 .reader-header h1 {
   margin: 0;
-  color: var(--txt);
-  font-size: clamp(2rem, 5vw, 4.4rem);
-  line-height: 1.08;
-  letter-spacing: -0.045em;
-}
-
-.reader-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 20px;
-  color: var(--txt-muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.reader-content {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 34px clamp(20px, 6vw, 72px) 10px;
-  color: var(--txt);
-  font-size: clamp(1rem, 1.25vw, 1.08rem);
-  line-height: 1.95;
-}
-
-.reader-content :deep(h2),
-.reader-content :deep(h3) {
-  color: var(--txt);
-  line-height: 1.3;
   text-wrap: balance;
 }
-
-.reader-content :deep(h2) {
-  margin: 2.4em 0 0.7em;
-  padding-left: 14px;
-  border-left: 4px solid var(--pri);
-  font-size: clamp(1.35rem, 2.4vw, 1.9rem);
+.reader-meta,
+.reader-summary,
+.author-bio {
+  color: var(--txt-muted);
 }
-
-.reader-content :deep(h3) {
-  margin: 2em 0 0.6em;
-  font-size: clamp(1.12rem, 2vw, 1.4rem);
+.reader-summary {
+  font-size: clamp(17px, 1.35vw, 24px);
+  margin: 4px 0 0;
 }
-
-.reader-content :deep(p),
-.reader-content :deep(ul),
-.reader-content :deep(ol) {
-  margin: 0 0 1.35em;
+.spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 4vw;
 }
-
-.reader-content :deep(blockquote) {
-  margin: 2em 0;
-  padding: 20px 24px;
-  border: 0;
-  border-left: 4px solid var(--pri);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: var(--pri-glow-soft);
-  color: var(--txt);
-  font-weight: 700;
+.spread aside {
+  position: sticky;
+  top: 100px;
+  min-width: 0;
 }
-
-.reader-content :deep(img) {
+.article-hero-image {
+  aspect-ratio: 1.28;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--soft);
+}
+.article-hero-image :deep(img),
+.related-art-img-wrap :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   display: block;
-  width: 100% !important;
-  max-width: 100% !important;
-  height: auto !important;
-  margin: 28px auto;
-  border-radius: var(--radius-lg);
 }
-
-.reader-content :deep(figure) {
-  width: 100% !important;
-  max-width: 100% !important;
-  margin: 28px 0;
+.reader-context-nav {
+  margin-block: 14px;
+  gap: 4px;
+  justify-content: space-evenly;
+  background: var(--soft);
+  padding: 6px;
+  border-radius: 14px;
 }
-
-.reader-content :deep(figure img) {
-  margin: 0;
+#main-content .article-page .spread .reader-content {
+  width: 100%;
+  max-width: 46em;
+  margin: 0 auto;
+  padding: 0;
+  min-width: 0;
+  color: var(--txt);
+  font-size: clamp(17px, 1.31vw, 23px);
+  line-height: 1.9;
 }
-
-/* ── 自動內部連結（基因名 → /genes/<name>）── */
-.reader-content :deep(.auto-gene-link) {
+.reader-content :deep(:is(h2, h3)) {
+  scroll-margin-top: 100px;
+  line-height: 1.5;
+}
+#main-content .spread .reader-content :deep(h2) {
+  padding-top: 1em;
+  border-top: 1px solid var(--bd);
+  margin-top: 1.4em;
+}
+#main-content .spread .reader-content :deep(h2)::before {
+  display: none;
+}
+.reader-content :deep(:is(h2, h3):focus-visible) {
+  outline: 2px solid var(--pri);
+  outline-offset: 3px;
+}
+.reader-content :deep(:is(p, ul, ol)) {
+  margin: 0 0 1em;
+}
+.reader-content :deep(:is(ul, ol)) {
+  padding-inline-start: 1.35em;
+}
+.reader-content :deep([style*='color: #666']),
+.reader-content :deep([style*='color:#666']) {
+  color: var(--txt-muted) !important;
+}
+.reader-content :deep(li::marker),
+.reader-content :deep(a) {
   color: var(--pri);
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-underline-offset: 2px;
-  font-weight: 600;
-  transition: opacity 0.2s;
 }
-
-/* ── E-E-A-T 作者資訊卡 ── */
-.author-card {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  max-width: 720px;
-  margin: 36px auto 0;
-  padding: 20px;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--pri);
+.reader-content :deep(blockquote) {
+  margin: 1em 0;
+  padding: 1em;
+  background: var(--tint);
+  border-inline-start: 3px solid var(--pri);
+}
+.reader-content :deep(img) {
+  max-width: 100%;
+  height: auto;
+}
+.reader-content :deep(figure) {
+  margin: 1em 0;
+}
+.reader-content :deep(pre) {
+  overflow: auto;
+}
+.credits {
+  margin: 30px 0;
+  background: var(--soft);
+  padding: var(--pad);
+  border-radius: 22px;
+  gap: 24px;
 }
 .author-avatar {
-  width: 56px;
-  height: 56px;
+  width: 76px;
   border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-  border: 2px solid var(--bd);
 }
 .author-info {
   flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
   min-width: 0;
 }
 .author-name {
-  font-size: 1rem;
-  font-weight: 900;
-  color: var(--txt);
-  margin-bottom: 2px;
-}
-.author-role {
-  font-size: 0.78rem;
-  color: var(--pri);
-  font-weight: 600;
-  margin-bottom: 8px;
+  font-size: 22px;
+  font-weight: 750;
 }
 .author-bio {
-  font-size: 0.85rem;
-  color: var(--txt);
-  opacity: 0.75;
-  line-height: 1.6;
-  margin: 0 0 10px 0;
+  margin: 5px 0;
+  font-size: 15px;
 }
 .author-links {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  grid-row: 1/4;
+  grid-column: 2;
+  margin-left: 16px;
 }
-.author-link {
-  font-size: 0.78rem;
-  font-weight: bold;
-  color: var(--txt);
-  opacity: 0.6;
-  text-decoration: none;
-  border: 1px solid var(--bd);
-  padding: 3px 10px;
-  border-radius: 20px;
-  transition: 0.2s;
+.related-title {
+  margin: 0 0 18px;
 }
-
-@media (max-width: 768px) {
-  .article-page {
-    padding: 4px 10px 32px;
+.note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 20px;
+}
+.note-grid .related-art-card {
+  display: block;
+  padding: 0;
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+.related-art-img-wrap {
+  overflow: hidden;
+  aspect-ratio: 1.8;
+  background: var(--soft);
+  border-radius: 16px;
+}
+.related-art-info {
+  padding: 12px 0;
+}
+.note-title {
+  font-size: 18px;
+  font-weight: 700;
+  flex-wrap: nowrap;
+}
+.outward {
+  font-size: 18px;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .related-art-img-wrap :deep(img) {
+    transition: transform var(--ui-settle) var(--ui-spring);
   }
-
-  .reader-container {
-    margin-top: 12px;
-    border-radius: var(--radius-lg);
+  .related-art-card:hover :deep(img) {
+    transform: scale(1.05);
   }
-
-  .article-hero-image,
-  .article-hero-image img {
-    min-height: 0;
-    height: auto !important;
+  .related-art-card:hover .note-title {
+    color: var(--pri);
   }
-
-  .reader-header {
-    padding: 24px 18px 20px;
+}
+@media (max-width: 900px) {
+  .reader-header,
+  .author-info {
+    display: block;
   }
-
-  .reader-header h1 {
-    font-size: clamp(1.8rem, 9vw, 2.8rem);
+  .reader-meta {
+    margin: 10px 0;
+    font-size: 14px;
   }
-
-  .reader-content {
-    padding: 24px 18px 8px;
-    line-height: 1.85;
+  .spread {
+    display: block;
   }
-
-  .author-card {
-    flex-direction: column;
+  .spread aside {
+    position: static;
+  }
+  .article-hero-image {
+    aspect-ratio: 1.8;
+  }
+  .reader-context-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .credits {
+    align-items: start;
     gap: 12px;
-    padding: 14px;
   }
   .author-avatar {
     width: 44px;
-    height: 44px;
   }
-  .related-articles-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
-    gap: 8px !important;
+  .author-links {
+    margin: 8px 0 0;
+    gap: 0;
   }
-  .related-art-title {
-    font-size: 0.82rem !important;
+  .note-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
-}
-
-/* ── 延伸閱讀 ── */
-.related-articles-section {
-  margin-top: 32px;
-}
-.related-title {
-  font-size: 1.1rem;
-  font-weight: 900;
-  color: var(--txt);
-  border-left: 3px solid var(--pri);
-  padding-left: 10px;
-  margin-bottom: 14px;
-}
-.related-articles-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-.related-art-card {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  transition:
-    transform var(--transition),
-    border-color var(--transition);
-  cursor: pointer;
-}
-.related-art-img-wrap {
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: var(--card-bg);
-}
-.related-art-img-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform var(--transition);
-}
-.related-art-img-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2rem;
-  background: rgba(128, 128, 128, 0.1);
-}
-.related-art-info {
-  padding: 10px;
-}
-.related-art-cat {
-  font-size: 0.68rem;
-  color: var(--pri);
-  font-weight: bold;
-  background: var(--pri-glow-soft);
-  padding: 2px 7px;
-  border-radius: 10px;
-  display: inline-block;
-  margin-bottom: 5px;
-}
-.related-art-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--txt);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.btn-app:focus-visible,
-.author-link:focus-visible,
-.related-art-card:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .reader-context-nav a:hover {
-    color: var(--pri);
+  .note-title {
+    font-size: 16px;
   }
-  .reader-content :deep(.auto-gene-link:hover) {
-    opacity: 0.75;
+  .outward {
+    display: none;
   }
-
-  .author-link:hover {
-    opacity: 1;
-    border-color: var(--pri);
-    color: var(--pri);
+  .route span {
+    font-size: 10px;
   }
-
-  .related-art-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--bd-hover);
+  .route {
+    gap: 4px;
   }
-
-  .related-art-card:hover .related-art-img-wrap img {
-    transform: scale(1.04);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reader-context-nav a,
-  .reader-content :deep(.auto-gene-link),
-  .author-link,
-  .related-art-card,
-  .related-art-img-wrap img {
-    transition: none;
-  }
-}
-/* 文章內容頁降低外框存在感，讓圖片與內文成為主體。 */
-.article-page,
-.article-hero-image,
-.article-content,
-.related-article-card {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.article-title,
-.article-content h2,
-.related-articles-section h2 {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.035em;
-}
-
-.article-hero-image {
-  aspect-ratio: auto;
-}
-
-.article-hero-image img {
-  object-fit: contain;
-}
-
-/* 閱讀頁移除裝飾膠囊與浮卡，讓標題、內文、作者資訊連成單一篇章。 */
-.reader-container,
-.reader-category,
-.reader-content :deep(blockquote),
-.reader-content :deep(img),
-.author-card,
-.author-link,
-.related-art-card,
-.related-art-img-wrap,
-.related-art-cat {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.reader-category,
-.related-art-cat {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pri);
-}
-
-.reader-content :deep(blockquote) {
-  background: transparent;
-}
-
-.author-card {
-  padding: 20px 0;
-  border-width: 1px 0 1px 3px;
-  background: transparent;
-}
-
-.author-link {
-  padding: 0 0 2px;
-  border-width: 0 0 1px;
-}
-
-.related-articles-grid {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-  border-left: 1px solid var(--bd);
-}
-
-.related-art-card {
-  border-width: 0 1px 1px 0;
-  background: transparent;
-}
-
-.related-art-img-wrap {
-  aspect-ratio: 1;
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .related-art-card:hover {
-    transform: none;
-    border-color: var(--pri);
-  }
-}
-/* 閱讀頁保留正文內容格式，移除閱讀器與作者的外框。 */
-.article-page {
-  padding-top: 8px;
-  padding-bottom: 24px;
-}
-.reader-container {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-}
-.reader-header {
-  padding-block: 18px;
-  margin-bottom: 0;
-  border-bottom: 0;
-}
-.reader-category {
-  display: block;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  line-height: 1.4;
-}
-.reader-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--bd);
-}
-.reader-actions > .btn-app {
-  flex: none;
-}
-.reader-actions .reader-context-nav {
-  margin: 0;
-}
-.reader-header h1 {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(1.9rem, 4vw, 3.4rem);
-  line-height: 1.4;
-}
-.reader-header,
-.reader-content {
-  overflow-wrap: anywhere;
-}
-.reader-summary {
-  margin: 14px 0 0;
-  color: var(--txt);
-  line-height: 1.7;
-}
-.reader-content {
-  width: 100%;
-  max-width: none;
-  margin-inline: 0;
-}
-.reader-content :deep(h2),
-.reader-content :deep(h3) {
-  font-family: var(--font-heading-zh);
-  line-height: 1.5;
-}
-.reader-content :deep(p),
-.reader-content :deep(li) {
-  font-family: var(--font-body-zh);
-  line-height: 1.8;
-}
-.reader-content :deep(a),
-.author-link,
-.reader-context-nav a {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.reader-content :deep(img) {
-  width: 100% !important;
-  max-width: 100%;
-  height: auto !important;
-  border-radius: 0;
-}
-.author-card {
-  border: 0;
-  border-block: 1px solid var(--bd);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 18px 0;
-  margin-top: 24px;
-}
-.related-articles-section {
-  margin-top: 24px;
-}
-.related-art-card {
-  border-radius: 0;
-  box-shadow: none;
-}
-.related-art-title {
-  font-family: var(--font-heading-zh);
-  line-height: 1.5;
-}
-@media (max-width: 768px) {
-  .reader-container {
-    padding: 14px 0;
-  }
-}
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
-}
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
-}
-
-.reader-load-error {
-  padding: 30px 0;
 }
 .reader-error-actions {
   display: flex;
@@ -1286,7 +925,7 @@ useHead(() => ({
 }
 /* 為底部章節列預留空間，讓頁尾操作仍可完整捲入畫面。 */
 :global(.cont:has(.reader-outline)) {
-  --article-chapter-max-height: min(32dvh, 240px);
+  --article-chapter-max-height: min(25dvh, 118px);
   overflow-x: clip;
   padding-bottom: calc(var(--page-dock-bottom, 0px) + var(--article-chapter-max-height) + 16px);
 }
@@ -1320,7 +959,10 @@ useHead(() => ({
   color: var(--txt-muted);
   background: transparent;
   border: 1px solid var(--bd);
-  border-radius: 4px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font: inherit;
   line-height: 1.4;
   text-align: left;
@@ -1329,6 +971,13 @@ useHead(() => ({
     border-color var(--motion-duration-fast) var(--motion-ease-out),
     background-color var(--motion-duration-fast) var(--motion-ease-out),
     color var(--motion-duration-fast) var(--motion-ease-out);
+}
+.reader-outline b {
+  flex: none;
+  white-space: nowrap;
+}
+.reader-outline b::before {
+  content: attr(data-number);
 }
 .reader-outline button > span {
   display: -webkit-box;
@@ -1357,17 +1006,7 @@ useHead(() => ({
     transition: none;
   }
 }
-.article-hero-image {
-  aspect-ratio: 16 / 9;
-  max-height: 460px;
-  background: var(--card-bg);
-}
-.article-hero-image img {
-  height: 100% !important;
-  object-fit: cover;
-}
 </style>
-
 <style scoped>
 /* 正文自己的時間軸：封面、頁尾與延伸閱讀不會灌入閱讀進度。 */
 .reader-reading-track {

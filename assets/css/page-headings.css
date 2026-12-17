@@ -1,11 +1,15 @@
 :root {
-  --site-content-gutter: clamp(16px, 4vw, 64px);
-  --site-content-max: 1600px;
+  --site-content-gutter: clamp(16px, 3vw, 48px);
   --site-page-title-size: clamp(1.5rem, 3vw, 2.3rem);
   --site-page-title-line: 1.12;
-  --site-page-top-space: 26px;
-  --site-page-heading-height: 74px;
-  --site-page-meta-gap: 8px;
+  --site-page-top-space: 16px;
+  --site-section-space: clamp(10px, 1vw, 13px);
+  --site-section-pad: clamp(8px, .8vw, 11px);
+  --site-card-pad: clamp(11px, 1.25vw, 18px);
+  --site-grid-gap: clamp(8px, 1vw, 14px);
+  --site-stack-gap: clamp(6px, .65vw, 10px);
+  --site-page-heading-height: 48px;
+  --site-page-meta-gap: 5px;
 }
 /* 內容頁共用外框，避免各頁與內層容器重複加入左右留白。 */
 .cont.cont--document,
@@ -22,12 +26,12 @@
 }
 #main-content .site-document-page {
   box-sizing: border-box;
-  width: min(var(--site-content-max), calc(100% - 2 * var(--site-content-gutter))) !important;
+  width: 100% !important;
   max-width: none !important;
   min-width: 0;
-  margin-inline: auto !important;
-  padding-inline: 0 !important;
-  padding-bottom: 32px !important;
+  margin-inline: 0 !important;
+  padding-inline: var(--site-content-gutter) !important;
+  padding-bottom: 20px !important;
 }
 #main-content
   .site-document-page
@@ -65,10 +69,10 @@
     .shop-catalog-stage,
     .auction-catalog-stage
   ) {
-  margin-top: 20px !important;
-  margin-bottom: 20px !important;
-  padding-top: 16px !important;
-  padding-bottom: 16px !important;
+  margin-top: var(--site-section-space) !important;
+  margin-bottom: var(--site-section-space) !important;
+  padding-top: var(--site-section-pad) !important;
+  padding-bottom: var(--site-section-pad) !important;
 }
 #main-content
   .site-document-page
@@ -82,11 +86,11 @@
     .compare-header,
     .home-hero
   ) {
-  margin-bottom: 16px !important;
-  padding-bottom: 16px !important;
+  margin-bottom: var(--site-section-pad) !important;
+  padding-bottom: var(--site-section-pad) !important;
 }
 #main-content .site-document-page :is(.empty-compare, .shop-empty-state, .auction-empty-state) {
-  padding-block: 32px !important;
+  padding-block: 20px !important;
 }
 #main-content .site-document-page .shop-photo-notice {
   margin-block: 8px !important;
@@ -112,17 +116,17 @@
   margin-inline: 0 !important;
 }
 #main-content .site-document-page .reader-header {
-  padding: 16px 0 !important;
+  padding: var(--site-stack-gap) 0 !important;
 }
 #main-content .site-document-page .identity-heading {
-  padding-top: 16px !important;
-  padding-bottom: 16px !important;
+  padding-top: var(--site-section-pad) !important;
+  padding-bottom: var(--site-section-pad) !important;
 }
 #main-content .site-document-page .reader-content {
   width: 100%;
   max-width: none;
   margin-inline: 0;
-  padding: 16px 0 10px;
+  padding: 8px 0 6px;
 }
 
 #main-content h1:not(.sr-only),
@@ -164,7 +168,7 @@
   flex-direction: row;
   gap: 16px;
   margin: 0 0 var(--site-page-meta-gap) !important;
-  padding: 0 0 14px !important;
+  padding: 0 0 var(--site-stack-gap) !important;
   border-bottom: 1px solid var(--bd);
   min-height: 0 !important;
   height: auto !important;
@@ -191,7 +195,7 @@
     .stories-page > .hero
   ) {
   padding-top: 0 !important;
-  padding-bottom: 18px !important;
+  padding-bottom: var(--site-section-pad) !important;
   margin-top: 0 !important;
   min-height: 0 !important;
   text-align: left;
@@ -298,7 +302,7 @@
 /* 手機優先縮減資料列、標題與說明的展示留白。 */
 @media (max-width: 767px) {
   :root {
-    --site-page-top-space: 8px;
+    --site-page-top-space: 6px;
     --site-page-heading-height: 0px;
     --site-page-meta-gap: 5px;
   }
@@ -562,7 +566,7 @@
       .health-tool-nav-links a,
       .qs-tool-nav a
     ) {
-    min-height: 36px;
+    min-height: var(--control-min-height);
     padding-block: 6px !important;
     font-size: 12px !important;
   }
@@ -582,7 +586,7 @@
     gap: 6px !important;
   }
   #main-content .care-reading-index-links button {
-    min-height: 40px !important;
+    min-height: var(--control-min-height) !important;
     padding: 6px 4px !important;
     font-size: 13px !important;
   }
@@ -602,7 +606,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 4px;
-    min-height: 40px !important;
+    min-height: var(--control-min-height) !important;
     padding: 4px 0 !important;
   }
   #main-content .tool-hub-card strong {
@@ -627,8 +631,8 @@
     font-size: 16px;
   }
   #main-content .gene-library-controls .segment {
-    height: 40px !important;
-    min-height: 40px !important;
+    height: var(--control-min-height) !important;
+    min-height: var(--control-min-height) !important;
     padding-block: 4px !important;
     font-size: 13px;
   }
@@ -907,7 +911,7 @@
     margin-block: 4px !important;
   }
   #main-content .breeders-page-wrapper .tab {
-    min-height: 40px !important;
+    min-height: var(--control-min-height) !important;
     padding-block: 6px !important;
     font-size: 13px;
   }
@@ -948,7 +952,7 @@
     gap: 6px !important;
   }
   #main-content .compare-header__actions .btn-app {
-    min-height: 40px !important;
+    min-height: var(--control-min-height) !important;
     padding-block: 6px !important;
   }
   #main-content .compare-toolbar {
@@ -1009,4 +1013,43 @@
   .hosp-page-wrapper .hosp-map-placeholder {
     min-height: calc(clamp(200px, 68svh, 540px) + 260px);
   }
+}
+
+/* Rows paint to both edges. The padding keeps content aligned with the navigation. */
+#main-content .site-document-page :is(
+  .home-hero, .home-section, .shop-intro, .auction-intro, .auction-catalog-stage,
+  .articles-masthead, .article-control-deck, .care-hero, .care-main > .care-section,
+  .faq-intro, .breeders-intro, .genes-hero, .profile-heading, .cabinet-hero,
+  .compare-header, .buying-header, .starter-header, .starter-step
+) {
+  box-sizing: border-box;
+  width: auto !important;
+  max-width: none;
+  margin-inline: calc(-1 * var(--site-content-gutter)) !important;
+  padding-inline: var(--site-content-gutter) !important;
+  border-inline: 0;
+  background-color: transparent;
+}
+#main-content .site-document-page :is(.article-page, .content-card, .reader-container, .gene-container) {
+  border-inline: 0;
+  box-shadow: none;
+}
+#main-content .site-document-page :is(.home-hero, .hero-content-inner, .home-hero__visual) {
+  overflow: visible;
+}
+#main-content .home-page-wrapper .home-hero__visual {
+  min-width: 0;
+  margin-block: var(--site-section-pad);
+}
+#main-content .home-hero__print {
+  border-color: var(--lens-edge);
+  box-shadow: var(--lens-lift);
+}
+#main-content .site-document-page .home-hero__copy { padding-top: var(--site-section-pad); }
+#main-content .home-page-wrapper .hero-content-inner { row-gap: var(--site-grid-gap); }
+#main-content .care-page .care-hero { row-gap: var(--site-stack-gap); }
+#main-content .site-document-page :is(.masthead-routes, .care-decision-map, .faq-route-map, .reader-context-nav) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-height);
 }

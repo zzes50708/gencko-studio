@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useCopyFeedback } from "~/composables/useCopyFeedback"
+const beginCopy = useCopyFeedback()
 import {
   computed,
   defineComponent,
@@ -87,6 +89,7 @@ const defaultBox = (value: string): BoxVariant =>
 const customerBoxes = Object.fromEntries(
   Object.entries(BOXES).filter(([key]) => !key.startsWith('tub-'))
 )
+const dismissedFinishTooltip = ref<string | null>(null)
 const input = reactive<CabinetInput>({
   template: BOXES[defaultBox(props.modelValue)].template,
   boxVariant: defaultBox(props.modelValue),
@@ -1007,31 +1010,49 @@ const Controller = defineComponent({
 })
 const downloadStatus = ref('')
 const shareFallback = ref('')
+let statusRequest = 0
+let statusTimer: ReturnType<typeof setTimeout> | undefined
+function clearExportFeedback() {
+  clearTimeout(statusTimer)
+  downloadStatus.value = ''
+  shareFallback.value = ''
+  return ++statusRequest
+}
 async function copyShare() {
+  const request = clearExportFeedback()
   const link = cabinetShareLink(input, location.origin)
+  const feedback = beginCopy()
   try {
     await navigator.clipboard.writeText(link)
-    shareFallback.value = ''
+    if (!feedback.current()) return
+    if (request !== statusRequest) return
+    feedback.success()
     downloadStatus.value = '已複製配置連結，開啟後可還原配置'
   } catch {
+    if (!feedback.current()) return
+    if (request !== statusRequest) return
     shareFallback.value = link
     downloadStatus.value = '請複製下方配置連結'
   }
 }
-watch(configuration, () => {
-  downloadStatus.value = ''
-  shareFallback.value = ''
-})
+watch(configuration, clearExportFeedback, { flush: 'sync' })
 async function copyExport() {
+  const request = clearExportFeedback()
+  const feedback = beginCopy()
   try {
     await navigator.clipboard.writeText(cabinetTextExport(configuration.value).text)
+    if (!feedback.current()) return
+    if (request !== statusRequest) return
+    feedback.success()
     downloadStatus.value = '已複製清單'
   } catch {
+    if (!feedback.current()) return
+    if (request !== statusRequest) return
     downloadStatus.value = '瀏覽器未允許複製，請改用匯出清單'
   }
 }
-let statusTimer: ReturnType<typeof setTimeout> | undefined
 const download = () => {
+  clearExportFeedback()
   const { text, filename } = cabinetTextExport(configuration.value)
   const url = URL.createObjectURL(
     new Blob([text], {
@@ -1047,14 +1068,11 @@ const download = () => {
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
   downloadStatus.value = '已建立文字清單，若未下載可複製配置內容'
-  if (statusTimer) clearTimeout(statusTimer)
   statusTimer = setTimeout(() => {
     downloadStatus.value = ''
   }, 2500)
 }
-onBeforeUnmount(() => {
-  if (statusTimer) clearTimeout(statusTimer)
-})
+onBeforeUnmount(clearExportFeedback)
 defineExpose({ reset, configuration, download })
 </script>
 
@@ -1313,7 +1331,10 @@ defineExpose({ reset, configuration, download })
               type="button"
               :aria-pressed="input.finish === finish.id"
               :aria-label="finish.name"
-              :title="finish.name"
+              :data-tooltip-dismissed="dismissedFinishTooltip === finish.id ? true : undefined"
+              @keydown.esc="dismissedFinishTooltip = finish.id"
+              @blur="dismissedFinishTooltip = null"
+              @pointerenter="dismissedFinishTooltip = null"
               @click="input.finish = finish.id"
             >
               <i
@@ -1333,6 +1354,7 @@ defineExpose({ reset, configuration, download })
                         : 'none'
                 }"
               ></i>
+              <span class="ui-tooltip" aria-hidden="true">{{ finish.name }}</span>
             </button>
           </div>
           <label>
@@ -1822,6 +1844,7 @@ input[type='number'] {
   margin-bottom: 0.8rem;
 }
 .finish-options button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.35rem;

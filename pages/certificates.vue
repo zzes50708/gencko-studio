@@ -1,10 +1,16 @@
 <script setup>
+import { SOCIAL_LINKS } from '~/utils/site-constants'
+import { signalInvalidField } from '~/utils/field-feedback'
 import { ref } from 'vue'
 
 const certificateId = ref('')
 const certificateField = ref(null)
 const searchError = ref('')
 const navigating = ref(false)
+const ready = ref(false)
+onMounted(() => {
+  ready.value = true
+})
 useHead({
   title: '個體證書',
   meta: [{ name: 'description', content: '以個體 ID 查詢 Gencko Studio 的個體紀錄證書。' }],
@@ -16,7 +22,7 @@ const openCertificate = async () => {
   const id = certificateId.value.normalize('NFKC').trim().toUpperCase()
   if (!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(id)) {
     searchError.value = '請輸入完整個體 ID，例如 S-53518。'
-    certificateField.value?.focus({ preventScroll: true })
+    signalInvalidField(certificateField.value)
     return
   }
   searchError.value = ''
@@ -32,202 +38,355 @@ const openCertificate = async () => {
 }
 </script>
 <template>
-  <section class="certificate-search-page" aria-labelledby="certificate-search-title">
-    <p class="search-eyebrow">GENCKO · INDIVIDUAL ARCHIVE</p>
-    <h1 id="certificate-search-title">個體證書</h1>
-    <form :aria-busy="navigating" class="certificate-search-form" @submit.prevent="openCertificate">
-      <label for="certificate-id">個體 ID</label>
-      <div class="certificate-search-field" :class="{ 'is-invalid': Boolean(searchError) }">
-        <input
-          id="certificate-id"
-          ref="certificateField"
-          v-model="certificateId"
-          type="search"
-          maxlength="64"
-          placeholder="輸入個體 ID"
-          autocomplete="off"
-          autocapitalize="characters"
-          :spellcheck="false"
-          :aria-invalid="Boolean(searchError)"
-          :aria-describedby="
-            searchError ? 'certificate-id-hint certificate-search-error' : 'certificate-id-hint'
-          "
-          :disabled="navigating"
-          @input="searchError = ''"
-        />
-        <button type="submit" :disabled="navigating" aria-label="搜尋個體證書">
-          <span>{{ navigating ? '開啟中' : '查詢' }}</span>
-          <span aria-hidden="true">↗</span>
-        </button>
+  <section
+    class="site-document-page certificate-search-page"
+    aria-labelledby="certificate-search-title"
+  >
+    <header>
+      <p class="archive-label">GENCKO　/　INDIVIDUAL ARCHIVE</p>
+      <h1 id="certificate-search-title">個體證書</h1>
+    </header>
+    <div class="lookup">
+      <div class="lookup-copy">
+        <h2>查詢個體紀錄</h2>
+        <p>輸入完整編號，查看這隻守宮的照片、品系與繁育紀錄。</p>
+        <form :aria-busy="navigating" class="lookup-form" @submit.prevent="openCertificate">
+          <label for="certificate-id">個體 ID</label>
+          <div
+            class="certificate-search-field ui-field-group"
+            :class="{ 'is-invalid': Boolean(searchError) }"
+          >
+            <input
+              id="certificate-id"
+              ref="certificateField"
+              v-model="certificateId"
+              type="search"
+              maxlength="64"
+              placeholder="輸入個體 ID"
+              autocomplete="off"
+              autocapitalize="characters"
+              :spellcheck="false"
+              :aria-invalid="Boolean(searchError)"
+              :aria-describedby="
+                searchError ? 'certificate-id-hint certificate-search-error' : 'certificate-id-hint'
+              "
+              :disabled="!ready || navigating"
+              @input="searchError = ''"
+            />
+            <button
+              class="btn-app btn-app--primary"
+              type="submit"
+              :disabled="!ready || navigating"
+              aria-label="搜尋個體證書"
+            >
+              <span>{{ navigating ? '開啟中' : '查詢' }}</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+          <p id="certificate-id-hint" class="certificate-id-hint">
+            例如 S-53518。請保留編號中的連字號，英文字母不分大小寫。
+          </p>
+          <p id="certificate-search-error" class="certificate-search-error" role="alert">
+            {{ searchError }}
+          </p>
+        </form>
       </div>
-      <p id="certificate-id-hint" class="certificate-id-hint">
-        例如 S-53518。個體 ID 可在商品詳情頁或交接紀錄取得；若不確定，請向工作室詢問。
-      </p>
-      <p
-        id="certificate-search-error"
-        class="certificate-search-error"
-        role="alert"
-      >
-        {{ searchError }}
-      </p>
-    </form>
+      <figure class="sample">
+        <div class="specimen">
+          <img src="/previews/identity-card.png" alt="紅鑽石豹紋守宮的個體照片" />
+        </div>
+        <figcaption>
+          <span class="archive-label">證書範例</span>
+          <div class="serial">
+            <span>個體 ID</span>
+            <strong>S-98305</strong>
+          </div>
+          <dl>
+            <div>
+              <dt>物種</dt>
+              <dd>豹紋守宮</dd>
+            </div>
+            <div>
+              <dt>品系</dt>
+              <dd>紅鑽石</dd>
+            </div>
+            <div>
+              <dt>性別</dt>
+              <dd>母</dd>
+            </div>
+            <div>
+              <dt>出生日期</dt>
+              <dd>2025-06-05</dd>
+            </div>
+          </dl>
+        </figcaption>
+      </figure>
+    </div>
+    <section class="help">
+      <h2>在哪裡找個體 ID？</h2>
+      <NuxtLink no-prefetch class="ui-card" to="/shop">
+        <strong>
+          商品詳情頁
+          <span aria-hidden="true">↗</span>
+        </strong>
+        <p>在商城開啟個體照片，查看詳情頁上的編號。</p>
+      </NuxtLink>
+      <div>
+        <strong>交接紀錄</strong>
+        <p>查看交接時收到的資料，核對照片與個體編號。</p>
+      </div>
+      <a class="ui-card" :href="SOCIAL_LINKS.line" target="_blank" rel="noopener noreferrer">
+        <strong>
+          詢問工作室
+          <span aria-hidden="true">↗</span>
+        </strong>
+        <p>找不到編號時，可透過 LINE 聯絡我們。</p>
+      </a>
+    </section>
   </section>
 </template>
 <style scoped>
 .certificate-search-page {
-  position: relative;
-  isolation: isolate;
-  max-width: 680px;
-  margin: clamp(24px, 5vw, 56px) auto;
-  padding: clamp(28px, 5vw, 48px);
-  color: #292e32;
-  border: 1px solid #bdc5cc;
-  background:
-    radial-gradient(ellipse at 28% 12%, rgb(255 255 255 / 82%), transparent 70%),
-    linear-gradient(110deg, #cbd2d8, #e6ebee 42%, #c4cdd5);
-  box-shadow:
-    inset 0 1px 0 #fff,
-    0 4px 14px rgb(32 41 50 / 9%);
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  color: var(--txt);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  width: 100%;
+  max-width: none;
+  margin: 0;
 }
-.certificate-search-page::before {
-  content: '';
-  position: absolute;
-  inset: 10px;
-  border: 1px solid #a98a51;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 80%);
-  pointer-events: none;
+.archive-label {
+  font: 700 12px/1.6 var(--font-body-zh);
+  color: var(--pri);
+  letter-spacing: 0.13em;
+  margin: 0;
 }
-.certificate-search-page::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: url('/textures/certificate-paper.svg') repeat;
-  opacity: 0.5;
-  mix-blend-mode: soft-light;
-  pointer-events: none;
-  z-index: -1;
+.lookup {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 4vw;
+  margin: 20px 0 32px;
+  background: var(--soft);
+  padding: clamp(24px, 3.2vw, 64px);
+  border-radius: 26px;
 }
-.search-eyebrow {
-  margin: 0 0 12px;
-  color: #515b63;
-  font-size: 11px;
-  letter-spacing: 0.14em;
+.lookup-copy,
+.lookup-form,
+.sample,
+.sample figcaption {
+  min-width: 0;
 }
-.certificate-search-form {
+.lookup h2,
+.help h2 {
+  margin: 0;
+  font: 700 clamp(22px, 1.9vw, 34px)/1.4 var(--font-heading-zh);
+}
+.lookup-copy > p,
+.help p,
+.certificate-id-hint,
+dt {
+  color: var(--txt-muted);
+  margin: 8px 0 0;
+}
+.lookup-form {
   margin-top: 26px;
 }
-.certificate-search-form label {
-  display: block;
-  margin-bottom: 9px;
-  color: #515b63;
-  font-size: 13px;
+.lookup-form label {
+  font-weight: 700;
 }
-.certificate-search-field {
-  display: flex;
-  border: 1px solid #929da5;
-  background: rgb(255 255 255 / 70%);
-  box-shadow: inset 0 1px 2px rgb(36 44 50 / 6%);
-}
-.certificate-search-field:focus-within {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
-}
-.certificate-search-field input {
-  min-width: 0;
-  flex: 1;
-  height: 58px;
-  padding: 12px 16px;
-  color: #292e32;
-  background: transparent;
-  border: 0;
-  outline: 0;
-  font: inherit;
-  font-size: 16px;
-  border-radius: 0;
-}
-.certificate-search-field button {
-  flex-shrink: 0;
-  width: 94px;
+#main-content .lookup-form .certificate-search-field {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 44px;
-  background: #433821;
-  color: #faf6ed;
-  border: 0;
+  gap: 6px;
+  padding: 6px 6px 6px 18px;
+  background: var(--bg-dark);
+  border: 1px solid var(--bd);
+  border-radius: 32px;
+  margin-top: 8px;
+}
+#main-content .lookup-form .certificate-search-field:focus-within {
+  border-color: var(--pri);
+}
+#main-content .lookup-form input {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+  color: var(--txt);
+  letter-spacing: 0.04em;
   font: inherit;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 8px 0;
+}
+.lookup-form button {
+  flex: none;
+}
+.certificate-id-hint,
+.certificate-search-error {
   font-size: 14px;
-  cursor: pointer;
-}
-.certificate-search-field button:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
-}
-.certificate-search-field button:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 .certificate-search-error {
-  min-block-size: 1.5em;
   color: var(--pri);
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 12px 0 0;
+  margin: 6px 0 0;
 }
-@media (max-width: 767px) {
-  .certificate-search-page {
-    margin: 12px 0 24px;
-    padding: 28px 24px;
-  }
-  .certificate-search-form {
-    margin-top: 20px;
-  }
+.certificate-search-error:empty {
+  display: none;
 }
 </style>
-
-<style>
-body #main-content .certificate-search-page #certificate-search-title {
-  font-family: var(--font-heading-zh);
-  font-weight: 600;
-  font-size: clamp(28px, 4vw, 36px) !important;
-  letter-spacing: 0.12em;
-  line-height: 1.4;
-  margin: 0 !important;
-  color: #71552a;
-  text-shadow:
-    0 -0.5px 0.3px rgb(51 36 14 / 20%),
-    0 1px 0.3px rgb(255 255 255 / 85%);
-}
-</style>
-
 <style scoped>
-/* 閱讀與服務操作的回饋，保留原有資料及判斷規則。 */
-
-.certificate-id-hint {
-  color: #515b63;
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
+.sample {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 47% 1fr;
+  background: var(--card-bg-solid);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgb(64 39 12 / 0.09);
 }
-.certificate-search-field.is-invalid {
-  border-color: #a12b20;
+.specimen {
+  position: relative;
+  overflow: hidden;
 }
-.certificate-search-field button > [aria-hidden] {
-  transition: transform 180ms ease;
+.specimen img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 223%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
 }
-.certificate-search-field button:focus-visible {
-  outline: 2px solid #71552a;
-  outline-offset: 3px;
+.sample figcaption {
+  padding: var(--pad);
 }
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .certificate-search-field button:hover > [aria-hidden] {
-    transform: translate(2px, -2px);
+.serial {
+  display: grid;
+  gap: 3px;
+  border-block: 1px solid var(--bd);
+  padding-block: 12px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.serial strong {
+  font: 750 clamp(24px, 2.4vw, 48px)/1.1 var(--font-body-zh);
+  letter-spacing: 0.025em;
+}
+dl {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+dt,
+dd {
+  margin: 0;
+}
+dd {
+  font-weight: 650;
+}
+</style>
+<style scoped>
+.help {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.help h2 {
+  grid-column: 1/-1;
+}
+.help > :is(a, div) {
+  padding: var(--pad);
+  border-radius: 18px;
+  background: var(--soft);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: none;
+  border: none;
+}
+.help strong {
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+}
+.help strong span {
+  color: var(--pri);
+}
+.help p {
+  font-size: 15px;
+}
+@media (max-width: 1000px) {
+  .lookup {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .sample {
+    grid-template-columns: minmax(0, 1fr) 1.2fr;
+  }
+  .help {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .certificate-search-field button > [aria-hidden] {
-    transition: none;
+@media (max-width: 600px) {
+  .lookup {
+    padding: 0;
+    background: transparent;
+  }
+  .lookup-copy {
+    background: var(--soft);
+    border-radius: 18px;
+    padding: 18px;
+  }
+  .lookup-form {
+    margin-top: 16px;
+  }
+  .sample figcaption {
+    padding: 16px 12px;
+  }
+  .sample {
+    background: var(--soft);
+    box-shadow: none;
+  }
+  .serial {
+    margin: 6px 0;
+    padding: 8px 0;
+  }
+  dl {
+    gap: 6px;
+  }
+  dl > div {
+    font-size: 13px;
+  }
+  .help strong {
+    font-size: 16px;
+  }
+  .lookup-form button {
+    padding-inline: 12px;
+  }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .specimen img,
+  .help span {
+    transition: transform var(--ui-settle) var(--ui-spring);
+    transform-origin: 22% center;
+  }
+  .sample:hover img {
+    transform: scale(1.05);
+  }
+  .help a:hover span {
+    transform: translate(2px, -2px);
   }
 }
 </style>

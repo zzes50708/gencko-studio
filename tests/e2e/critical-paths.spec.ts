@@ -220,7 +220,7 @@ test.describe('Responsive 驗證矩陣', () => {
 
     await page.goto('/home')
     await page.getByRole('button', { name: '更多', exact: true }).tap()
-    const themeToggle = page.getByRole('button', { name: /切換深色|切換亮色/ })
+    const themeToggle = page.getByRole('switch', { name: '夜間模式', exact: true })
     const initialTheme = await page.locator('html').getAttribute('class')
     await themeToggle.click()
     await expect.poll(() => page.locator('html').getAttribute('class')).not.toBe(initialTheme)

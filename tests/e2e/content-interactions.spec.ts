@@ -105,11 +105,66 @@ for (const width of [390, 768, 1440]) {
       await zoom.click()
       const dialog = page.getByRole('dialog', { name: '圖片預覽' })
       await expect(dialog).toBeVisible()
+      await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
       await expect(dialog.getByRole('link', { name: '立即私訊購買' })).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(zoom).toBeFocused()
       await expect(page).toHaveURL(/genes\//)
+      await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+      await expect.poll(() => page.evaluate(() => Boolean(history.state?.lightbox))).toBe(false)
+
+      await zoom.click()
+      await dialog.getByRole('button', { name: '關閉', exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(zoom).toBeFocused()
+      await expect.poll(() => page.evaluate(() => Boolean(history.state?.lightbox))).toBe(false)
+
+      if (width === 390) {
+        for (const gesture of [
+          { label: 'long drag', x: 0, y: 125, ms: 500, closes: true },
+          { label: 'short flick', x: 0, y: 40, ms: 45, closes: true },
+          { label: 'slow short drag', x: 0, y: 40, ms: 500, closes: false },
+          { label: 'horizontal drag', x: 125, y: 40, ms: 45, closes: false },
+          { label: 'multi-touch', x: 0, y: 125, ms: 45, closes: false, multi: true },
+          { label: 'cancelled gesture', x: 0, y: 125, ms: 45, closes: false, cancel: true },
+          { label: 'reduced motion', x: 0, y: 40, ms: 45, closes: true, reduced: true }
+        ]) {
+          await test.step(gesture.label, async () => {
+            if (gesture.reduced) await page.emulateMedia({ reducedMotion: 'reduce' })
+            await zoom.click()
+            const surface = dialog.locator('.lightbox-content-wrapper')
+            const dragTransform = await surface.evaluate(async (element, move) => {
+              const finger = (clientX: number, clientY: number, identifier = 1) =>
+                new Touch({ identifier, clientX, clientY, target: element })
+              const send = (type: string, time: number, touches: Touch[], changedTouches = touches) => {
+                const event = new TouchEvent(type, { bubbles: true, touches, changedTouches })
+                Object.defineProperty(event, 'timeStamp', { value: time })
+                element.dispatchEvent(event)
+              }
+              const pointer = finger(move.x, move.y)
+              send('touchstart', 0, [finger(0, 0)])
+              send('touchmove', move.ms - 10, [pointer])
+              await new Promise(requestAnimationFrame)
+              const transform = getComputedStyle(element).transform
+              if (move.multi) send('touchstart', move.ms - 5, [pointer, finger(10, 10, 2)])
+              if (move.cancel) send('touchcancel', move.ms - 5, [], [pointer])
+              send('touchend', move.ms, [], [pointer])
+              return transform
+            }, gesture)
+            if (gesture.reduced) expect(dragTransform).toBe('matrix(1, 0, 0, 1, 0, 0)')
+            if (!gesture.closes) {
+              await expect(dialog).toBeVisible()
+              await expect(surface).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+              await page.keyboard.press('Escape')
+            }
+            await expect(dialog).toHaveCount(0)
+            await expect(zoom).toBeFocused()
+            await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+            await expect.poll(() => page.evaluate(() => Boolean(history.state?.lightbox))).toBe(false)
+          })
+        }
+      }
     })
 
     test(`內容互動 ${width}px：比較特徵、冷熱區與準備進度`, async ({ page }) => {

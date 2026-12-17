@@ -6,7 +6,7 @@ import { useMainStore } from '~/stores/useMainStore'
 import { getRouteTab } from '~/utils/route-tab'
 import { pageRenderKey } from '~/utils/page-render-key'
 import { getWishlistInquiryLink } from '~/utils/animal-inquiry'
-import { useOnline } from '@vueuse/core'
+import { useMediaQuery, useOnline } from '@vueuse/core'
 import { parseHospitalFavorites } from '~/utils/hospitalFavorites'
 import { readStoredJson } from '~/utils/browser-storage'
 
@@ -28,27 +28,6 @@ watch(
   }
 )
 const router = useRouter()
-// 淡出中的舊頁面已停止響應，不能再接收觸控或鍵盤輸入。
-const pageTransition = {
-  name: 'page',
-  mode: 'out-in',
-  onBeforeEnter: (element) => {
-    element.inert = false
-  },
-  onBeforeLeave: (element) => {
-    element.inert = true
-  },
-  onAfterLeave: (element) => {
-    element.inert = false
-  },
-  onLeaveCancelled: (element) => {
-    element.inert = false
-  }
-}
-// Hero Lab 等滿版場景已停用頁面轉場，保留它們原本的卸載方式。
-const activePageTransition = computed(() =>
-  router.currentRoute.value.meta.pageTransition === false ? false : pageTransition
-)
 const { $pwa } = useNuxtApp()
 const nuxtApp = useNuxtApp()
 const { isLoading: pageLoading } = useLoadingIndicator()
@@ -85,7 +64,7 @@ const iosDialog = useNativeModal(() => store.showIOSGuide)
 const isDevelopment = import.meta.dev
 
 const isCustomScrollPage = computed(
-  () => route.path === '/' || route.path.startsWith('/about') || route.path.startsWith('/hero-lab')
+  () => route.path === '/' || route.path.startsWith('/hero-lab')
 )
 const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 let direction = 0
@@ -143,24 +122,7 @@ const clearAndReload = (clearErr) => {
 // isUpdating ref 與 handlePwaUpdate 已移除
 
 // 避免主題切換時出現 FOUC（樣式閃爍）
-useHead({
-  script: [
-    {
-      children: `
-        (function() {
-          try {
-            var theme = localStorage.getItem('gencko_theme');
-            if (theme === 'dark') {
-              document.documentElement.classList.remove('day-mode');
-            } else {
-              document.documentElement.classList.add('day-mode');
-            }
-          } catch (e) {}
-        })();
-      `
-    }
-  ]
-})
+useHead({ script: [{ src: '/theme-init.js', tagPosition: 'head', tagPriority: 'critical' }] })
 
 watch(
   () => route.path,
@@ -177,11 +139,11 @@ watch(
 )
 
 const scrollToTop = () => {
-  window.scrollTo({ top: 0, behavior: prefersReducedMotion.value ? 'instant' : 'smooth' })
+  if (prefersReducedMotion.value) window.scrollTo({ top: 0, behavior: 'instant' })
+  else window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 onMounted(() => {
-  window.__lenis = null
   window.addEventListener('scroll', handleNativeScroll, { passive: true })
   store.initTheme()
   void store.loadPageData(route.path)
@@ -241,7 +203,6 @@ onMounted(() => {
     /* 儲存被拒絕仍保留其餘初始化流程。 */
   }
 
-  // 啟動全域 Lenis（/about 頁有自己的 Lenis，非 about 頁由此接管）
 })
 
 onBeforeUnmount(() => {
@@ -254,7 +215,11 @@ onBeforeUnmount(() => {
   <!-- Skip to content：鍵盤 Tab 第一站即可跳過全站 nav 直達主內容（WCAG 2.4.1） -->
   <a href="#main-content" class="skip-to-content">跳至主要內容</a>
 
-  <div class="cont" :class="{ 'cont--document': stableDocumentShell }">
+  <NuxtPage
+    v-if="isDevelopment && (route.name === 'hero-lab-preview' || route.name === 'prototypes-home-exhibit')"
+    :transition="false"
+  />
+  <div v-else class="cont" :class="{ 'cont--document': stableDocumentShell }">
     <VitePwaManifest v-if="!isDevelopment" />
 
     <!-- 除錯 overlay：顯示執行階段錯誤的詳細內容，方便定位問題 -->
@@ -331,15 +296,14 @@ onBeforeUnmount(() => {
 
     <!-- iOS 安裝提示視窗 -->
     <dialog
-      v-if="store.showIOSGuide"
       ref="iosDialog"
-      class="ios-install-guide-overlay"
+      class="ios-install-guide-overlay ui-modal ui-drawer"
       aria-labelledby="ios-guide-title"
       @cancel.prevent="store.showIOSGuide = false"
       @click.self="store.showIOSGuide = false"
     >
       <div class="ios-guide-box" @click.stop>
-        <button class="btn-close-guide" @click="store.showIOSGuide = false">關閉</button>
+        <button class="btn-close-guide btn-app btn-app--secondary" @click="store.showIOSGuide = false">關閉</button>
         <h3 id="ios-guide-title">安裝 Gencko App（iOS）</h3>
         <p>iOS 需要手動將網站加入主畫面，以下為操作步驟：</p>
         <ol class="ios-steps">
@@ -358,6 +322,7 @@ onBeforeUnmount(() => {
       :line-link="store.lineLink"
       @close="store.closeLightbox"
     />
+    <TheBrandDialog />
     <TheToast :show="store.showToast" />
     <TheNavbar
       :nav-hidden="store.navHidden"
@@ -408,7 +373,7 @@ onBeforeUnmount(() => {
       -->
       <NuxtErrorBoundary>
         <!-- 避免 query 變動（例如選購切換物種/篩選）就整頁卸載重掛，造成「噸級閃爍」 -->
-        <NuxtPage :page-key="pageRenderKey" :transition="activePageTransition" />
+        <NuxtPage :page-key="pageRenderKey" />
 
         <template #error="{ error, clearError }">
           <div
@@ -587,8 +552,7 @@ onBeforeUnmount(() => {
   left: 0;
   width: 100%;
   height: 100dvh;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: none;
+  background: transparent;
   z-index: 999999;
   display: flex;
   align-items: flex-end;
@@ -605,22 +569,11 @@ onBeforeUnmount(() => {
   max-width: 500px;
   color: var(--txt);
   position: relative;
-  animation: slideUp 0.3s ease-out;
   box-shadow: none;
 }
 .btn-close-guide {
-  display: block;
+  display: flex;
   margin: 0 0 16px auto;
-  min-height: 44px;
-  padding: 8px 14px;
-  background: transparent;
-  border: 1px solid var(--txt);
-  border-radius: 2px;
-  font-family: var(--font-body-zh);
-  color: var(--txt);
-  font-size: 0.9rem;
-  cursor: pointer;
-  opacity: 1;
 }
 .ios-guide-box h3 {
   margin: 0 0 10px 0;
@@ -656,14 +609,6 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-@keyframes slideUp {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
 @keyframes bounce {
   0%,
   100% {
@@ -678,19 +623,5 @@ onBeforeUnmount(() => {
   .floating-inquire-btn {
     bottom: calc(85px + env(safe-area-inset-bottom, 0px)) !important;
   }
-}
-</style>
-
-<style>
-/* 頁面轉場效果 */
-.page-enter-active,
-.page-leave-active {
-  transition: opacity 0.18s ease-out;
-}
-.page-enter-from {
-  opacity: 0;
-}
-.page-leave-to {
-  opacity: 0;
 }
 </style>

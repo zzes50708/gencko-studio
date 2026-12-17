@@ -1,8 +1,9 @@
 <script setup>
+import { signalInvalidField } from '~/utils/field-feedback'
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useMainStore } from '~/stores/useMainStore'
 import {
-  listingError,
+  listingIssue,
   parseTaipeiDateTime,
   taipeiDateTime,
   restoreListingIntent,
@@ -17,6 +18,12 @@ const props = defineProps({ ownerId: { type: String, required: true } })
 const emit = defineEmits(['created', 'cancel'])
 const store = useMainStore()
 const supabase = useSupabaseClient()
+const listingForm = ref(null)
+const invalidField = ref('')
+function clearIssue() {
+  if (invalidField.value) message.value = ''
+  invalidField.value = ''
+}
 const query = ref('')
 const candidates = ref([])
 const selected = ref(null)
@@ -89,6 +96,7 @@ async function searchAnimals() {
   }
 }
 function selectAnimal(animal) {
+  clearIssue()
   selected.value = animal
   form.animalId = animal.id
 }
@@ -96,9 +104,11 @@ async function publish() {
   if (busy.value) return
   message.value = ''
   if (!intent.value) {
-    const error = listingError(form, store.auctionNow())
-    if (error) {
-      message.value = error
+    const issue = listingIssue(form, store.auctionNow())
+    if (issue) {
+      invalidField.value = issue.field
+      message.value = issue.message
+      signalInvalidField(listingForm.value?.elements.namedItem(issue.field))
       return
     }
     intent.value = {
@@ -195,10 +205,10 @@ onBeforeUnmount(() => {
   <section class="listing" aria-label="新增競標場次">
     <div class="listing-heading">
       <h2 ref="heading" tabindex="-1">新增競標場次</h2>
-      <button type="button" :disabled="busy" @click="emit('cancel')">返回場次列表</button>
+      <button class="btn-app btn-app--secondary" type="button" :disabled="busy" @click="emit('cancel')">返回場次列表</button>
     </div>
     <p>選取個體後自動帶入照片、品系與性別。上架時會將該個體轉為競標狀態。</p>
-    <form @submit.prevent="publish" novalidate>
+    <form ref="listingForm" @input="clearIssue" @submit.prevent="publish" novalidate>
       <fieldset :disabled="busy || !!intent">
         <legend>1. 選取個體</legend>
         <div class="animal-search">
@@ -206,12 +216,15 @@ onBeforeUnmount(() => {
             個體 ID 或品系
             <input
               v-model="query"
+              name="animalId"
+              :aria-invalid="invalidField === 'animalId'"
+              :aria-describedby="invalidField === 'animalId' ? 'listing-status' : undefined"
               maxlength="80"
               type="search"
               @keydown.enter.prevent="searchAnimals"
             />
           </label>
-          <button type="button" :disabled="searching" @click="searchAnimals">搜尋個體</button>
+          <button class="btn-app btn-app--secondary" type="button" :disabled="searching" @click="searchAnimals">搜尋個體</button>
         </div>
         <p v-if="searching" role="status">搜尋中…</p>
         <p v-else-if="!searchFailed && !candidates.length">
@@ -221,7 +234,7 @@ onBeforeUnmount(() => {
           目前顯示前 30 隻，請輸入更完整的 ID 或品系縮小搜尋。
         </p>
         <div class="candidate-list">
-          <button
+          <button class="ui-press ui-compact"
             v-for="animal in candidates"
             :key="animal.id"
             type="button"
@@ -260,6 +273,9 @@ onBeforeUnmount(() => {
             起標價（元）
             <input
               v-model.number="form.startPrice"
+              name="startPrice"
+              :aria-invalid="invalidField === 'startPrice'"
+              :aria-describedby="invalidField === 'startPrice' ? 'listing-status' : undefined"
               type="number"
               min="0"
               step="100"
@@ -270,6 +286,9 @@ onBeforeUnmount(() => {
             最低增額（元）
             <input
               v-model.number="form.increment"
+              name="increment"
+              :aria-invalid="invalidField === 'increment'"
+              :aria-describedby="invalidField === 'increment' ? 'listing-status' : undefined"
               type="number"
               min="100"
               step="100"
@@ -285,11 +304,23 @@ onBeforeUnmount(() => {
           </label>
           <label v-if="form.mode === 'scheduled'">
             開標時間（台灣）
-            <input v-model="form.startTime" type="datetime-local" />
+            <input
+              v-model="form.startTime"
+              name="startTime"
+              :aria-invalid="invalidField === 'startTime'"
+              :aria-describedby="invalidField === 'startTime' ? 'listing-status' : undefined"
+              type="datetime-local"
+            />
           </label>
           <label>
             結標時間（台灣）
-            <input v-model="form.endTime" type="datetime-local" />
+            <input
+              v-model="form.endTime"
+              name="endTime"
+              :aria-invalid="invalidField === 'endTime'"
+              :aria-describedby="invalidField === 'endTime' ? 'listing-status' : undefined"
+              type="datetime-local"
+            />
           </label>
         </div>
         <p>
@@ -331,12 +362,12 @@ onBeforeUnmount(() => {
           <textarea v-model="form.note" maxlength="3000" rows="3" />
         </label>
       </fieldset>
-      <p role="status">{{ message }}</p>
+      <p id="listing-status" role="status">{{ message }}</p>
       <p v-if="intent">
         待確認個體：{{ intent.p_animal_id }} · 起標 NT$
         {{ intent.p_start_price }}。重試會沿用同一請求編號，避免重複上架。
       </p>
-      <button class="publish" type="submit" :disabled="busy">
+      <button class="publish btn-app btn-app--primary" type="submit" :disabled="busy">
         {{ busy ? '確認上架中…' : intent ? '重試同一筆上架' : '確認上架' }}
       </button>
     </form>
@@ -392,7 +423,7 @@ label {
 input,
 select,
 textarea,
-button {
+button:not(.btn-app) {
   font: inherit;
   font-size: 1rem;
   color: inherit;
@@ -447,9 +478,6 @@ button[aria-pressed='true'] {
 }
 .publish {
   margin-top: 12px;
-  background: var(--pri, #bd3b20);
-  color: #fff;
-  padding-inline: 24px;
 }
 @media (max-width: 480px) {
   .form-grid {

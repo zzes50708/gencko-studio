@@ -103,7 +103,7 @@ const informationRows = computed(() => [
 ])
 </script>
 <template>
-  <article class="flip-card card slim-card">
+  <article class="flip-card card slim-card ui-card">
     <NuxtLink
       no-prefetch
       :to="linkTo"
@@ -186,7 +186,7 @@ const informationRows = computed(() => [
         <button
           v-if="showWishlist"
           type="button"
-          class="card-action-btn"
+          class="card-action-btn btn-app btn-app--icon"
           :class="{ 'card-action-btn--active': isWishlisted }"
           :aria-pressed="isWishlisted"
           :aria-label="isWishlisted ? '已收藏' : '收藏'"
@@ -198,7 +198,7 @@ const informationRows = computed(() => [
         <button
           v-if="showCompare && item.Status !== 'Sold'"
           type="button"
-          class="card-action-btn"
+          class="card-action-btn btn-app btn-app--icon"
           :class="{ 'card-action-btn--active': isCompared }"
           :aria-pressed="isCompared"
           :aria-label="isCompared ? '移出比較' : '加入比較'"
@@ -471,16 +471,10 @@ const informationRows = computed(() => [
   z-index: 2;
 }
 .card-action-btn {
-  min-height: 32px;
-  min-width: 40px;
   padding: 4px 7px;
   font-size: 12px;
   line-height: 1.2;
   color: var(--txt);
-  background: var(--card-bg-solid);
-  border: 1px solid var(--bd);
-  border-radius: 2px;
-  cursor: pointer;
 }
 .card-action-btn--active {
   background: var(--pri);

@@ -47,13 +47,13 @@ npm run db:reset    # 清庫 + 重跑所有 migration（含新加的）
 npm run db:push     # 把未套用的 migration 推到雲端
 ```
 
-### 5. Diff（偵測 Studio 改過但沒寫成 migration 的變更）
+### 5. Diff（比對指定環境與遷移紀錄）
 
 ```bash
 npm run db:diff -- -f auto_diff_$(date +%s)
 ```
 
-會生出一份「雲端 vs migrations」的 diff，方便補回 history。
+此指令未指定遠端，不能用來判斷雲端是否已同步。比對前先核對目標環境及專案連結，產生差異後須人工審閱。
 
 ## 既有 migration
 

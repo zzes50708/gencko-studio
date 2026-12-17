@@ -10,13 +10,14 @@ const props = withDefaults(defineProps<{ as?: 'div' | 'section' | 'article' | 'f
 const root = ref<HTMLElement | null>(null)
 const hidden = ref(false)
 const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+function reveal() {
+  hidden.value = false
+  stop()
+}
 const { stop } = useIntersectionObserver(
   root,
   ([entry]) => {
-    if (entry?.isIntersecting) {
-      hidden.value = false
-      stop()
-    }
+    if (entry?.isIntersecting) reveal()
   },
   { threshold: 0 }
 )
@@ -25,9 +26,10 @@ onMounted(() => {
   if (props.lift && !reduceMotion.value && 'IntersectionObserver' in window && root.value) {
     hidden.value = root.value.getBoundingClientRect().top > window.innerHeight
   }
+  if (!hidden.value) stop()
 })
 watch(reduceMotion, (value) => {
-  if (value) hidden.value = false
+  if (value) reveal()
 })
 onUnmounted(stop)
 </script>
@@ -38,6 +40,7 @@ onUnmounted(stop)
     ref="root"
     class="experience-reveal"
     :class="{ 'experience-reveal--pending': hidden }"
+    @focusin.once="reveal"
     :style="{ '--reveal-distance': lift ? '12px' : '0px' }"
   >
     <slot />
@@ -58,6 +61,7 @@ onUnmounted(stop)
   transform: translateY(var(--reveal-distance, 12px));
 }
 .experience-reveal:focus-within {
+  transition: none;
   opacity: 1;
   transform: none;
 }

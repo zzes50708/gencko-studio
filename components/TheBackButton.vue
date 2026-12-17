@@ -42,15 +42,6 @@ const goBack = () => {
     margin-bottom: 10px;
 }
 
-.app-back-btn {
-    border: 1px solid var(--txt);
-    border-radius: 2px;
-    min-height: 44px;
-    font-family: var(--font-body-zh);
-    white-space: nowrap;
-    box-shadow: none;
-}
-
 /* 行動端自動微調內距與字體大小 */
 @media (max-width: 768px) {
     .nav-action-row {

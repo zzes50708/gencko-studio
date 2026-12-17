@@ -1,4 +1,7 @@
 <script setup>
+import { showNotice } from '~/utils/brand-dialog'
+import { useCopyFeedback } from '~/composables/useCopyFeedback'
+const beginCopy = useCopyFeedback()
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { PURCHASE_POLICY, purchaseRuleHref } from '~/utils/customer-guidance'
 import { geneReferenceLink } from '~/utils/gene-reference'
@@ -8,7 +11,7 @@ import { useHead, useLazyAsyncData, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl, getImageSrcset, getDirectImageUrl, tryImageOrigin } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
-import { getProductOffer } from '~/utils/seo-schemas'
+import { seoPrice } from '~/utils/seo-head'
 import { formatAnimalSex, formatAnimalPreviewSex, getAnimalSexTone } from '~/utils/incubation-sex'
 import { getAnimalInquiryLink, getAnimalInquiryText } from '~/utils/animal-inquiry'
 import { auctionState } from '~/utils/auction-presentation'
@@ -185,11 +188,10 @@ const siteData = computed(() => {
     const sexSym = p.GenderType === '公' ? '♂' : p.GenderType === '母' ? '♀' : ''
     const title = `${p.Morph}${sexSym}`.trim()
     const geneStr = (p.Genes || []).join('、')
-    const url = `https://www.genckobreeding.com/product/${p.ID}`
-    const offers = getProductOffer(url, p.ListingPrice, statusToAvailability(p.Status))
-    const price = offers?.price
+    const price = seoPrice(p.ListingPrice)
     const desc = `${p.Morph}（${formatAnimalSex(p, { fallback: '性別未定' })}），${p.Birthday ? `生日${p.Birthday}。` : ''}${price ? `售價NT$${price}。` : '售價請向官方確認。'}查看個體照片與資料，購買、交付及售後安排請依官網購買規定並向 Gencko 官方 LINE 確認。`
     const img = getCleanUrl(p.ImageURL)
+    const url = `https://www.genckobreeding.com/product/${p.ID}`
     const identityUrl = `https://www.genckobreeding.com/identity/${p.ID}`
 
     // 動態組裝 additionalProperty
@@ -226,7 +228,28 @@ const siteData = computed(() => {
       },
       ...(addProp.length ? { additionalProperty: addProp } : {}),
       subjectOf: { '@type': 'WebPage', '@id': identityUrl, name: '電子身分證' },
-      offers
+      ...(price
+        ? {
+            offers: {
+              '@type': 'Offer',
+              '@id': `${url}#offer`,
+              url: url,
+              priceCurrency: 'TWD',
+              price,
+              availability: statusToAvailability(p.Status),
+              itemCondition: 'https://schema.org/NewCondition',
+              businessFunction: 'http://purl.org/goodrelations/v1#Sell',
+              areaServed: { '@type': 'Country', name: 'Taiwan' },
+              seller: {
+                '@type': 'Organization',
+                name: 'Gencko Breeding Studio',
+                alternateName: ['Gencko Studio'],
+                url: 'https://www.genckobreeding.com',
+                logo: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png'
+              }
+            }
+          }
+        : {})
     }
 
     // WebPage 包覆，並聲明 SpeakableSpecification
@@ -446,6 +469,8 @@ const toggleWishlist = () => {
 
 onMounted(() => {
   isHydrated.value = true
+  // 直接開啟個體連結時，也需要商城資料計算相似個體。
+  void store.ensureInventoryLoaded()
   // SSR 圖片可能早於觸控事件綁定失敗，掛載時補查一次。
   const photo = mainPhotoRef.value
   if (photo?.complete && photo.naturalWidth === 0) onMainPhotoError(photo)
@@ -469,6 +494,8 @@ const manualShareUrl = ref('')
 const shareLink = async () => {
   shareStatus.value = ''
   manualShareUrl.value = ''
+  const feedback = beginCopy()
+  const url = window.location.href
   if (navigator.share) {
     try {
       await navigator.share({
@@ -482,9 +509,13 @@ const shareLink = async () => {
     }
   }
   try {
+    if (!feedback.current() || url !== window.location.href) return
     await navigator.clipboard.writeText(window.location.href)
+    if (!feedback.current() || url !== window.location.href) return
+    feedback.success()
     shareStatus.value = '連結已複製'
   } catch {
+    if (!feedback.current() || url !== window.location.href) return
     shareStatus.value = '請選取下方連結手動複製。'
     manualShareUrl.value = window.location.href
   }
@@ -535,12 +566,19 @@ const toggleCompare = () => store.toggleCompare(productId)
 const inquiryCopyStatus = ref('')
 const copyInquiry = async () => {
   if (!currentProduct.value) return
+  inquiryCopyStatus.value = ''
+  const feedback = beginCopy()
+  const inquiry = () =>
+    currentProduct.value &&
+    getAnimalInquiryText(currentProduct.value, { hidePrice: store.isExhibitionMode })
+  const text = inquiry()
   try {
-    await navigator.clipboard.writeText(
-      getAnimalInquiryText(currentProduct.value, { hidePrice: store.isExhibitionMode })
-    )
+    await navigator.clipboard.writeText(text)
+    if (!feedback.current() || text !== inquiry()) return
+    feedback.success()
     inquiryCopyStatus.value = '已複製個體 ID 與連結，可貼到私訊。'
   } catch {
+    if (!feedback.current() || text !== inquiry()) return
     inquiryCopyStatus.value = '無法自動複製，請複製上方 ID 與網址。'
   }
 }
@@ -627,7 +665,7 @@ const generatePromo = async () => {
   } catch (err) {
     if (route.path !== promoPagePath) return
     console.error('圖卡生成失敗', err)
-    alert('圖片生成失敗，可能是因為網路跨域限制。')
+    showNotice('圖片生成失敗，可能是因為網路跨域限制。')
   } finally {
     isGenerating.value = false
   }
@@ -641,10 +679,6 @@ useContentResponse(currentProduct, pending, productError, productRequest)
 <template>
   <div class="site-document-page product-root-container">
     <div class="product-page-wrapper">
-      <div class="common-document-meta" aria-label="個體詳情說明">
-        <span>GENCKO ANIMAL RECORD</span>
-        <span>DETAIL / CARE / INQUIRE</span>
-      </div>
       <div
         v-if="isHydrated && (pending || siteSettingsPending)"
         class="detail-read-state"
@@ -660,8 +694,10 @@ useContentResponse(currentProduct, pending, productError, productRequest)
       </div>
 
       <div v-else-if="productError" class="product-read-error" role="alert">
-        <h2>個體資料載入失敗</h2>
-        <button type="button" @click="retryProduct">重試資料</button>
+        <h1>個體資料載入失敗</h1>
+        <button type="button" class="btn-app btn-app--secondary btn-app--sm" @click="retryProduct">
+          重試資料
+        </button>
         <TheBackButton fallback="/shop/all" text="返回商城列表" />
       </div>
       <div
@@ -669,7 +705,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
         class="detail-read-state"
         style="text-align: center; color: #888"
       >
-        <h2>找不到此守宮</h2>
+        <h1>找不到此守宮</h1>
         <p>該商品可能已下架或不存在。</p>
         <TheBackButton
           fallback="/shop/all"
@@ -701,14 +737,14 @@ useContentResponse(currentProduct, pending, productError, productRequest)
         </div>
 
         <div class="prod-layout specimen-layout">
-          <div class="prod-img-box">
+          <div class="prod-img-box portraits">
             <div v-if="productModules.transaction.status === 'Sold'" class="sold-stamp">
               SOLD OUT
             </div>
             <div class="prod-img-link" v-if="activePhoto && !photoFailed">
-              <PhotoLens :key="activePhoto" :src="getCleanUrl(activePhoto, 1600)" fit="contain">
+              <PhotoLens :src="getCleanUrl(activePhoto, 1600)" fit="contain">
                 <img
-                  :key="`${responsivePhoto ? 'responsive' : 'original'}-${directPhoto}`"
+                  :key="activePhoto + ':' + responsivePhoto + ':' + directPhoto"
                   ref="mainPhotoRef"
                   :src="
                     directPhoto
@@ -719,7 +755,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                   sizes="(max-width: 767px) calc(100vw - 24px), 55vw"
                   :alt="`${productModules.identity.morph}（${productModules.identity.id}）`"
                   @error="onMainPhotoError($event.target)"
-                  @load="clearPhotoDeadline"
+                  @load="$event.target === mainPhotoRef && clearPhotoDeadline()"
                   class="prod-main-img"
                   loading="eager"
                   :fetchpriority="selectedPhotoIndex === 0 ? 'high' : 'auto'"
@@ -729,7 +765,14 @@ useContentResponse(currentProduct, pending, productError, productRequest)
             </div>
             <div v-else class="product-photo-fallback">
               {{ photoFailed ? '照片載入失敗' : '尚無照片' }}
-              <button v-if="photoFailed" type="button" @click="retryMainPhoto">重試照片</button>
+              <button
+                v-if="photoFailed"
+                type="button"
+                class="btn-app btn-app--secondary btn-app--sm"
+                @click="retryMainPhoto"
+              >
+                重試照片
+              </button>
             </div>
             <div
               v-if="productModules.visuals.list.length > 1"
@@ -741,6 +784,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 v-for="(photo, index) in productModules.visuals.list"
                 :key="photo"
                 type="button"
+                class="btn-app btn-app--icon btn-app--toggle"
                 :aria-label="`顯示第 ${index + 1} 張照片`"
                 :aria-pressed="photo === activePhoto"
                 @click="selectedPhotoIndex = index"
@@ -755,9 +799,11 @@ useContentResponse(currentProduct, pending, productError, productRequest)
               </button>
             </div>
           </div>
-          <div class="prod-info-box specimen-information">
+          <div class="prod-info-box dossier">
             <header class="prod-header">
-              <span class="prod-id">{{ productModules.identity.id }}</span>
+              <span class="prod-id">
+                {{ currentProduct.Species }}　/　{{ productModules.identity.id }}
+              </span>
               <h1 class="prod-title">{{ productModules.identity.morph }}</h1>
             </header>
             <div class="prod-price-area">
@@ -796,8 +842,8 @@ useContentResponse(currentProduct, pending, productError, productRequest)
               </template>
             </div>
             <section class="specimen-description" aria-label="個體資料">
-              <h2>個體資料</h2>
-              <dl class="specimen-facts">
+              <h2 class="sr-only">個體資料</h2>
+              <dl class="record-facts">
                 <div>
                   <dt>物種</dt>
                   <dd>{{ currentProduct.Species }}</dd>
@@ -820,12 +866,13 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 </div>
               </dl>
               <div v-if="productModules.identity.genes.length" class="gene-tag-row">
+                <strong>基因</strong>
                 <template v-for="g in productModules.identity.genes" :key="g">
                   <NuxtLink
                     no-prefetch
                     v-if="geneReferenceLink(g, currentProduct.Species)"
                     :to="geneReferenceLink(g, currentProduct.Species)"
-                    class="gene-pill"
+                    class="gene-pill ui-press ui-compact"
                   >
                     {{ g }}
                   </NuxtLink>
@@ -872,24 +919,11 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 私訊購買（Line）
                 <span class="prod-action-arrow" aria-hidden="true">↗</span>
               </a>
-              <aside
-                v-if="productModules.transaction.status === 'ForSale'"
-                class="specimen-purchase-summary"
-                aria-label="個體購買與收件提醒"
-              >
-                <p>
-                  <strong>本次詢問個體 {{ productModules.identity.id }}</strong>。
-                  請先核對目前狀態及此個體的基因、性別紀錄，可向官方 LINE 索取最新影像。
-                </p>
-                <p>{{ PURCHASE_POLICY.preparation }}</p>
-                <a :href="purchaseRuleHref('unboxing')" class="btn-app btn-app--text">
-                  查看開箱與售後規定 →
-                </a>
-              </aside>
+
               <div class="action-sub-buttons">
                 <button
                   type="button"
-                  class="btn-app btn-app--secondary btn-app--md btn-compare"
+                  class="btn-app btn-app--ghost btn-app--toggle btn-app--md btn-compare"
                   :aria-pressed="isCompared"
                   @click="toggleCompare"
                 >
@@ -900,19 +934,19 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 </button>
                 <button
                   type="button"
-                  class="btn-app btn-app--secondary btn-app--md btn-wishlist"
-                  :class="{ 'btn-wishlist--active': isWishlisted }"
+                  class="btn-app btn-app--ghost btn-app--toggle btn-app--md btn-wishlist"
                   :aria-pressed="isWishlisted"
                   :aria-label="isWishlisted ? '取消收藏此個體' : '收藏此個體'"
                   @click="toggleWishlist"
                 >
-                  <span class="prod-selection-mark" aria-hidden="true">
-                    {{ isWishlisted ? '✓' : '+' }}
-                  </span>
+                  <FavoriteHeart :filled="isWishlisted" />
                   {{ isWishlisted ? '已收藏' : '收藏' }}
                 </button>
               </div>
-              <details class="specimen-tools">
+              <NuxtLink v-if="isCompared" class="btn-app btn-app--text" no-prefetch to="/compare">
+                查看比較（{{ store.compareList.length }} / 3） →
+              </NuxtLink>
+              <details data-disclosure class="specimen-tools">
                 <summary>
                   分享與更多
                   <span aria-hidden="true">＋</span>
@@ -949,19 +983,34 @@ useContentResponse(currentProduct, pending, productError, productRequest)
             </div>
           </div>
         </div>
+        <aside
+          v-if="productModules.transaction.status === 'ForSale'"
+          class="specimen-purchase-summary"
+          aria-label="個體購買與收件提醒"
+        >
+          <div>
+            <span class="micro">01　/　確認個體</span>
+            <p>
+              <strong>本次詢問個體 {{ productModules.identity.id }}</strong>
+              。 請先核對目前狀態及此個體的基因、性別紀錄，可向官方 LINE 索取最新影像。
+            </p>
+          </div>
+          <div>
+            <span class="micro">02　/　準備收件</span>
+            <p>{{ PURCHASE_POLICY.preparation }}</p>
+          </div>
+          <a :href="purchaseRuleHref('unboxing')" class="btn-app btn-app--secondary">
+            查看開箱與售後規定 →
+          </a>
+        </aside>
         <section v-if="relatedProducts.length > 0" class="related-section">
-          <div
-            class="section-head"
-            style="margin-bottom: 14px; border-bottom: 1px solid var(--bd); padding-bottom: 10px"
-          >
-            <h2 class="sec-title" style="font-size: 1.2rem">相似個體推薦</h2>
-            <NuxtLink
-              no-prefetch
-              to="/shop/all"
-              class="sec-more"
-              style="text-decoration: none; font-size: 0.85rem"
-            >
-              查看更多 →
+          <div class="more-head">
+            <div>
+              <span class="micro">同物種・相近品系或基因</span>
+              <h2>相似個體推薦</h2>
+            </div>
+            <NuxtLink no-prefetch to="/shop/all" class="btn-app btn-app--ghost">
+              查看更多 ↗
             </NuxtLink>
           </div>
           <div class="related-grid">
@@ -970,14 +1019,14 @@ useContentResponse(currentProduct, pending, productError, productRequest)
               v-for="item in relatedProducts"
               :key="item.ID"
               :to="`/product/${item.ID}`"
-              class="related-card"
+              class="related-card ui-card"
               style="text-decoration: none; color: inherit"
             >
               <div class="related-img-wrap">
                 <img
                   v-if="item.ImageURL && !failedRelatedPhotos.has(item.ID)"
                   @error="markRelatedFailed(item.ID, $event)"
-                  :src="getCleanUrl(item.ImageURL, 300)"
+                  :src="getCleanUrl(item.ImageURL, 700)"
                   :alt="item.Morph"
                   loading="lazy"
                   decoding="async"
@@ -989,6 +1038,10 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 </span>
               </div>
               <div class="related-info">
+                <div class="kin">
+                  {{ item.ID }}
+                  <span v-if="item._sharedGenes">{{ item._sharedGenes }} 項共同基因</span>
+                </div>
                 <div class="related-card-heading">
                   <div class="related-morph" :title="item.Morph">{{ item.Morph }}</div>
                   <span class="related-card-arrow" aria-hidden="true">↗</span>
@@ -1000,11 +1053,14 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 <div class="related-price">
                   <span v-if="store.isExhibitionMode" style="color: var(--pri)">展場中</span>
                   <span v-else-if="isFeaturedAnimal(item)">{{ FEATURED_ANIMAL_PRICE_TEXT }}</span>
-                  <span v-else-if="item.Status === 'ForSale'">${{ item.ListingPrice }}</span>
+                  <span v-else-if="item.Status === 'ForSale'">
+                    {{ formatProductPrice(item.ListingPrice) }}
+                  </span>
                   <span v-else-if="item.Status === 'Auction'" style="color: var(--pri)">
                     競標中
                   </span>
-                  <span v-else style="color: #888">已售出</span>
+                  <span v-else-if="item.Status === 'Reserved'">已預訂</span>
+                  <span v-else>已售出</span>
                 </div>
               </div>
             </NuxtLink>
@@ -1015,7 +1071,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
       <Teleport to="body">
         <dialog
           ref="promoDialogEl"
-          class="promo-modal-overlay"
+          class="promo-modal-overlay ui-modal ui-panel"
           aria-labelledby="promo-dialog-title"
           @cancel.prevent="closePromo"
           @click.self="closePromo"
@@ -1064,7 +1120,6 @@ useContentResponse(currentProduct, pending, productError, productRequest)
   height: 64px;
   padding: 3px;
   border: 2px solid var(--bd);
-  border-radius: 5px;
   background: var(--card-bg-solid);
   color: var(--txt);
   cursor: pointer;
@@ -1083,77 +1138,6 @@ useContentResponse(currentProduct, pending, productError, productRequest)
 }
 .product-root-container {
   padding-bottom: 40px;
-}
-.prod-container {
-  max-width: 1280px;
-  margin-inline: auto;
-}
-.prod-topbar {
-  padding-block: 12px;
-}
-.prod-img-box {
-  position: relative;
-}
-.sold-stamp {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 3;
-  padding: 7px 12px;
-  background: var(--txt);
-  color: var(--bg-dark);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-}
-.prod-img-link {
-  width: 100%;
-}
-.prod-actions {
-  display: flex;
-  flex-direction: column;
-}
-.prod-actions > p {
-  font-size: 12px;
-  line-height: 1.7;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.prod-actions > input {
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px;
-}
-.btn-buy-lg {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  text-decoration: none;
-}
-.prod-action-arrow {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-.prod-selection-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 14px;
-  font-size: 12px;
-}
-.gene-tag-row {
-  display: flex;
-  flex-wrap: wrap;
-}
-.status-badge {
-  font-size: 12px;
-  padding: 4px 8px;
-  border: 1px solid var(--bd);
-  color: var(--txt-muted);
 }
 .product-photo-fallback {
   display: flex;
@@ -1177,80 +1161,6 @@ useContentResponse(currentProduct, pending, productError, productRequest)
   padding: 40px 0;
   text-align: center;
 }
-.related-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px;
-}
-.related-card {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  text-decoration: none;
-  color: var(--txt);
-}
-.related-img-wrap {
-  position: relative;
-  overflow: hidden;
-  border-radius: 2px;
-}
-.related-img-placeholder {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  color: var(--txt-muted);
-  font-size: 12px;
-}
-.related-card-heading {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 10px;
-}
-.related-morph {
-  margin: 0;
-  font: 600 14px/1.6 var(--font-body-zh);
-  overflow-wrap: anywhere;
-}
-.related-card-arrow {
-  display: grid;
-  place-items: center;
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
-  color: var(--pri);
-}
-.related-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: 11px;
-  color: var(--txt-muted);
-  margin-top: 5px;
-}
-.related-price {
-  font-size: 14px;
-  color: var(--txt);
-  margin-top: 6px;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.rel-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 3px 6px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font-size: 11px;
-}
-.related-card:hover .related-morph {
-  color: var(--pri);
-}
-.terms-list li {
-  margin-bottom: 8px;
-  overflow-wrap: anywhere;
-}
 dialog.promo-modal-overlay {
   margin: auto;
   width: min(560px, calc(100vw - 24px));
@@ -1260,9 +1170,6 @@ dialog.promo-modal-overlay {
   color: var(--txt);
   border: 1px solid var(--bd);
   overflow: auto;
-}
-dialog.promo-modal-overlay::backdrop {
-  background: rgb(0 0 0 / 65%);
 }
 .promo-modal-content {
   position: relative;
@@ -1282,332 +1189,391 @@ dialog.promo-modal-overlay::backdrop {
   height: auto;
   margin: auto;
 }
-@media (max-width: 767px) {
-  .related-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px 14px;
-  }
-}
 
-/* 個體詳情：照片、名稱與價格優先，服務條款收在同一個開合區。 */
-.product-root-container .prod-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-  gap: clamp(28px, 5vw, 80px);
-  align-items: start;
-  margin-top: 24px;
-}
-.product-root-container .prod-img-box {
-  grid-area: auto;
-  grid-row: auto;
-  position: sticky;
-  top: 88px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  box-shadow: none;
-  min-width: 0;
-}
-.product-root-container .prod-img-link {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.product-root-container .prod-main-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  max-height: none;
-  object-fit: contain;
-  border: 0;
-  border-radius: 3px;
-  margin: 0;
-}
-.product-root-container .prod-info-box {
-  display: block;
-  grid-area: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  min-width: 0;
-}
-.product-root-container .prod-header {
-  grid-area: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.product-root-container .prod-title {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(24px, 2.8vw, 38px) !important;
-  line-height: 1.45;
-  letter-spacing: 0;
-  margin: 8px 0 16px;
-  overflow-wrap: anywhere;
-}
-.product-root-container .prod-id {
-  display: block;
-  background: none;
-  padding: 0;
-  border: 0;
-  color: var(--txt-muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-}
-.product-root-container .prod-price-area {
-  grid-area: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 0 0 28px;
-  padding: 0 0 24px;
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  background: none;
-}
-.product-root-container .prod-price-area .price {
+.product-root-container {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   color: var(--txt);
-  font: 500 24px/1.4 var(--font-body-zh);
-  overflow-wrap: anywhere;
 }
-.specimen-breadcrumb {
+.prod-container {
+  width: 100%;
+  max-width: none;
+}
+.specimen-breadcrumb,
+.prod-price-area,
+.gene-tag-row,
+.action-sub-buttons,
+.specimen-tools-actions,
+.more-head,
+.related-card-heading,
+.kin,
+.related-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  flex-wrap: wrap;
+}
+.specimen-breadcrumb {
+  padding: 8px 0;
+  font-size: 14px;
   color: var(--txt-muted);
 }
 .specimen-breadcrumb a {
   color: inherit;
-  min-height: 44px;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
-  text-decoration: none;
+  min-height: 44px;
 }
-.specimen-description h2 {
-  font-size: 13px;
-  font-weight: 700;
-  margin: 0 0 16px;
-}
-.specimen-facts {
-  margin: 0 0 18px;
+.product-root-container .prod-layout {
   display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 88px);
+  align-items: start;
+}
+#main-content .prod-layout .portraits {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: start;
+  border: 0;
+  gap: 14px;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  position: relative;
+  min-width: 0;
+}
+.prod-img-link,
+.product-photo-fallback {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--soft);
+}
+.prod-main-img {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+.product-gallery-thumbs {
+  flex-direction: column;
+  padding: 3px;
+  max-height: 60vh;
+  gap: 12px;
+}
+.product-gallery-thumbs button {
+  width: 72px;
+  height: 72px;
+  flex-basis: 72px;
+  border-radius: 16px;
+}
+.product-gallery-thumbs button :deep(img) {
+  border-radius: 11px;
+}
+.sold-stamp,
+.rel-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  border-radius: 30px;
+  background: var(--card-bg-solid);
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.dossier {
+  min-width: 0;
+  padding: 4px 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.prod-header {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.prod-id,
+.micro,
+.kin {
+  font: 650 13px/1.5 var(--font-body-zh);
+  letter-spacing: 0.06em;
+  color: var(--pri);
+}
+#main-content .dossier h1.prod-title {
+  margin: 10px 0 !important;
+  font-size: clamp(30px, 3vw, 60px) !important;
+  line-height: 1.25 !important;
+  color: var(--txt);
+}
+.prod-price-area {
+  margin: 0 0 18px;
+  color: var(--pri);
+  font-size: clamp(21px, 1.9vw, 32px);
+  font-weight: 700;
+}
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  gap: 18px;
+  padding: 20px;
+  background: var(--soft);
+  border-radius: 18px;
+}
+.record-facts dt,
+.prod-identity-notice,
+.related-meta,
+.kin {
+  color: var(--txt-muted);
+  font-size: 14px;
+}
+.record-facts dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.gene-tag-row {
+  margin-top: 16px;
   gap: 8px;
   font-size: 14px;
 }
-.specimen-facts > div {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  gap: 12px;
+.gene-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 6px 14px;
+  background: var(--soft);
+  border-radius: 22px;
+  text-decoration: none;
+  color: inherit;
 }
-.specimen-facts dt {
-  color: var(--txt-muted);
+a.gene-pill:after {
+  content: '↗';
+  margin-left: 6px;
+  color: var(--pri);
 }
-.specimen-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: inherit;
-  font-weight: 400;
-  color: var(--txt);
-}
-.product-root-container .gene-tag-row {
-  margin: 14px 0;
-  gap: 6px;
-}
-.product-root-container .gene-pill {
-  border: 1px solid var(--bd);
-  background: none;
-  color: var(--txt-muted);
-  font: 400 12px/1.5 var(--font-body-zh);
-  padding: 3px 7px;
-  border-radius: 1px;
-}
-.product-root-container .prod-note {
-  color: var(--txt);
-  font-size: 14px;
-  line-height: 1.8;
-  padding: 0;
-  border: 0;
-  background: none;
-  margin: 16px 0;
+.prod-note {
   white-space: pre-line;
-  overflow-wrap: anywhere;
+  margin: 12px 0;
 }
-.product-root-container .prod-identity-notice {
-  grid-area: auto;
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--txt-muted);
-  margin: 18px 0;
-  padding: 0;
-  border: 0;
-  background: none;
+.prod-identity-notice {
+  margin: 12px 0 18px;
+  line-height: 1.6;
 }
-.product-root-container .prod-actions {
-  grid-area: auto;
-  padding: 0;
+.prod-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
   gap: 12px;
-  width: 100%;
+  margin: 0;
 }
-.product-root-container .btn-buy-lg {
-  min-height: 52px;
-  padding: 14px 18px;
-  border-radius: 2px;
+.prod-actions > :not(.btn-buy-lg, .action-sub-buttons) {
+  grid-column: 1/-1;
+  min-width: 0;
+  margin: 0;
+}
+.action-sub-buttons {
+  flex-wrap: nowrap;
+}
+.action-sub-buttons {
+  grid-column: 2;
+}
+.action-sub-buttons:first-child {
+  grid-column: 1/-1;
+}
+.action-sub-buttons button,
+.specimen-tools-actions button {
+  flex: 1;
+  min-height: 46px;
+}
+.specimen-tools {
+  border-block: 1px solid var(--bd);
   font-size: 15px;
 }
-.product-root-container .action-sub-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 12px;
+.specimen-tools summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+  cursor: pointer;
 }
-.product-root-container .action-sub-buttons .btn-app {
-  min-width: 0;
-  min-height: 44px;
-  padding: 9px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  border-radius: 0;
-  background: transparent;
-  font-size: 13px;
-  white-space: normal;
+.specimen-tools[open] summary span {
+  rotate: 45deg;
 }
-.product-root-container .action-sub-buttons .btn-app[aria-pressed='true'] {
-  color: var(--pri);
-  background: none;
-  border-bottom-color: var(--pri);
-}
-.product-root-container .prod-actions > button {
-  min-height: 44px;
-  white-space: normal;
-  max-width: 100%;
-  font-size: 12px;
+.specimen-tools > button {
+  width: 100%;
+  margin: 10px 0;
 }
 .specimen-purchase-summary {
-  min-width: 0;
-  padding: 10px 12px 0;
-  border-inline-start: 3px solid var(--pri);
-  background: var(--card-bg-solid);
-  overflow-wrap: anywhere;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 3vw;
+  align-items: center;
+  background: var(--soft);
+  border-radius: 22px;
+  padding: clamp(20px, 2.2vw, 44px);
+  margin: 30px 0;
 }
 .specimen-purchase-summary p {
-  margin: 0 0 6px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.75;
 }
-.product-root-container .related-section {
-  margin-top: 60px;
+.related-section {
+  margin-top: 36px;
 }
-.product-root-container .related-card {
-  border: 0;
-  background: none;
-  border-radius: 0;
-  padding: 0;
-  box-shadow: none;
+.more-head,
+.related-card-heading,
+.kin {
+  justify-content: space-between;
 }
-.product-root-container .related-img-wrap {
-  border: 0;
-  padding: 0;
+.more-head h2 {
+  margin: 4px 0 0;
+  font: 700 clamp(24px, 2vw, 38px)/1.3 var(--font-heading-zh);
+}
+.related-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px 20px;
+  margin-top: 20px;
+}
+.related-img-wrap {
   aspect-ratio: 1;
-  background: var(--card-bg);
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--soft);
 }
-.product-root-container .related-img-wrap img {
+.related-img-wrap img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
 }
-.product-root-container .related-info {
-  padding: 12px 0;
+.related-info {
+  padding: 12px 3px 0;
+  overflow-wrap: anywhere;
 }
-.product-root-container :is(a, button, summary):focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 3px;
+.kin span,
+.related-price,
+.related-card-arrow {
+  color: var(--pri);
+}
+.related-card-heading {
+  font-size: 19px;
+  font-weight: 700;
+  margin: 6px 0;
+  flex-wrap: nowrap;
+}
+.related-meta {
+  gap: 4px 12px;
+}
+.related-price {
+  margin-top: 6px;
+  font-size: 17px;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .prod-main-img {
+    animation: show-photo var(--motion-duration-ui) var(--motion-ease-out);
+  }
+  @keyframes show-photo {
+    from {
+      opacity: 0.45;
+    }
+  }
+  .related-img-wrap img {
+    transition: scale var(--ui-settle) var(--ui-spring);
+  }
+}
+@media (min-width: 768px) and (pointer: fine) and (hover: hover) {
+  .related-card:hover img {
+    scale: 1.045;
+  }
+  .specimen-breadcrumb a:hover {
+    color: var(--pri);
+  }
+}
+@media (max-width: 1100px) {
+  .prod-actions {
+    grid-template-columns: 1fr;
+  }
+  .action-sub-buttons {
+    grid-column: 1;
+  }
+  .product-gallery-thumbs {
+    flex-direction: row;
+  }
+  #main-content .prod-layout .portraits {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .prod-img-link {
+    flex: auto;
+  }
+  .related-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .specimen-purchase-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .specimen-purchase-summary a {
+    justify-self: start;
+  }
 }
 @media (max-width: 767px) {
   .product-root-container .prod-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
+    grid-template-columns: 1fr;
+    gap: 14px;
   }
-  .product-root-container .prod-img-box {
-    position: static;
-    grid-column: 1;
-    grid-row: 1;
+  .specimen-breadcrumb {
+    padding: 0;
+    font-size: 13px;
   }
-  .product-root-container .prod-info-box {
-    display: block;
-    grid-column: 1;
-    grid-row: 2;
+  .product-gallery-thumbs button {
+    width: 56px;
+    height: 56px;
+    flex-basis: 56px;
   }
-  .product-root-container .prod-header,
-  .product-root-container .prod-price-area,
-  .product-root-container .prod-actions,
-  .product-root-container .prod-identity-notice {
-    grid-area: auto;
+  .product-gallery-thumbs {
+    gap: 8px;
   }
-  .product-root-container .prod-title {
-    font-size: 25px !important;
+  #main-content .prod-layout .portraits {
+    gap: 6px;
   }
-  .product-root-container .prod-price-area {
-    margin-bottom: 22px;
-    padding-bottom: 20px;
+  .record-facts {
+    padding: 16px;
+    gap: 14px;
   }
-  .product-root-container .related-section {
-    margin-top: 36px;
+  .record-facts dd {
+    font-size: 15px;
   }
-}
-
-/* 分享工具收合，詢購與選取操作維持直接可用。 */
-.specimen-tools {
-  border-bottom: 1px solid var(--bd);
-}
-.specimen-tools > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  list-style: none;
-  font-size: 12px;
-  color: var(--txt-muted);
-  cursor: pointer;
-}
-.specimen-tools > summary::-webkit-details-marker {
-  display: none;
-}
-.specimen-tools > summary span {
-  transition: transform 160ms ease;
-}
-.specimen-tools[open] > summary span {
-  transform: rotate(45deg);
-}
-.specimen-tools-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding-bottom: 10px;
-}
-.specimen-tools-actions .btn-app {
-  min-width: 0;
-  min-height: 44px;
-  white-space: normal;
-  font-size: 12px;
-}
-.specimen-tools > .btn-app {
-  width: 100%;
-  min-height: 44px;
-  margin-bottom: 10px;
-  white-space: normal;
-  font-size: 12px;
-}
-.specimen-tools summary:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .specimen-tools > summary span {
-    transition: none;
+  .specimen-purchase-summary {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin: 22px 0;
+  }
+  .related-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 12px;
+  }
+  .related-meta,
+  .kin {
+    font-size: 12px;
+  }
+  .related-card-heading {
+    font-size: 16px;
+  }
+  .related-card-arrow {
+    display: none;
+  }
+  .kin {
+    gap: 4px;
+  }
+  .more-head .micro {
+    font-size: 12px;
   }
 }
 </style>

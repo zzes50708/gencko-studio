@@ -148,22 +148,15 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
       .toBe(true)
   })
 
-  test('購買流程與品牌信任形成可返回的決策鏈', async ({ page }) => {
+  test('購買流程提供證書與購買問答入口', async ({ page }) => {
     await page.goto('/buying-guide')
     const flow = page.getByRole('navigation', { name: '購買相關資源' })
     await expect(flow).toBeVisible()
-    await expect(flow.locator('a[href="/about#studio-evidence"]')).toBeVisible()
+    await expect(flow.locator('a[href="/certificates"]')).toBeVisible()
     await expect(flow.locator('a[href="/faq?category=purchase"]')).toBeVisible()
     await expect(
       page.getByRole('list', { name: '購買流程步驟' }).locator('a[href="/shop"]')
     ).toBeVisible()
-
-    await page.goto('/why-gencko')
-    const trust = page.getByRole('region', { name: '品牌證據與服務' })
-    await expect(trust).toBeVisible()
-    await expect(trust.locator('a[href="/buying-guide#unboxing"]')).toBeVisible()
-    await expect(trust.locator('a[href="/certificates"]')).toBeVisible()
-    await expect(trust.getByRole('link', { name: '聯絡官方 LINE' })).toBeVisible()
   })
 
   test('照護、介紹與會員頁保有明確下一步', async ({ page }) => {

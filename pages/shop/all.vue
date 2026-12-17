@@ -1,7 +1,12 @@
 <script setup>
-import { getBreadcrumb, getBreadcrumbForPath, TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
+import {
+  getBreadcrumb,
+  getBreadcrumbForPath,
+  TAXON_LEOPARD_GECKO,
+  TAXON_FAT_TAIL_GECKO
+} from '~/utils/seo-schemas'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHead, useAsyncData, useSupabaseClient, useState } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
@@ -20,7 +25,52 @@ import {
   matchesShopCategory,
   isSharedShopCategory
 } from '~/utils/shop-categories'
-import { useIntersectionObserver, useMediaQuery } from '@vueuse/core'
+import { useIntersectionObserver, useMediaQuery, useResizeObserver } from '@vueuse/core'
+
+const largePhotos = ref(false)
+const strip = ref(null)
+const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+function browseLines(direction) {
+  strip.value?.scrollBy({
+    left: direction * strip.value.clientWidth * 0.8,
+    behavior: reducedMotion.value ? 'instant' : 'smooth'
+  })
+}
+const selectionDock = ref(null)
+const selectionDockHeight = ref(0)
+let dockFrame = 0
+useResizeObserver(
+  selectionDock,
+  () => {
+    cancelAnimationFrame(dockFrame)
+    dockFrame = requestAnimationFrame(() => {
+      selectionDockHeight.value = selectionDock.value?.offsetHeight ?? 0
+    })
+  },
+  { box: 'border-box' }
+)
+watch(selectionDock, (dock) => {
+  if (!dock) selectionDockHeight.value = 0
+})
+onBeforeUnmount(() => {
+  if (dockFrame) cancelAnimationFrame(dockFrame)
+})
+
+function revealCardFocus(event) {
+  const target = event.target
+  if (!selectionDock.value || !target.matches('.catalog-card :is(a, button):focus-visible')) return
+
+  const control = target.getBoundingClientRect()
+  const dock = selectionDock.value.getBoundingClientRect()
+  if (
+    control.bottom > dock.top &&
+    control.top < dock.bottom &&
+    control.right > dock.left &&
+    control.left < dock.right
+  ) {
+    target.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
+}
 import {
   createShopFilters,
   cloneShopFilters,
@@ -213,6 +263,53 @@ const showMobileFilter = filterModal.isOpen
 const filterDialog = filterModal.dialog
 const selectionModal = useHistoryModal('shop-selection')
 const selectionDialog = selectionModal.dialog
+const chooseComparison = ref(null)
+const catalogToolbar = ref(null)
+function backToFilters() {
+  catalogToolbar.value?.focus({ preventScroll: true })
+  catalogToolbar.value?.scrollIntoView({
+    block: 'start',
+    behavior: reducedMotion.value ? 'instant' : 'smooth'
+  })
+}
+const manageSelection = ref(null)
+const hasSelections = computed(() => Boolean(store.compareList.length || store.wishlist.length))
+
+async function updateDockComparison(index, id, event) {
+  const source = event.currentTarget
+  const restoreFocus = document.activeElement === source
+  if (id) store.toggleCompare(id)
+  else store.clearCompare()
+  await nextTick()
+  if (!restoreFocus || source.isConnected || document.activeElement !== document.body) return
+  const buttons = selectionDock.value?.querySelectorAll('.compare-bar-item button')
+  const next = hasSelections.value
+    ? (buttons?.[Math.min(index, buttons.length - 1)] ?? manageSelection.value)
+    : catalogToolbar.value
+  next?.focus({ preventScroll: true })
+}
+async function updatePanelComparison(index, id) {
+  if (id) store.toggleCompare(id)
+  else store.clearCompare()
+  await nextTick()
+  if (!selectionModal.isOpen.value) return
+  const buttons = selectionDialog.value?.querySelectorAll('.selection-item > button')
+  const next = buttons?.[Math.min(index, buttons.length - 1)] ?? chooseComparison.value
+  next?.focus()
+}
+
+async function closeSelection(returnToList = false) {
+  await selectionModal.close()
+  if (selectionModal.isOpen.value || !catalogToolbar.value?.isConnected) return
+  const focus = document.activeElement
+  if (
+    (returnToList || !hasSelections.value) &&
+    (focus === document.body || focus === manageSelection.value)
+  ) {
+    catalogToolbar.value.focus({ preventScroll: true })
+  }
+}
+const shopModalKeyboard = ref(false)
 const editingFilters = ref(cloneShopFilters(fil.value))
 const hydrated = ref(false)
 const priceError = computed(() => getPriceRangeError(editingFilters.value))
@@ -347,18 +444,29 @@ const updateFilters = (next) => {
   }
 }
 const closeMobileFilter = () => filterModal.close()
-const openMobileFilter = () => {
+const openMobileFilter = (event) => {
+  shopModalKeyboard.value = event.detail === 0
   editingFilters.value = cloneShopFilters(fil.value)
   filterModal.open()
+}
+const openSelection = (event) => {
+  shopModalKeyboard.value = event.detail === 0
+  selectionModal.open()
 }
 watch(showMobileFilter, (open) => {
   if (open) editingFilters.value = cloneShopFilters(fil.value)
 })
-const applyMobileFilters = async () => {
-  if (priceError.value) return
-  const committed = cloneShopFilters(editingFilters.value)
+let filterClosing = false
+async function closeFilterAndSyncQuery() {
+  filterClosing = true
   await closeMobileFilter()
-  fil.value = committed
+  filterClosing = false
+  if (catalogToolbar.value?.isConnected) syncFilterQuery()
+}
+const applyMobileFilters = () => {
+  if (priceError.value || !showMobileFilter.value) return
+  fil.value = cloneShopFilters(editingFilters.value)
+  void closeFilterAndSyncQuery()
   store.displayLimit = 20
 }
 const clearDraft = () => {
@@ -366,8 +474,8 @@ const clearDraft = () => {
   filterResetVersion.value += 1
 }
 const filterResetVersion = ref(0)
-const resetFilters = async () => {
-  if (showMobileFilter.value) await closeMobileFilter()
+const resetFilters = () => {
+  if (showMobileFilter.value) void closeFilterAndSyncQuery()
   fil.value = createShopFilters()
   editingFilters.value = cloneShopFilters(fil.value)
   kw.value = ''
@@ -431,28 +539,25 @@ watch(
     if (hydrated.value && route.path === '/shop/all') restoreQuery(query)
   }
 )
-watch(
-  [sp, kw, fil, sortOrder, catalogGroup],
-  () => {
-    if (!hydrated.value) return
-    const query = {}
-    if (catalogGroup.value && catalogGroup.value !== 'all') query.group = catalogGroup.value
-    if (sp.value !== '豹紋守宮' || hasCatalogSpecies(route.query.sp)) query.sp = sp.value
-    if (kw.value) query.kw = kw.value
-    const defaults = createShopFilters()
-    for (const key of ['stock', 'sold', 'sexM', 'sexF', 'sexU', 'beginner'])
-      if (fil.value[key] !== defaults[key]) query[key] = String(fil.value[key])
-    for (const key of ['minP', 'maxP', 'morph'])
-      if (fil.value[key] !== '') query[key] = String(fil.value[key])
-    for (const key of ['years', 'genes'])
-      if (fil.value[key].length) query[key] = fil.value[key].join(',')
-    if (sortOrder.value !== 'price_desc') query.sort = sortOrder.value
-    const target = { path: '/shop/all', query, hash: route.hash }
-    if (route.path === target.path && router.resolve(target).fullPath !== route.fullPath)
-      router.replace(target).catch(() => {})
-  },
-  { deep: true }
-)
+function syncFilterQuery() {
+  if (!hydrated.value || filterClosing) return
+  const query = {}
+  if (catalogGroup.value && catalogGroup.value !== 'all') query.group = catalogGroup.value
+  if (sp.value !== '豹紋守宮' || hasCatalogSpecies(route.query.sp)) query.sp = sp.value
+  if (kw.value) query.kw = kw.value
+  const defaults = createShopFilters()
+  for (const key of ['stock', 'sold', 'sexM', 'sexF', 'sexU', 'beginner'])
+    if (fil.value[key] !== defaults[key]) query[key] = String(fil.value[key])
+  for (const key of ['minP', 'maxP', 'morph'])
+    if (fil.value[key] !== '') query[key] = String(fil.value[key])
+  for (const key of ['years', 'genes'])
+    if (fil.value[key].length) query[key] = fil.value[key].join(',')
+  if (sortOrder.value !== 'price_desc') query.sort = sortOrder.value
+  const target = { path: '/shop/all', query, hash: route.hash }
+  if (route.path === target.path && router.resolve(target).fullPath !== route.fullPath)
+    router.replace(target).catch(() => {})
+}
+watch([sp, kw, fil, sortOrder, catalogGroup], syncFilterQuery, { deep: true })
 const toggleWishlist = (id) => {
   const removing = store.wishlist.includes(id)
   store.wishlist = store.wishlist.includes(id)
@@ -470,9 +575,9 @@ const goCompare = async () => {
   if (selectionModal.isOpen.value) await selectionModal.close()
   router.push({ path: '/compare', query: { ids: store.compareList.join(',') } })
 }
-const showFavorites = async () => {
-  await selectionModal.close()
+const showFavorites = () => {
   showOnlyFav.value = true
+  void closeSelection(true)
 }
 </script>
 <template>
@@ -481,64 +586,87 @@ const showFavorites = async () => {
     data-scroll-page="/shop/all"
     :data-scroll-ready="!store.loading"
   >
-    <div class="shop-page-wrapper">
-      <div class="common-document-meta" aria-label="選購目錄說明">
-        <span>SELECTED GECKOS</span>
-        <span>VIEW / COMPARE / INQUIRE</span>
-      </div>
-      <nav class="catalog-breadcrumb" aria-label="選購導覽">
-        <NuxtLink no-prefetch to="/shop">{{ SITE_NAV_LABELS['/shop'] }}</NuxtLink>
-        <span aria-hidden="true">/</span>
-        <span>{{ activeCategory?.label || '全部個體' }}</span>
-      </nav>
-      <header class="shop-intro">
+    <div
+      class="shop-page-wrapper"
+      :style="{ '--selection-dock-height': `${selectionDockHeight}px` }"
+      @focusin="revealCardFocus"
+    >
+      <header class="market-head">
         <div>
-          <p class="shop-intro__eyebrow">AVAILABLE GECKOS</p>
-          <h1 class="shop-intro__title">{{ activeCategory?.label || '全部個體' }}</h1>
+          <nav class="catalog-breadcrumb" aria-label="商城導覽">
+            <NuxtLink class="back" no-prefetch to="/shop">
+              <span aria-hidden="true">←　</span>
+              {{ SITE_NAV_LABELS['/shop'] }}
+            </NuxtLink>
+          </nav>
+          <h1>{{ SHOP_CATEGORY_LABELS[catalogGroup] || activeCategory?.label || '全部個體' }}</h1>
+        </div>
+        <div class="market-species">
+          <span v-if="sharedCategory" class="catalog-shared-species">豹紋守宮・肥尾守宮</span>
+          <div v-else class="ui-segments" :style="{ '--selected': sp === '豹紋守宮' ? 0 : 1 }">
+            <button
+              v-for="species in ['豹紋守宮', '肥尾守宮']"
+              :key="species"
+              type="button"
+              :aria-pressed="sp === species"
+              :class="{ active: sp === species }"
+              @click="selectSpecies(species)"
+            >
+              {{ species }}
+            </button>
+          </div>
         </div>
       </header>
       <div class="catalog-layout">
-        <details class="catalog-sidebar" :open="!mobile">
+        <details data-disclosure class="catalog-sidebar" :open="!mobile">
           <summary>品系分類</summary>
-          <p class="catalog-sidebar-intro">依選育路線快速瀏覽</p>
-          <nav class="catalog-category-nav" aria-label="選育路線">
+          <div class="rail">
             <button
-              v-for="category in categoryMenu"
-              :key="category.id"
+              class="btn-app btn-app--icon"
               type="button"
-              :aria-current="(catalogGroup || 'all') === category.id ? 'page' : undefined"
-              @click="catalogGroup = category.id === 'all' ? '' : category.id"
+              aria-label="前一組品系"
+              @click="browseLines(-1)"
             >
-              <span class="catalog-category-label">
-                {{ category.id === 'featured' ? SHOP_CATEGORY_LABELS.featured : category.label }}
-                <small v-if="category.id === 'featured'" class="catalog-category-subtitle">
-                  {{ category.label }}
-                </small>
-              </span>
-              <span class="catalog-category-count">{{ category.count }}</span>
+              ←
             </button>
-          </nav>
+            <nav ref="strip" class="catalog-category-nav" aria-label="選育路線">
+              <button
+                v-for="category in categoryMenu"
+                :key="category.id"
+                type="button"
+                class="ui-press ui-compact"
+                :aria-current="(catalogGroup || 'all') === category.id ? 'page' : undefined"
+                @click="catalogGroup = category.id === 'all' ? '' : category.id"
+              >
+                <ArticleImage
+                  v-if="category.image"
+                  :src="getCleanUrl(category.image, 200)"
+                  alt=""
+                  sizes="60px"
+                />
+                <span>
+                  {{
+                    category.id === 'all'
+                      ? '全部個體'
+                      : SHOP_CATEGORY_LABELS[category.id] || category.label
+                  }}
+                  <small>{{ category.count }} 隻</small>
+                </span>
+              </button>
+            </nav>
+            <button
+              class="btn-app btn-app--icon"
+              type="button"
+              aria-label="後一組品系"
+              @click="browseLines(1)"
+            >
+              →
+            </button>
+          </div>
         </details>
         <div class="catalog-results">
-          <p class="shop-photo-notice">
-            <span class="notice-icon">PHOTO NOTE</span>
-            守宮發色以當下狀態為主；線上照片無法隨時更新，購買前歡迎私訊索取最新影片。
-          </p>
-          <section class="shop-catalog-stage" aria-label="守宮清單">
-            <div class="catalog-toolbar">
-              <span v-if="sharedCategory" class="catalog-shared-species">豹紋守宮・肥尾守宮</span>
-              <div v-else class="species-tabs-row">
-                <button
-                  v-for="species in ['豹紋守宮', '肥尾守宮']"
-                  :key="species"
-                  type="button"
-                  :aria-pressed="sp === species"
-                  :class="{ active: sp === species }"
-                  @click="selectSpecies(species)"
-                >
-                  {{ species }}
-                </button>
-              </div>
+          <section :class="{ large: largePhotos }" class="shop-catalog-stage" aria-label="守宮清單">
+            <div ref="catalogToolbar" class="inventory-controls catalog-toolbar" tabindex="-1">
               <div class="search-filter-row">
                 <select
                   class="catalog-search"
@@ -547,7 +675,7 @@ const showFavorites = async () => {
                   aria-label="精確搜尋品系"
                   :disabled="store.loading && !store.inv.length"
                 >
-                  <option value="">精確搜尋品系（全部）</option>
+                  <option value="">所有品系</option>
                   <option v-for="[morph, count] in morphOptions" :key="morph" :value="morph">
                     {{ morph }}（{{ count }} 隻）
                   </option>
@@ -555,27 +683,45 @@ const showFavorites = async () => {
                 <button
                   v-if="mobile"
                   type="button"
-                  aria-label="篩選"
+                  :aria-label="activeFilterCount ? `篩選，已套用 ${activeFilterCount} 項` : '篩選'"
                   :aria-expanded="showMobileFilter"
+                  :data-active="activeFilterCount > 0"
+                  class="btn-app btn-app--secondary btn-app--toggle btn-app--sm"
                   @click="openMobileFilter"
                 >
                   篩選
-                  <span v-if="activeFilterCount">（{{ activeFilterCount }}）</span>
+                  <span v-if="activeFilterCount" class="filter-count" aria-hidden="true">
+                    {{ activeFilterCount }}
+                  </span>
                 </button>
                 <button
                   v-else
                   type="button"
                   :aria-expanded="desktopFiltersExpanded"
+                  :aria-label="
+                    activeFilterCount
+                      ? `${desktopFiltersExpanded ? '收起篩選' : '展開篩選'}，已套用 ${activeFilterCount} 項`
+                      : undefined
+                  "
+                  :data-active="activeFilterCount > 0"
+                  class="btn-app btn-app--secondary btn-app--toggle btn-app--sm"
                   aria-controls="desktop-shop-filters"
                   @click="desktopFiltersExpanded = !desktopFiltersExpanded"
                 >
                   {{ desktopFiltersExpanded ? '收起篩選' : '展開篩選' }}
-                  <span v-if="activeFilterCount">（{{ activeFilterCount }}）</span>
+                  <span v-if="activeFilterCount" class="filter-count" aria-hidden="true">
+                    {{ activeFilterCount }}
+                  </span>
                 </button>
               </div>
               <div v-if="fil.morph" class="catalog-selection">
                 <span>{{ fil.morph }}</span>
-                <button type="button" aria-label="清除品系篩選" @click="selectMorph('')">
+                <button
+                  type="button"
+                  class="btn-app btn-app--text btn-app--sm"
+                  aria-label="清除品系篩選"
+                  @click="selectMorph('')"
+                >
                   清除品系
                 </button>
               </div>
@@ -587,6 +733,7 @@ const showFavorites = async () => {
                 <button
                   type="button"
                   :aria-pressed="showOnlyHistory"
+                  class="btn-app btn-app--ghost btn-app--toggle btn-app--sm"
                   @click="showOnlyHistory = !showOnlyHistory"
                 >
                   歷史紀錄
@@ -594,6 +741,7 @@ const showFavorites = async () => {
                 <button
                   type="button"
                   :aria-pressed="showOnlyFav"
+                  class="btn-app btn-app--ghost btn-app--toggle btn-app--sm"
                   @click="showOnlyFav = !showOnlyFav"
                 >
                   只看收藏
@@ -613,7 +761,13 @@ const showFavorites = async () => {
                 :inventory="store.inv"
                 @update:model-value="updateFilters"
               />
-              <button type="button" class="filter-reset" @click="resetFilters">重置全部篩選</button>
+              <button
+                type="button"
+                class="filter-reset btn-app btn-app--text"
+                @click="resetFilters"
+              >
+                重置全部篩選
+              </button>
             </section>
             <div
               v-if="selectedConditions.length"
@@ -621,6 +775,7 @@ const showFavorites = async () => {
               aria-label="已套用條件"
             >
               <button
+                class="ui-press ui-compact"
                 v-for="condition in selectedConditions"
                 :key="condition.key + condition.label"
                 type="button"
@@ -629,12 +784,42 @@ const showFavorites = async () => {
               >
                 {{ condition.label }} ×
               </button>
-              <button type="button" @click="resetFilters">清除全部</button>
+              <button type="button" class="btn-app btn-app--text" @click="resetFilters">
+                清除全部
+              </button>
             </div>
             <div class="catalog-summary" aria-live="polite">
               <span>{{ catalogSpeciesLabel }}</span>
-              <span>共 {{ allMatches.length }} 隻・已顯示 {{ shopList.length }} 隻</span>
+              <span>
+                共 {{ allMatches.length }} 隻
+                <span v-if="shopList.length < allMatches.length">
+                  ，已顯示 {{ shopList.length }} 隻
+                </span>
+              </span>
+              <button
+                class="btn-app btn-app--ghost btn-app--sm"
+                type="button"
+                :aria-pressed="largePhotos"
+                @click="largePhotos = !largePhotos"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path v-if="largePhotos" d="M2 2h14v14H2zM2 9h14M9 2v14" />
+                  <path v-else d="M6 2H2v4m10-4h4v4M2 12v4h4m6 0h4v-4" />
+                </svg>
+                {{ largePhotos ? '標準圖' : '大圖' }}
+              </button>
             </div>
+            <p class="note">
+              守宮發色會隨狀態改變，線上照片無法隨時更新。購買前歡迎私訊索取最新影片。
+            </p>
             <noscript v-if="catalogFallback" v-html="catalogFallback" />
             <div
               v-if="
@@ -647,12 +832,16 @@ const showFavorites = async () => {
             <div v-else-if="store.dataError" class="shop-empty-state">
               <h2>商品資料載入失敗</h2>
               <p>請檢查網路連線後再試一次。</p>
-              <button type="button" @click="retryData">重新載入</button>
+              <button type="button" class="btn-app btn-app--text" @click="retryData">
+                重新載入
+              </button>
             </div>
             <div v-else-if="!shopList.length" class="shop-empty-state">
               <h2>目前沒有符合條件的商品</h2>
               <p>請調整或清除篩選條件後再試一次。</p>
-              <button type="button" @click="resetFilters">重置篩選</button>
+              <button type="button" class="btn-app btn-app--text" @click="resetFilters">
+                重置篩選
+              </button>
             </div>
             <div v-else class="grid photo-grid">
               <CatalogSpecimenCard
@@ -681,28 +870,52 @@ const showFavorites = async () => {
             />
             <button
               v-if="shopList.length < allMatches.length"
-              class="load-more"
+              class="load-more btn-app btn-app--ghost btn-app--sm"
               type="button"
               @click="showMoreItems"
             >
               顯示更多個體（還有 {{ allMatches.length - shopList.length }} 隻）
             </button>
           </section>
+          <footer class="end">
+            <div>
+              <small>GENCKO　 /　 {{ shopList.length }} OF {{ allMatches.length }}</small>
+              <h2>選好個體後，下一步呢？</h2>
+              <p>最多可加入三隻守宮一起比較，也可以先收藏，稍後再回來看。</p>
+            </div>
+            <NuxtLink no-prefetch to="/buying-guide" class="btn-app btn-app--secondary">
+              購買流程　↗
+            </NuxtLink>
+            <button type="button" class="btn-app btn-app--ghost" @click="backToFilters">
+              回到篩選 ↑
+            </button>
+          </footer>
         </div>
       </div>
     </div>
     <Teleport to="body">
       <dialog
         ref="filterDialog"
-        class="shop-modal filter-dialog"
+        class="ui-modal ui-drawer shop-modal filter-dialog"
+        :class="{ 'shop-modal--keyboard': shopModalKeyboard }"
+        :inert="!showMobileFilter"
+        @keydown.capture="shopModalKeyboard = true"
+        @pointerdown.capture="shopModalKeyboard = false"
         aria-label="篩選條件"
         @cancel.prevent="closeMobileFilter"
         @click.self="closeMobileFilter"
       >
-        <section v-if="showMobileFilter" class="filter-dialog-shell">
+        <section class="filter-dialog-shell">
           <header class="filter-dialog-header">
             <h2>篩選條件</h2>
-            <button type="button" autofocus @click="closeMobileFilter">關閉</button>
+            <button
+              type="button"
+              autofocus
+              class="btn-app btn-app--ghost btn-app--sm"
+              @click="closeMobileFilter"
+            >
+              關閉
+            </button>
           </header>
           <div class="filter-dialog-body">
             <ShopFilters
@@ -714,10 +927,12 @@ const showFavorites = async () => {
             />
           </div>
           <footer class="filter-dialog-actions">
-            <button type="button" @click="clearDraft">清除</button>
+            <button type="button" class="btn-app btn-app--ghost btn-app--sm" @click="clearDraft">
+              清除
+            </button>
             <button
               type="button"
-              class="primary"
+              class="primary btn-app btn-app--primary btn-app--sm"
               :disabled="!!priceError"
               @click="applyMobileFilters"
             >
@@ -728,15 +943,20 @@ const showFavorites = async () => {
       </dialog>
       <Transition name="selection-dock">
         <div
-          v-if="store.compareList.length || store.wishlist.length"
+          v-show="hasSelections"
+          ref="selectionDock"
+          :inert="!hasSelections"
           class="compare-bar"
+          role="group"
           aria-label="收藏與比較工具列"
         >
           <div v-if="store.compareList.length" class="compare-bar-selection">
             <span class="compare-bar-label">已選比較 {{ store.compareList.length }} / 3</span>
-            <span v-if="store.compareList.length === 3" class="compare-bar-limit">移除一隻可再加入</span>
+            <span v-if="store.compareList.length === 3" class="compare-bar-limit">
+              移除一隻可再加入
+            </span>
             <div class="compare-bar-items">
-              <div v-for="item in compareItems" :key="item.ID" class="compare-bar-item">
+              <div v-for="(item, index) in compareItems" :key="item.ID" class="compare-bar-item">
                 <img
                   v-if="item.ImageURL && !failedSelectionPhotos.has(item.ID)"
                   :src="getCleanUrl(item.ImageURL, 96)"
@@ -747,8 +967,9 @@ const showFavorites = async () => {
                 <span>{{ item.ID }}</span>
                 <button
                   type="button"
+                  class="btn-app btn-app--icon"
                   :aria-label="`移除 ${item.Morph} 比較項目`"
-                  @click="store.toggleCompare(item.ID)"
+                  @click="updateDockComparison(index, item.ID, $event)"
                 >
                   ×
                 </button>
@@ -760,34 +981,62 @@ const showFavorites = async () => {
             :href="wishlistLink"
             target="_blank"
             rel="noopener noreferrer"
-            class="wishlist-inquire"
+            class="wishlist-inquire btn-app btn-app--ghost btn-app--sm"
           >
             詢問收藏（{{ store.wishlist.length }}）
           </a>
-          <button v-if="store.compareList.length" type="button" class="primary" @click="goCompare">
+          <button
+            v-if="store.compareList.length"
+            type="button"
+            class="primary btn-app btn-app--primary btn-app--sm"
+            @click="goCompare"
+          >
             比較 {{ store.compareList.length }} 隻
           </button>
-          <button v-if="store.compareList.length" type="button" @click="store.clearCompare">
+          <button
+            v-if="store.compareList.length"
+            type="button"
+            class="dock-clear btn-app btn-app--text"
+            @click="updateDockComparison(0, null, $event)"
+          >
             清空比較
           </button>
-          <button type="button" @click="selectionModal.open()">管理</button>
+          <button
+            ref="manageSelection"
+            type="button"
+            class="btn-app btn-app--ghost btn-app--sm"
+            @click="openSelection"
+          >
+            管理
+          </button>
         </div>
       </Transition>
       <dialog
         ref="selectionDialog"
-        class="shop-modal selection-dialog"
+        class="ui-modal ui-drawer shop-modal selection-dialog"
+        :class="{ 'shop-modal--keyboard': shopModalKeyboard }"
+        :inert="!selectionModal.isOpen.value"
+        @keydown.capture="shopModalKeyboard = true"
+        @pointerdown.capture="shopModalKeyboard = false"
         aria-label="管理收藏與比較"
-        @cancel.prevent="selectionModal.close()"
-        @click.self="selectionModal.close()"
+        @cancel.prevent="closeSelection()"
+        @click.self="closeSelection()"
       >
-        <section v-if="selectionModal.isOpen.value" class="selection-shell">
+        <section class="selection-shell">
           <header>
             <h2>收藏與比較</h2>
-            <button type="button" autofocus @click="selectionModal.close()">關閉</button>
+            <button
+              type="button"
+              autofocus
+              class="btn-app btn-app--ghost btn-app--sm"
+              @click="closeSelection()"
+            >
+              關閉
+            </button>
           </header>
           <div class="selection-body">
             <h3>比較（{{ store.compareList.length }} / 3）</h3>
-            <div v-for="item in compareItems" :key="item.ID" class="selection-item">
+            <div v-for="(item, index) in compareItems" :key="item.ID" class="selection-item">
               <span class="selection-photo" aria-hidden="true">
                 <img
                   v-if="item.ImageURL && !failedSelectionPhotos.has(item.ID)"
@@ -805,19 +1054,37 @@ const showFavorites = async () => {
               </span>
               <button
                 type="button"
+                class="btn-app btn-app--ghost btn-app--sm"
                 :aria-label="`移除 ${item.Morph} 比較項目`"
-                @click="store.toggleCompare(item.ID)"
+                @click="updatePanelComparison(index, item.ID)"
               >
                 移除
               </button>
             </div>
-            <p v-if="!compareItems.length">尚未加入比較，最多可選三隻。</p>
-            <button v-if="compareItems.length" type="button" @click="store.clearCompare">
+            <div v-if="!compareItems.length" class="selection-empty">
+              <p>尚未加入比較，最多可選三隻。</p>
+              <button
+                ref="chooseComparison"
+                type="button"
+                class="btn-app btn-app--primary btn-app--sm"
+                @click="closeSelection(true)"
+              >
+                返回清單選擇個體
+              </button>
+            </div>
+            <button
+              v-if="compareItems.length"
+              type="button"
+              class="btn-app btn-app--text"
+              @click="updatePanelComparison(0)"
+            >
               清空比較
             </button>
             <h3>收藏（{{ store.wishlist.length }}）</h3>
             <p>收藏可保留喜歡的個體，再一次詢問工作室。</p>
-            <button type="button" @click="showFavorites">查看收藏</button>
+            <button type="button" class="btn-app btn-app--text" @click="showFavorites">
+              查看收藏
+            </button>
           </div>
         </section>
       </dialog>
@@ -846,157 +1113,13 @@ const showFavorites = async () => {
 .shop-page-wrapper {
   width: 100%;
   margin: auto;
-  padding-bottom: 100px;
+  --selection-clearance: calc(
+    var(--selection-dock-height, 0px) + 32px + env(safe-area-inset-bottom, 0px)
+  );
+  padding-bottom: max(100px, var(--selection-clearance));
 }
-.shop-intro {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 12px;
-  border-bottom: 1px solid var(--bd);
-  padding-bottom: 10px;
-  margin-bottom: 8px;
-}
-.shop-intro__eyebrow {
-  font-size: 11px;
-  color: var(--pri);
-  font-weight: 700;
-  margin: 0 0 4px;
-}
-.shop-intro__title {
-  margin: 0;
-  font-family: var(--font-heading-zh), 'Noto Serif TC', serif;
-}
-.shop-photo-notice {
-  font-size: 12px;
-  color: var(--txt-muted);
-  display: flex;
-  gap: 12px;
-  margin: 8px 0;
-}
-.notice-icon {
-  white-space: nowrap;
-  font-size: 10px;
-  color: var(--pri);
-  font-weight: 700;
-}
-.shop-catalog-stage {
-  margin: 8px 0;
-  padding: 8px 0;
-}
-.catalog-toolbar {
-  display: grid;
-  grid-template-columns: auto minmax(220px, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-}
-.species-tabs-row {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--bd);
-}
-.species-tabs-row button {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  white-space: nowrap;
-}
-.species-tabs-row .active {
-  color: var(--pri);
-  border-bottom-color: var(--pri);
-}
-.search-filter-row {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-.catalog-search {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  max-width: 100%;
-  text-overflow: ellipsis;
-  padding: 6px 10px;
-  border: 1px solid var(--bd);
-  border-radius: 2px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font-size: 16px;
-}
-.catalog-options {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.catalog-toolbar button,
-.catalog-options select,
-.filter-reset,
-.shop-empty-state button,
-.load-more {
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 1px solid var(--bd);
-  border-radius: 2px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  font-size: 13px;
-  cursor: pointer;
-}
-.catalog-toolbar button[aria-pressed='true'] {
-  color: var(--pri);
-  border-color: var(--pri);
-}
-.desktop-shop-filters {
-  padding: 16px 0;
-  border-block: 1px solid var(--bd);
-  margin: 10px 0;
-}
-.filter-reset {
-  margin-top: 10px;
-}
-.catalog-summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--txt-muted);
-  margin: 10px 0;
-}
-.selected-conditions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.selected-conditions button {
-  min-height: 32px;
-  padding: 4px 8px;
-  color: var(--pri);
-  background: var(--card-bg-solid);
-  border: 1px solid var(--bd);
-  font-size: 12px;
-  border-radius: 2px;
-  cursor: pointer;
-}
-.grid.photo-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.load-more {
-  display: block;
-  margin: 16px auto;
-}
-.shop-empty-state {
-  text-align: center;
-  padding: 24px 12px;
-}
-.shop-empty-state h2 {
-  font-size: 20px;
-}
-.shop-empty-state p {
-  font-size: 14px;
+.shop-page-wrapper :deep(.catalog-card :is(a, button)) {
+  scroll-margin-bottom: var(--selection-clearance);
 }
 .shop-modal {
   position: fixed;
@@ -1010,9 +1133,6 @@ const showFavorites = async () => {
   margin: 0;
   background: transparent;
   color: var(--txt);
-}
-.shop-modal::backdrop {
-  background: rgba(10, 12, 12, 0.55);
 }
 .filter-dialog-shell,
 .selection-shell {
@@ -1054,9 +1174,9 @@ const showFavorites = async () => {
   background: var(--card-bg-solid);
   border-top: 1px solid var(--bd);
 }
-.shop-modal button,
-.compare-bar button,
-.compare-bar a {
+.shop-modal button:not(.btn-app),
+.compare-bar button:not(.btn-app),
+.compare-bar a:not(.btn-app) {
   min-height: 44px;
   border: 1px solid var(--bd);
   padding: 6px 12px;
@@ -1073,13 +1193,6 @@ const showFavorites = async () => {
 .filter-dialog-actions .primary {
   flex: 2;
 }
-.shop-modal .primary,
-.compare-bar .primary,
-.compare-bar .wishlist-inquire {
-  background: var(--pri-btn);
-  color: white;
-  border-color: var(--pri-btn);
-}
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -1093,6 +1206,7 @@ button:disabled {
   gap: 8px;
   align-items: center;
   padding: 8px;
+  width: max-content;
   max-width: calc(100% - 24px);
   background: var(--card-bg-solid);
   border: 1px solid var(--bd);
@@ -1110,16 +1224,25 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--bd-solid);
+  border-radius: 8px;
+  background: var(--card-bg-solid);
+}
+.selection-empty {
+  margin-bottom: 12px;
 }
 .selection-item small {
   display: block;
   color: var(--txt-muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .selection-description {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  font-weight: 700;
 }
 .selection-item > button {
   flex-shrink: 0;
@@ -1138,41 +1261,22 @@ button:disabled {
   height: 100%;
   object-fit: cover;
 }
-.shop-modal[open] :is(.filter-dialog-shell, .selection-shell) {
-  animation: shop-panel-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.shop-modal[open] :is(.filter-dialog-body, .selection-body) {
-  animation: shop-content-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes shop-panel-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes shop-content-in {
-  from {
-    transform: translateY(12px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
 .selection-dock-enter-active,
 .selection-dock-leave-active {
   transition:
-    opacity 180ms ease,
-    translate 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity var(--motion-duration-fast) var(--motion-ease-out),
+    translate var(--transition);
+}
+.selection-dock-leave-active {
+  pointer-events: none;
 }
 .selection-dock-enter-from,
 .selection-dock-leave-to {
   opacity: 0;
-  translate: 0 8px;
+  translate: 0 4px;
 }
 .compare-bar :is(button, a) {
-  min-width: 0;
+  min-width: var(--control-min-height);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1182,9 +1286,10 @@ button:disabled {
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .shop-modal[open]
-    :is(.filter-dialog-shell, .selection-shell, .filter-dialog-body, .selection-body) {
-    animation: none;
+  .shop-modal,
+  .shop-modal::backdrop,
+  .shop-modal > :is(.filter-dialog-shell, .selection-shell) {
+    transition: none;
   }
   .selection-dock-enter-active,
   .selection-dock-leave-active {
@@ -1208,51 +1313,7 @@ a:focus-visible {
   outline: 2px solid var(--pri);
   outline-offset: 2px;
 }
-@media (min-width: 1200px) {
-  .grid.photo-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-@media (max-width: 1099px) {
-  .catalog-toolbar {
-    grid-template-columns: 1fr 1fr;
-  }
-  .catalog-options {
-    grid-column: 1/-1;
-  }
-}
 @media (max-width: 767px) {
-  .shop-intro {
-    display: block;
-  }
-  .shop-photo-notice {
-    font-size: 11px;
-    gap: 8px;
-  }
-  .catalog-toolbar {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-  .species-tabs-row {
-    justify-content: stretch;
-  }
-  .species-tabs-row button {
-    flex: 1;
-  }
-  .catalog-options {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-  }
-  .catalog-options button,
-  .catalog-options select {
-    padding: 5px 7px;
-    font-size: 12px;
-    min-width: 0;
-  }
-  .grid.photo-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
   .compare-bar {
     bottom: calc(var(--mobile-nav-height, 62px) + 8px);
     width: max-content;
@@ -1265,336 +1326,15 @@ a:focus-visible {
     font-size: 12px;
     padding: 6px 8px;
   }
-  .catalog-summary {
-    font-size: 11px;
-  }
   .shop-page-wrapper {
-    padding-bottom: 140px;
+    --selection-clearance: calc(
+      var(--selection-dock-height, 0px) + var(--mobile-nav-height, 62px) + 16px +
+        env(safe-area-inset-bottom, 0px)
+    );
+    padding-bottom: max(140px, var(--selection-clearance));
   }
 }
-</style>
-
-<style scoped>
-.catalog-breadcrumb {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--txt-muted);
-  margin: 18px 0;
-}
-.catalog-breadcrumb a {
-  color: inherit;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-}
-.catalog-layout {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 20px;
-  margin-top: 8px;
-}
-.catalog-sidebar {
-  min-width: 0;
-  align-self: start;
-  position: sticky;
-  top: 90px;
-}
-.catalog-sidebar summary {
-  display: none;
-}
-.catalog-category-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.catalog-category-nav button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  text-align: left;
-  padding: 10px 8px;
-  min-height: 44px;
-  border: 0;
-  background: none;
-  color: var(--txt-muted);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.catalog-category-nav button .catalog-category-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.catalog-category-label {
-  min-width: 0;
-  overflow-wrap: normal;
-  word-break: normal;
-  line-height: 1.45;
-}
-.catalog-category-subtitle {
-  display: block;
-  font-size: 11px;
-  font-weight: 400;
-}
-.catalog-category-nav button[aria-current] {
-  background: var(--card-bg);
-  color: var(--txt);
-  font-weight: 700;
-  box-shadow: inset 2px 0 var(--pri);
-}
-.catalog-results {
-  min-width: 0;
-}
-.catalog-page .shop-photo-notice {
-  margin-top: 0;
-  font-size: 12px;
-}
-.catalog-page .catalog-toolbar {
-  margin-top: 4px;
-  gap: 6px;
-}
-.catalog-page .grid.photo-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 18px;
-}
-.catalog-page .catalog-sidebar-intro {
-  margin: 4px 0 10px;
-  color: var(--txt-muted);
-  font-size: 12px;
-}
-.catalog-page .shop-intro {
-  margin-bottom: 0;
-}
-.catalog-page .shop-intro__title {
-  font-family: var(--font-heading-zh);
-}
-.catalog-page .catalog-summary {
-  padding: 2px 0;
-  margin: 4px 0 6px;
-  line-height: 1.2;
-}
-.catalog-page .catalog-options {
-  flex-wrap: wrap;
-}
-.catalog-shared-species {
-  color: var(--txt-muted);
-  font-size: 12px;
-  line-height: 1.3;
-}
-@media (max-width: 1023px) {
-  .catalog-layout {
-    grid-template-columns: 150px minmax(0, 1fr);
-    gap: 16px;
-  }
-  .catalog-page .grid.photo-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-}
-@media (max-width: 767px) {
-  .catalog-layout {
-    display: block;
-    margin-top: 6px;
-  }
-  .catalog-sidebar {
-    position: static;
-    margin-bottom: 6px;
-    border-block: 1px solid var(--bd);
-  }
-  .catalog-sidebar summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 44px;
-    cursor: pointer;
-    font-size: 14px;
-  }
-  .catalog-sidebar summary::after {
-    content: '＋';
-    color: var(--pri);
-  }
-  .catalog-sidebar[open] summary::after {
-    content: '−';
-  }
-  .catalog-category-nav {
-    padding-bottom: 8px;
-  }
-  .catalog-page .grid.photo-grid {
-    gap: 12px;
-  }
-}
-.catalog-sidebar :is(summary, button):focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
-}
-
-/* 選購頁採緊湊節奏，僅覆寫本頁的共用展示留白。 */
-.catalog-page {
-  --site-page-top-space: 10px;
-  --site-page-meta-gap: 4px;
-  --site-page-heading-height: 0px;
-}
-#main-content .site-document-page.catalog-page .common-document-meta {
-  padding-bottom: 6px !important;
-  line-height: 1.2 !important;
-}
-#main-content .site-document-page.catalog-page .shop-intro {
-  padding-bottom: 6px !important;
-  margin-bottom: 0 !important;
-}
-#main-content .site-document-page.catalog-page .shop-intro__title {
-  margin-block: 3px !important;
-}
-#main-content .site-document-page.catalog-page .shop-catalog-stage {
-  padding-block: 0 !important;
-  margin-block: 4px !important;
-}
-#main-content .site-document-page.catalog-page .shop-photo-notice {
-  margin-block: 2px 6px !important;
-  padding-block: 0 !important;
-  gap: 6px;
-  line-height: 1.3;
-}
-.catalog-page .catalog-breadcrumb {
-  margin: 2px 0;
-  gap: 6px;
-  line-height: 1.2;
-}
-.catalog-page .desktop-shop-filters {
-  padding-block: 8px;
-  margin-block: 4px;
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-page .catalog-breadcrumb a {
-    min-height: 28px;
-  }
-  .catalog-page .catalog-toolbar :is(button, select, input) {
-    min-height: 34px;
-    padding-block: 4px;
-    line-height: 1.2;
-  }
-}
-@media (max-width: 767px), (hover: none), (pointer: coarse) {
-  .catalog-page .catalog-toolbar :is(button, select, input),
-  .catalog-page .catalog-breadcrumb a {
-    min-height: 44px;
-  }
-}
-@media (max-width: 767px) {
-  .catalog-page .catalog-toolbar {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 4px;
-  }
-  .catalog-page .species-tabs-row button {
-    padding-inline: 5px;
-    font-size: 12px;
-  }
-  .catalog-page .search-filter-row {
-    gap: 4px;
-  }
-  .catalog-page .search-filter-row button {
-    flex-shrink: 0;
-    padding-inline: 6px;
-    font-size: 12px;
-  }
-  .catalog-page .catalog-options,
-  .catalog-page .catalog-selection {
-    grid-column: 1 / -1;
-  }
-}
-
-/* 選購控制列沿用原生選單，保留鍵盤與觸控操作。 */
-.catalog-page .catalog-toolbar :is(button, select) {
-  border-color: var(--bd);
-  border-radius: 5px;
-  background-color: var(--card-bg-solid);
-  color: var(--txt);
-  font-family: var(--font-body-zh);
-  box-shadow: none;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
-}
-.catalog-page .catalog-toolbar select {
-  appearance: none;
-  padding-inline: 11px 30px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23757575' stroke-width='1.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 9px center;
-}
-.catalog-page .catalog-search {
-  font-size: 14px;
-}
-.catalog-page .species-tabs-row {
-  border: 1px solid var(--bd);
-  border-radius: 5px;
-  padding: 2px;
-  gap: 2px;
-}
-.catalog-page .species-tabs-row button {
-  border-color: transparent;
-  border-bottom-width: 1px;
-}
-.catalog-page .catalog-toolbar button[aria-pressed='true'],
-.catalog-page .catalog-toolbar button[aria-expanded='true'] {
-  background-color: color-mix(in srgb, var(--pri) 7%, var(--card-bg-solid));
-  border-color: color-mix(in srgb, var(--pri) 38%, var(--bd));
-  color: var(--pri);
-}
-.catalog-page .catalog-toolbar :is(button, select):focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .catalog-page .catalog-toolbar :is(button, select):hover {
-    border-color: var(--txt-muted);
-  }
-}
-@media (max-width: 767px) {
-  #main-content .site-document-page.catalog-page .common-document-meta,
-  #main-content .site-document-page.catalog-page .shop-intro__eyebrow {
-    display: none !important;
-  }
-  .catalog-page .catalog-breadcrumb > span {
-    display: none;
-  }
-  .catalog-page .catalog-breadcrumb {
-    margin-top: 0;
-  }
-  .catalog-page .catalog-options {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  .catalog-page .catalog-options select {
-    min-width: 0;
-    width: 100%;
-  }
-  .catalog-page .species-tabs-row {
-    padding: 0;
-  }
-  .catalog-page .catalog-search {
-    font-size: 16px;
-  }
-  .catalog-page .notice-icon {
-    display: none;
-  }
-  .catalog-page .grid.photo-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14px 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .catalog-page .catalog-toolbar :is(button, select) {
-    transition: none;
-  }
-}
-.catalog-page .compare-bar {
+.compare-bar {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
@@ -1602,8 +1342,6 @@ a:focus-visible {
 }
 .compare-bar-selection {
   display: grid;
-  grid-template-columns: minmax(0, auto) 1fr;
-  align-items: center;
   gap: 5px;
   min-width: 0;
 }
@@ -1617,8 +1355,8 @@ a:focus-visible {
   white-space: nowrap;
 }
 .compare-bar-items {
-  grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .compare-bar-item {
@@ -1646,15 +1384,15 @@ a:focus-visible {
   white-space: nowrap;
 }
 .compare-bar-item > button {
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
+  flex: 0 0 var(--control-min-height);
   background: transparent;
-  color: var(--txt-muted);
   font-size: 18px;
   line-height: 1;
+}
+@media (min-width: 768px) {
+  .compare-bar > :is(button, a) {
+    flex-shrink: 0;
+  }
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .compare-bar-item > button:hover {
@@ -1663,30 +1401,285 @@ a:focus-visible {
   }
 }
 @media (max-width: 767px) {
-  .catalog-page .compare-bar {
+  .compare-bar {
     left: 8px;
     right: 8px;
-    bottom: calc(var(--mobile-nav-height, 62px) + 8px);
+    bottom: calc(var(--mobile-nav-height, 62px) + 8px + env(safe-area-inset-bottom, 0px));
     width: auto;
     max-width: none;
     transform: none;
+    padding: 6px;
+    gap: 4px;
     flex-wrap: wrap;
     justify-content: center;
   }
-  .compare-bar-selection {
-    width: 100%;
-  }
-  .compare-bar-items {
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  .compare-bar-item {
-    flex: 0 0 auto;
+  /* 手機逐筆移除與清空集中在管理面板，保留整列購物操作。 */
+  .compare-bar .compare-bar-selection,
+  .compare-bar .dock-clear {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .catalog-page .compare-bar {
+  .compare-bar {
     box-shadow: none;
+  }
+}
+</style>
+<style scoped>
+.market-species,
+.end,
+.catalog-page .ui-segments {
+  font: 500 16px/1.5 var(--font-body-zh);
+  text-align: left;
+}
+.catalog-page {
+  --mist: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  padding-top: 20px;
+  color: var(--txt);
+}
+.market-head,
+.rail,
+.inventory-controls,
+.search-filter-row,
+.catalog-options,
+.catalog-summary,
+.end,
+.selected-conditions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.market-head {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.back {
+  color: var(--txt-muted);
+  font-size: 14px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-height);
+}
+.market-head h1 {
+  margin: 4px 0 0 !important;
+}
+.catalog-sidebar summary {
+  display: none;
+}
+.catalog-category-nav {
+  display: flex;
+  overflow: auto;
+  gap: 12px;
+  padding: 6px 3px;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.catalog-category-nav button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 7px 20px 7px 7px;
+  background: var(--mist);
+  border: 1px solid transparent;
+  border-radius: 18px;
+  color: var(--txt);
+  scroll-snap-align: start;
+  font-weight: 650;
+  font-size: 15px;
+}
+.catalog-category-nav button[aria-current] {
+  border-color: var(--pri);
+  background: color-mix(in srgb, var(--pri) 8%, var(--bg-dark));
+}
+.catalog-category-nav :deep(img) {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.catalog-category-nav small {
+  display: block;
+  color: var(--txt-muted);
+  margin-top: 3px;
+  font-weight: 450;
+}
+.rail > .btn-app {
+  flex: none;
+}
+.inventory-controls {
+  background: var(--mist);
+  padding: 12px;
+  border-radius: 20px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  scroll-margin-top: 100px;
+}
+.inventory-controls select {
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--card-bg-solid);
+  color: var(--txt);
+  padding: 0 12px;
+  border: 1px solid var(--bd);
+  height: 44px;
+  font-size: 14px;
+}
+.search-filter-row {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.catalog-search {
+  flex: 1;
+  width: 0;
+}
+.catalog-options {
+  margin-left: auto;
+}
+.catalog-selection {
+  order: 3;
+  flex-basis: 100%;
+}
+.desktop-shop-filters,
+.shop-empty-state,
+.end {
+  padding: 24px;
+  background: var(--mist);
+  border-radius: 20px;
+  margin-top: 18px;
+}
+.selected-conditions {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.selected-conditions button:not(.btn-app) {
+  border: 1px solid var(--bd);
+  border-radius: 30px;
+  background: var(--mist);
+  color: var(--txt);
+  padding: 10px 14px;
+}
+.catalog-summary {
+  font-size: 14px;
+  margin: 12px 0 0;
+}
+.catalog-summary span + span,
+.note,
+.end p {
+  color: var(--txt-muted);
+}
+.catalog-summary button {
+  margin-left: auto;
+}
+.note {
+  font-size: 13px;
+  margin: -4px 0 16px;
+  max-width: 80%;
+}
+.catalog-page .photo-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 22px 16px;
+}
+.catalog-page .large .photo-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.end {
+  margin-top: 32px;
+  flex-wrap: wrap;
+}
+.end div {
+  margin-right: auto;
+}
+.end small {
+  color: var(--pri);
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+.end h2 {
+  margin: 6px 0;
+  font: 700 24px/1.4 var(--font-heading-zh);
+}
+.end p {
+  margin: 0;
+  font-size: 14px;
+}
+.load-more {
+  display: flex;
+  margin: 24px auto;
+}
+@media (max-width: 1250px) {
+  .catalog-page .photo-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 980px) {
+  .catalog-page .photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .catalog-page .large .photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .market-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 6px;
+  }
+  .catalog-page {
+    padding-top: 8px;
+  }
+  .catalog-sidebar summary {
+    display: list-item;
+    padding: 12px 0;
+    font-size: 15px;
+  }
+  .rail > .btn-app {
+    display: none;
+  }
+  .inventory-controls {
+    margin-top: 0;
+    padding: 10px;
+    gap: 8px;
+  }
+  .catalog-options,
+  .search-filter-row {
+    width: 100%;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .catalog-options .btn-app,
+  .catalog-options select {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .catalog-summary {
+    font-size: 13px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .note {
+    max-width: none;
+    margin: 4px 0 14px;
+    font-size: 12px;
+  }
+  .catalog-page .photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 10px;
+  }
+  .catalog-page .large .photo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .end {
+    padding: 18px;
+    gap: 6px;
+  }
+  .end div {
+    margin-bottom: 8px;
   }
 }
 </style>

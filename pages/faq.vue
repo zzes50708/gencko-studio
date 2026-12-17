@@ -92,6 +92,11 @@ const orderedCategories = computed(() =>
     .filter((category): category is (typeof FAQ_CATEGORIES)[number] => Boolean(category))
 )
 
+const categoryLabel = (title: string) => title.replace(/^\S+\s+/u, '')
+function quickSearch(word: string) {
+  searchQuery.value = word
+  activeIndex.value = null
+}
 const switchCategory = (id: string) => {
   activeCategory.value = id
   activeIndex.value = null
@@ -179,105 +184,168 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 
 <template>
   <div class="site-document-page faq-page-wrapper">
-    <div class="content-card">
-      <div class="faq-document-meta" aria-label="FAQ 閱讀說明">
-        <span>GENCKO ANSWER DESK</span>
-        <span>依分類閱讀 / 展開完整回答</span>
+    <header class="faq-mast">
+      <div>
+        <p class="rubric">GENCKO　/　FAQ</p>
+        <h1>常見問題</h1>
       </div>
-      <header class="faq-intro compact-title-row" data-testid="faq-route-map">
-        <div class="faq-intro-copy">
-          <p class="site-page-kicker">QUESTIONS / ANSWERS</p>
-          <h1>常見問題</h1>
+      <div class="lookup">
+        <div class="faq-search">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="7" />
+            <path d="M15 15L22 22" />
+          </svg>
+          <label class="sr-only" for="faq-search-input">搜尋所有常見問題</label>
+          <input
+            id="faq-search-input"
+            v-model="searchQuery"
+            :disabled="!searchAvailable"
+            :aria-busy="!searchAvailable"
+            type="search"
+            placeholder="搜尋所有問題與答案"
+            aria-label="搜尋所有常見問題"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="btn-app btn-app--text btn-app--sm"
+            :disabled="!searchAvailable"
+            @click="searchQuery = ''"
+          >
+            清除搜尋
+          </button>
         </div>
-        <nav class="faq-route-map compact-title-links" aria-label="FAQ 延伸入口">
-          <NuxtLink no-prefetch to="/start-here">新手入門</NuxtLink>
-          <NuxtLink no-prefetch to="/care">飼養指南</NuxtLink>
-          <NuxtLink no-prefetch to="/health">健康評估</NuxtLink>
-          <NuxtLink no-prefetch to="/buying-guide">購買流程</NuxtLink>
-        </nav>
-      </header>
 
-      <div class="faq-search">
-        <label class="sr-only" for="faq-search-input">搜尋所有常見問題</label>
-        <input
-          id="faq-search-input"
-          v-model="searchQuery"
-          :disabled="!searchAvailable"
-          :aria-busy="!searchAvailable"
-          type="search"
-          placeholder="搜尋所有問題與答案"
-          aria-label="搜尋所有常見問題"
-        />
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="btn-app"
-          :disabled="!searchAvailable"
-          @click="searchQuery = ''"
+        <div class="examples">
+          <span>快速搜尋</span>
+          <button
+            v-for="word in ['溫度', '餵食', '訂金', '運送']"
+            :key="word"
+            type="button"
+            class="btn-app btn-app--ghost btn-app--sm"
+            :disabled="!searchAvailable"
+            @click="quickSearch(word)"
+          >
+            {{ word }}
+          </button>
+        </div>
+      </div>
+    </header>
+    <div class="library">
+      <aside class="index">
+        <div class="photo">
+          <img src="/images/guide/hero-gecko.webp" alt="橘色豹紋守宮近照" fetchpriority="high" />
+        </div>
+        <div
+          v-if="!searching"
+          class="cat-tabs"
+          :inert="!searchAvailable"
+          :role="searchAvailable ? 'tablist' : 'group'"
+          aria-label="常見問題分類"
         >
-          清除搜尋
-        </button>
-      </div>
-      <p v-if="searching" class="faq-result-count" role="status">找到 {{ resultCount }} 個問題</p>
-      <div v-if="searching && !resultCount" class="faq-no-results">
-        <p>沒有符合的問題，請試試其他關鍵字。</p>
-      </div>
-      <!-- 分類 Tab -->
-      <div v-if="!searching" class="cat-tabs" role="tablist" aria-label="常見問題分類">
-        <button
-          v-for="(cat, catIndex) in orderedCategories"
-          :key="cat.id"
-          ref="categoryTabs"
-          type="button"
-          class="cat-tab"
-          :class="{ active: activeCategory === cat.id }"
-          role="tab"
-          :id="`faq-tab-${cat.id}`"
-          :aria-selected="activeCategory === cat.id"
-          :aria-controls="`faq-panel-${cat.id}`"
-          :tabindex="activeCategory === cat.id ? 0 : -1"
-          @click="switchCategory(cat.id)"
-          @keydown="onCategoryKeydown($event, catIndex)"
-        >
-          <span class="cat-tab-title">{{ cat.title }}</span>
-          <span class="cat-tab-sub dt-only">{{ cat.subtitle }}</span>
-        </button>
-      </div>
+          <button
+            v-for="(cat, catIndex) in orderedCategories"
+            :key="cat.id"
+            ref="categoryTabs"
+            type="button"
+            class="cat-tab ui-press ui-compact"
+            :class="{ active: activeCategory === cat.id }"
+            :role="searchAvailable ? 'tab' : undefined"
+            :disabled="!searchAvailable"
+            :id="`faq-tab-${cat.id}`"
+            :aria-selected="activeCategory === cat.id"
+            :aria-controls="`faq-panel-${cat.id}`"
+            :tabindex="activeCategory === cat.id ? 0 : -1"
+            @click="switchCategory(cat.id)"
+            @keydown="onCategoryKeydown($event, catIndex)"
+          >
+            <span class="cat-tab-title">{{ categoryLabel(cat.title) }}</span>
+            <span class="cat-tab-sub">{{ cat.subtitle }}</span>
+            <span class="count" aria-hidden="true">{{ cat.questions.length }}</span>
+          </button>
+        </div>
 
-      <!-- 問題列表 -->
-      <section
-        v-for="category in orderedCategories"
-        v-show="searching ? visibleQuestions(category).length > 0 : activeCategory === category.id"
-        :id="`faq-panel-${category.id}`"
-        :key="category.id"
-        class="faq-list"
-        :role="searching ? undefined : 'tabpanel'"
-        :aria-labelledby="searching ? `faq-result-${category.id}` : `faq-tab-${category.id}`"
-        :tabindex="0"
-      >
-        <h2 v-if="searching" :id="`faq-result-${category.id}`" class="faq-result-category">
-          {{ category.title }}
-        </h2>
-        <div v-for="{ question: q, index: idx } in visibleQuestions(category)" :key="idx">
-          <div class="faq-item" :class="{ active: activeIndex === `${category.id}-${idx}` }">
-            <button
-              :id="`faq-question-${category.id}-${idx}`"
-              type="button"
-              class="faq-q"
-              :aria-expanded="activeIndex === `${category.id}-${idx}`"
-              :aria-controls="`faq-answer-${category.id}-${idx}`"
-              @click="toggleQ(`${category.id}-${idx}`)"
+        <div v-else class="matches">
+          <p class="rubric">搜尋結果</p>
+          <p class="faq-result-count" role="status">找到 {{ resultCount }} 個問題</p>
+          <template v-for="cat in orderedCategories" :key="cat.id">
+            <a
+              v-if="visibleQuestions(cat).length"
+              class="btn-app btn-app--text btn-app--sm"
+              :href="'#faq-result-' + cat.id"
             >
-              <span class="q-text">{{ q.title }}</span>
-              <span class="q-icon" aria-hidden="true">
-                {{ activeIndex === `${category.id}-${idx}` ? '−' : '+' }}
-              </span>
-            </button>
-            <Transition name="faq-reveal">
+              {{ categoryLabel(cat.title) }} · {{ visibleQuestions(cat).length }} ↓
+            </a>
+          </template>
+        </div>
+      </aside>
+      <div class="answers">
+        <div v-if="searching && !resultCount" class="faq-no-results">
+          <h2>沒有符合的問題，請試試其他關鍵字。</h2>
+          <button class="btn-app btn-app--secondary" type="button" @click="searchQuery = ''">
+            回到分類
+          </button>
+        </div>
+        <!-- 問題列表 -->
+        <section
+          v-for="category in orderedCategories"
+          v-show="
+            searching ? visibleQuestions(category).length > 0 : activeCategory === category.id
+          "
+          :id="`faq-panel-${category.id}`"
+          :key="category.id"
+          class="faq-list"
+          :role="searching ? undefined : 'tabpanel'"
+          :aria-labelledby="searching ? `faq-result-${category.id}` : `faq-tab-${category.id}`"
+          :tabindex="0"
+        >
+          <h2 :id="`faq-result-${category.id}`" class="faq-result-category">
+            {{ categoryLabel(category.title) }}
+            <small>{{ visibleQuestions(category).length }} 題</small>
+          </h2>
+          <div v-for="{ question: q, index: idx } in visibleQuestions(category)" :key="idx">
+            <div class="faq-item" :class="{ active: activeIndex === `${category.id}-${idx}` }">
+              <button
+                :id="`faq-question-${category.id}-${idx}`"
+                type="button"
+                class="faq-q ui-press ui-compact"
+                :disabled="!searchAvailable"
+                :aria-expanded="activeIndex === `${category.id}-${idx}`"
+                :aria-controls="`faq-answer-${category.id}-${idx}`"
+                @click="toggleQ(`${category.id}-${idx}`)"
+              >
+                <span class="num" aria-hidden="true">{{ String(idx + 1).padStart(2, '0') }}</span>
+                <span class="q-text">{{ q.title }}</span>
+                <svg
+                  class="q-icon"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2 8h12M8 2v12"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
               <div
-                v-if="activeIndex === `${category.id}-${idx}`"
+                :data-expanded="activeIndex === `${category.id}-${idx}`"
+                :inert="activeIndex !== `${category.id}-${idx}`"
                 :id="`faq-answer-${category.id}-${idx}`"
-                class="faq-body-wrapper"
+                class="faq-body-wrapper ui-disclosure"
                 role="region"
                 :aria-labelledby="`faq-question-${category.id}-${idx}`"
               >
@@ -288,574 +356,342 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
                   </a>
                 </div>
               </div>
-            </Transition>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
+    <section class="more" data-testid="faq-route-map">
+      <h2>延伸閱讀與工具</h2>
+      <nav class="faq-route-map" aria-label="FAQ 延伸入口">
+        <NuxtLink class="ui-card" no-prefetch to="/start-here">
+          新手入門
+          <span aria-hidden="true">↗</span>
+        </NuxtLink>
+        <NuxtLink class="ui-card" no-prefetch to="/care">
+          飼養指南
+          <span aria-hidden="true">↗</span>
+        </NuxtLink>
+        <NuxtLink class="ui-card" no-prefetch to="/health">
+          健康評估
+          <span aria-hidden="true">↗</span>
+        </NuxtLink>
+        <NuxtLink class="ui-card" no-prefetch to="/buying-guide">
+          購買流程
+          <span aria-hidden="true">↗</span>
+        </NuxtLink>
+      </nav>
+    </section>
   </div>
 </template>
-
 <style scoped>
-.faq-list .faq-item {
-  border-inline-start: 2px solid transparent;
-}
-.faq-list .faq-item.active {
-  border-inline-start-color: var(--pri);
-  background: var(--card-bg-solid);
-}
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .faq-list .faq-q:hover .q-text {
-    color: var(--pri);
-  }
-}
-.faq-reveal-enter-active .faq-a,
-.faq-reveal-leave-active .faq-a {
-  transition:
-    opacity 160ms ease-out,
-    transform 160ms ease-out;
-}
-.faq-reveal-enter-from .faq-a,
-.faq-reveal-leave-to .faq-a {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .faq-reveal-enter-active .faq-a,
-  .faq-reveal-leave-active .faq-a {
-    transition: none;
-    transform: none;
-    opacity: 1;
-  }
-}
-.faq-search button {
-  flex: none;
-  min-height: 44px;
-}
-.faq-no-results {
-  padding: 12px;
-  border-inline-start: 2px solid var(--pri);
-  background: var(--card-bg-solid);
-}
-.faq-no-results p {
-  margin: 0;
-}
 .faq-page-wrapper {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 8px 18px 48px;
-}
-
-.faq-document-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 14px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.faq-document-meta span:first-child {
-  color: var(--pri);
-}
-.dt-only {
-  display: block;
-}
-.content-card {
-  background: transparent;
-  border: 1px solid var(--bd);
-  border-radius: calc(var(--radius-lg) + 8px);
-  padding: clamp(18px, 4vw, 42px);
-  box-shadow: var(--shadow-card);
-  background-image:
-    radial-gradient(circle at 100% 0, var(--pri-glow-soft), transparent 28%),
-    linear-gradient(var(--card-bg), var(--card-bg));
-}
-
-.faq-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(250px, 0.6fr);
-  gap: clamp(24px, 6vw, 72px);
-  align-items: end;
-  margin-bottom: 28px;
-  padding-bottom: 28px;
-  border-bottom: 1px solid var(--bd);
-}
-
-.faq-intro h1 {
-  font-size: clamp(2.2rem, 6vw, 5.2rem);
-  margin: 0;
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
   color: var(--txt);
-  line-height: 0.98;
-  letter-spacing: -0.055em;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  --rail: clamp(268px, 25vw, 460px);
 }
-
-.faq-intro p {
-  max-width: 650px;
-  margin: 16px 0 0;
-  color: var(--txt-muted);
-  line-height: 1.75;
-}
-
-.faq-route-map {
+.faq-mast,
+.library {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  gap: 4vw;
 }
-
-.faq-route-map a {
-  display: inline-flex;
+.faq-mast {
   align-items: center;
-  min-height: var(--control-min-height);
-  padding: 10px 12px;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-sm);
-  color: var(--txt);
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-decoration: none;
-}
-
-/* ── 分類 Tab ── */
-.cat-tabs {
-  display: flex;
-  gap: 8px;
   margin-bottom: 24px;
-  flex-wrap: wrap;
 }
-.cat-tab {
-  flex: 1;
-  min-width: 100px;
+.rubric,
+.num {
+  font: 700 12px/1.6 var(--font-body-zh);
+  color: var(--pri);
+  letter-spacing: 0.13em;
+  margin: 0;
+}
+.faq-mast h1 {
+  margin: 4px 0 !important;
+  line-height: 1.25 !important;
+}
+.faq-search,
+.examples,
+.matches,
+.faq-route-map a,
+.faq-result-category {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 10px 12px;
-  min-height: var(--control-min-height);
-  border-radius: 10px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg);
-  color: var(--txt);
-  cursor: pointer;
-  transition: 0.2s;
-  opacity: 0.65;
-}
-.cat-tab.active {
-  background: var(--pri);
-  color: #fff;
-  border-color: var(--pri);
-  opacity: 1;
-  box-shadow: 0 3px 12px var(--pri-glow);
-}
-.cat-tab-title {
-  font-size: 0.95rem;
-  font-weight: 800;
-}
-.cat-tab-sub {
-  font-size: 0.72rem;
-  opacity: 0.8;
-}
-.cat-tab.active .cat-tab-sub {
-  opacity: 0.9;
-}
-
-/* ── FAQ 列表 ── */
-.faq-list {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
 }
-.faq-item {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  transition: 0.25s;
+.faq-search {
+  border-radius: 18px;
+  background: var(--soft);
+  padding: 5px 16px;
+  color: var(--txt-muted);
 }
-.faq-item.active {
-  border-color: var(--pri);
-  box-shadow: 0 4px 15px var(--pri-glow-soft);
+.faq-search:focus-within {
+  outline: 2px solid var(--pri);
 }
-
-.faq-q {
-  width: 100%;
-  padding: 16px 18px;
-  min-height: var(--control-min-height);
-  cursor: pointer;
-  font-weight: bold;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--txt);
-  font-size: 1rem;
-  transition: 0.2s;
-  background: transparent;
-  border: none;
-  font-family: inherit;
-  text-align: left;
-}
-.faq-item.active .faq-q {
-  background: rgba(232, 68, 10, 0.05);
-  color: var(--pri);
-}
-.q-text {
+.faq-search input {
+  min-width: 0;
   flex: 1;
-  padding-right: 12px;
-  line-height: 1.4;
+  height: 48px;
+  font: inherit;
+  font-size: 17px;
+  border: none;
+  background: none;
+  color: var(--txt);
+  outline: none;
+  padding: 0;
 }
-.q-icon {
-  font-size: 0.75rem;
-  opacity: 0.5;
-  transition: 0.2s;
-  flex-shrink: 0;
+.examples {
+  margin-top: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
-.faq-item.active .q-icon {
-  opacity: 1;
-  color: var(--pri);
+.examples span,
+.cat-tab-sub,
+.faq-result-category small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--txt-muted);
 }
-
-.faq-body-wrapper {
+.index {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+  min-width: 0;
+}
+.photo {
+  border-radius: 22px;
+  overflow: hidden;
+  aspect-ratio: 2/1;
+  margin-bottom: 14px;
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cat-tabs {
   display: grid;
-  grid-template-rows: 1fr;
+  gap: 6px;
 }
-
-.faq-reveal-enter-active,
-.faq-reveal-leave-active {
-  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1);
+.cat-tab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 18px;
+  min-height: 48px;
+  color: var(--txt);
+  font: inherit;
+  cursor: pointer;
 }
-
-.faq-item .faq-body-wrapper.faq-reveal-enter-from,
-.faq-item .faq-body-wrapper.faq-reveal-leave-to {
-  grid-template-rows: 0fr;
+.cat-tab.active,
+.matches {
+  background: var(--soft);
+}
+.cat-tab-title {
+  font-weight: 700;
+  font-size: 18px;
+}
+.cat-tab.active .cat-tab-title,
+.cat-tab.active .count,
+.faq-item.active .q-text,
+.q-icon,
+.faq-route-map span {
+  color: var(--lens-ink);
+}
+.count {
+  grid-area: 1/2/3/3;
+  font-variant-numeric: tabular-nums;
+}
+.matches {
+  padding: 18px;
+  flex-direction: column;
+  align-items: start;
+  border-radius: 18px;
+  gap: 3px;
+}
+.faq-result-count {
+  font-weight: 700;
+  margin: 0;
+}
+.faq-page-wrapper h2 {
+  font: 700 clamp(21px, 1.8vw, 32px)/1.45 var(--font-heading-zh);
+  margin: 0 0 14px;
+  scroll-margin-top: 90px;
+}
+.faq-result-category {
+  justify-content: space-between;
+}
+.faq-list {
+  min-width: 0;
+  margin-bottom: 24px;
+}
+#main-content .library .faq-item {
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  border-top: 1px solid var(--bd);
+  padding: 0;
+  margin: 0;
+}
+.faq-q {
+  display: grid;
+  grid-template-columns: 34px 1fr 22px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font: 600 clamp(16px, 1.25vw, 21px)/1.5 var(--font-body-zh);
+  padding: 16px 0;
+  color: var(--txt);
+  cursor: pointer;
 }
 .faq-body-inner {
   min-height: 0;
   overflow: hidden;
 }
 .faq-a {
-  padding: 16px 18px;
-  background: rgba(128, 128, 128, 0.04);
-  color: var(--txt);
-  opacity: 0.9;
-  line-height: 1.75;
-  border-top: 1px dashed var(--bd);
-  font-size: 0.93rem;
-}
-
-@media (max-width: 768px) {
-  .dt-only {
-    display: none !important;
-  }
-  .faq-page-wrapper {
-    padding: 0 10px 32px;
-  }
-  .content-card {
-    padding: 14px;
-    border-radius: 12px;
-  }
-  .cat-tabs {
-    gap: 6px;
-  }
-  .faq-intro {
-    grid-template-columns: 1fr;
-    gap: 18px;
-    margin-bottom: 18px;
-    padding-bottom: 20px;
-  }
-  .faq-route-map {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-  }
-  .faq-route-map a {
-    justify-content: center;
-    min-height: 40px;
-    padding: 7px 3px;
-    font-size: clamp(0.63rem, 2.8vw, 0.74rem);
-    white-space: nowrap;
-  }
-  .cat-tab {
-    padding: 8px 6px;
-    min-width: 80px;
-  }
-  .cat-tab-title {
-    font-size: 0.82rem;
-  }
-  .faq-list {
-    gap: 7px;
-  }
-  .faq-q {
-    padding: 13px 12px;
-    font-size: 0.93rem;
-  }
-  .faq-a {
-    padding: 12px;
-    font-size: 0.88rem;
-  }
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .faq-route-map a:hover {
-    border-color: var(--bd-hover);
-    color: var(--pri);
-  }
-
-  .cat-tab:hover {
-    opacity: 0.9;
-    border-color: var(--bd-hover);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cat-tab,
-  .faq-item,
-  .faq-q,
-  .q-icon,
-  .faq-body-wrapper {
-    transition: none;
-  }
-
-  .faq-reveal-enter-active,
-  .faq-reveal-leave-active {
-    transition: none;
-  }
-}
-/* FAQ 以分隔線取代卡片堆疊，讓問題與答案更接近索引頁。 */
-.faq-page-wrapper,
-.content-card,
-.faq-intro,
-.faq-item {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.faq-intro h1,
-.faq-q {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.025em;
-}
-
-.faq-list {
-  counter-reset: faq-answer;
-  gap: 0;
-  border-top: 1px solid var(--bd);
-}
-
-.faq-item {
-  counter-increment: faq-answer;
-  border-width: 0 0 1px;
-}
-
-.faq-q::before {
-  content: counter(faq-answer, decimal-leading-zero);
-  flex: 0 0 34px;
-  color: var(--pri);
-  font-size: 0.7rem;
-  font-weight: 850;
-  letter-spacing: 0.08em;
-}
-
-.cat-tab,
-.faq-route-map a,
-.faq-q {
-  border-radius: 2px;
-  box-shadow: none;
-}
-
-/* FAQ 採索引式手風琴，分類和答案由細線與橘色 active state 區分。 */
-.content-card {
-  padding: 32px 0;
-  border-width: 1px 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.faq-route-map {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-  border-left: 1px solid var(--bd);
-}
-
-.faq-route-map a {
-  border-width: 0 1px 1px 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.cat-tabs {
-  gap: 0;
-  margin-bottom: 28px;
-  border-bottom: 1px solid var(--bd);
-}
-
-.cat-tab {
-  border-width: 0 0 2px;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
-}
-
-.cat-tab.active {
-  border-color: var(--pri);
-  background: transparent;
-  color: var(--pri);
-  box-shadow: none;
-}
-
-.faq-item,
-.faq-item.active {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.faq-item.active {
-  border-color: var(--pri);
-}
-
-.faq-item.active .faq-q,
-.faq-a {
-  background: transparent;
-}
-
-.faq-q {
-  padding-left: 0;
-  padding-right: 0;
-}
-
-.faq-a {
-  padding-left: 0;
-  padding-right: 0;
-}
-
-@media (max-width: 768px) {
-  .content-card {
-    padding: 20px 0;
-  }
-
-  .faq-route-map {
-    border-left: 0;
-  }
-
-  .faq-route-map a {
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-}
-/* FAQ 使用完整寬度的文字列，操作與正文分層。 */
-.faq-page-wrapper {
-  padding: 8px 18px 28px;
-}
-.content-card {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.faq-intro {
-  padding: 20px 0;
-  margin-bottom: 18px;
-  gap: 24px;
-}
-.faq-intro h1 {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(2rem, 4.5vw, 3.7rem);
-  line-height: 1.3;
-}
-.faq-route-map {
-  border: 0;
-  gap: 8px;
-}
-.faq-route-map a {
-  border: 1px solid var(--txt);
-  border-radius: 2px;
-  min-height: 44px;
-}
-.faq-q {
-  font-family: var(--font-body-zh);
-  letter-spacing: normal;
-  gap: 10px;
-}
-.q-icon {
-  opacity: 1;
-  color: var(--pri);
-}
-.cat-tab-title {
-  white-space: nowrap;
-}
-.cat-tabs {
-  margin-bottom: 16px;
-}
-.faq-a {
-  padding: 12px 0 18px 44px;
-  border-top: 0;
+  line-height: 1.9;
+  padding: 0 36px 18px 46px;
 }
 .faq-a :deep(a) {
-  color: var(--pri);
+  color: var(--lens-ink);
   text-decoration: underline;
-  text-underline-offset: 4px;
 }
-@media (max-width: 768px) {
-  .faq-a {
-    padding-left: 0;
-  }
+.faq-body-inner > .btn-app {
+  margin: 0 0 18px 46px;
 }
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
+#main-content .library .faq-item.active .faq-q {
+  padding-inline: 12px;
+  border-radius: 14px 14px 0 0;
 }
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
+.faq-item.active .q-icon {
+  transform: rotate(45deg);
 }
-
-.faq-search {
-  display: flex;
-  gap: 8px;
-  margin-block: 10px;
+.more {
+  border-top: 1px solid var(--bd);
+  margin-top: 22px;
+  padding-top: 24px;
 }
-.faq-search input {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 1px solid var(--bd);
-  border-radius: 2px;
-  background: var(--card-bg);
+#main-content .more .faq-route-map {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+#main-content .more .faq-route-map a {
+  justify-content: space-between;
+  background: var(--soft);
+  border: 0;
+  border-radius: 16px;
+  padding: 18px;
+  font-size: 17px;
   color: var(--txt);
-  font: inherit;
+  text-decoration: none;
+  font-weight: 700;
 }
-.faq-result-count,
-.faq-no-results {
-  margin-block: 10px;
-  font-size: 0.86rem;
-}
-.faq-result-category {
-  font-size: 1rem;
-  margin-block: 16px 8px;
-}
-@media (max-width: 767px) {
+@media (max-width: 850px) {
+  .faq-mast,
+  .library {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .index {
+    position: static;
+  }
+  .photo {
+    display: none;
+  }
+  .cat-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .cat-tab {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 8px 0;
+    text-align: center;
+    line-height: 1.4;
+  }
+  .cat-tab-title {
+    font-size: 14px;
+  }
+  .cat-tab-sub,
+  .examples span {
+    display: none;
+  }
+  .count {
+    font-size: 13px;
+  }
+  .matches {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+  .faq-mast {
+    margin-bottom: 12px;
+  }
+  #main-content .more .faq-route-map {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .faq-q {
+    grid-template-columns: 22px 1fr 18px;
+    gap: 7px;
+    min-height: 58px;
+    padding: 13px 0;
+  }
+  .faq-a {
+    padding: 0 0 15px 29px;
+  }
+  .faq-body-inner > .btn-app {
+    margin-left: 24px;
+  }
+  .faq-search {
+    padding-inline: 10px;
+  }
   .faq-search input {
     font-size: 16px;
   }
-  .faq-route-map {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .examples {
+    gap: 4px;
   }
-  .faq-route-map a {
-    font-size: 0.82rem;
+  #main-content .more .faq-route-map a {
+    padding: 14px;
+    font-size: 15px;
   }
 }
-@media (min-width: 768px) {
-  .faq-route-map a {
-    font-size: 0.82rem;
+@media (prefers-reduced-motion: no-preference) {
+  .q-icon {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .cat-tab,
+  .q-text {
+    transition:
+      background-color var(--motion-duration-ui) var(--motion-ease-out),
+      color var(--motion-duration-ui) var(--motion-ease-out);
+  }
+}
+@media (min-width: 768px) and (pointer: fine) and (hover: hover) {
+  .faq-q:hover .q-text {
+    color: var(--lens-ink);
+  }
+  .cat-tab:hover {
+    background: var(--soft);
   }
 }
 </style>

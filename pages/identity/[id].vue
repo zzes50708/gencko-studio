@@ -170,22 +170,26 @@ const triggerPrint = async () => {
 </script>
 
 <template>
-  <div class="id-page-container">
+  <div class="site-document-page id-page-container">
     <div v-if="pending" class="status-msg" aria-busy="true">
       <p role="status">正在取得個體證書</p>
     </div>
     <div v-else-if="error || !item" class="status-msg err">
       <h1>無法顯示個體證書</h1>
       <p role="alert">{{ error?.message || '找不到此個體資料或已下架' }}</p>
-      <button type="button" class="act-btn" @click="refresh()">重新載入</button>
+      <button type="button" class="act-btn btn-app btn-app--secondary" @click="refresh()">
+        重新載入
+      </button>
       <TheBackButton fallback="/certificates" text="返回搜尋" />
     </div>
     <div v-else-if="item" class="id-content-wrap">
       <nav class="identity-navigation" aria-label="證書操作">
-        <NuxtLink to="/certificates" class="certificate-back">← 個體證書</NuxtLink>
+        <NuxtLink no-prefetch to="/certificates" class="certificate-back btn-app btn-app--ghost btn-app--sm">
+          ← 個體證書
+        </NuxtLink>
         <button
           type="button"
-          class="act-btn"
+          class="act-btn btn-app btn-app--secondary"
           :disabled="printBusy"
           :aria-busy="printBusy"
           aria-label="儲存個體證書為 PDF"
@@ -195,27 +199,23 @@ const triggerPrint = async () => {
           <span aria-hidden="true">↗</span>
         </button>
       </nav>
-      <p v-if="printStatus" role="status">{{ printStatus }}</p>
+      <p class="print-notice" v-if="printStatus" role="status">{{ printStatus }}</p>
       <article
         class="identity-certificate id-card print-target"
         data-phase3-surface="identity"
         aria-labelledby="identity-title"
       >
         <header class="certificate-header">
-          <div class="certificate-brand">
-            <span>GENCKO</span>
-            <small>STUDIO</small>
+          <div class="certificate-title">
+            <p>GENCKO　/　INDIVIDUAL RECORD</p>
+            <h1 id="identity-title">個體紀錄證書</h1>
           </div>
+
           <div class="certificate-registration">
-            <span>INDIVIDUAL NO.</span>
+            <span>個體編號　/　ID</span>
             <strong>{{ item.ID }}</strong>
           </div>
         </header>
-        <div class="certificate-title">
-          <p>GENCKO STUDIO · INDIVIDUAL CERTIFICATE</p>
-          <h1 id="identity-title">個體紀錄證書</h1>
-          <span>Individual Record</span>
-        </div>
         <div class="certificate-record-body">
           <figure class="card-photo-box">
             <img
@@ -230,7 +230,7 @@ const triggerPrint = async () => {
             />
             <div v-else class="no-img">暫無照片</div>
             <figcaption>
-              <span>INDIVIDUAL PORTRAIT</span>
+              <span>個體照片　/　PORTRAIT</span>
               <span>{{ item.ID }}</span>
             </figcaption>
           </figure>
@@ -265,18 +265,37 @@ const triggerPrint = async () => {
           </section>
         </div>
         <footer class="certificate-footer">
+          <svg
+            class="certificate-seal"
+            viewBox="-50 -50 100 100"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <circle r="47" stroke-width=".7" />
+            <circle r="43" stroke-dasharray="1 2" stroke-width="3" />
+            <ellipse
+              v-for="i in 18"
+              :key="i"
+              rx="24"
+              ry="38"
+              stroke-width=".55"
+              :transform="'rotate(' + i * 10 + ')'"
+            />
+            <path
+              d="M0 -17C-27 0 27 0 0 17M0 -17C27 0 -27 0 0 17M-6 -10H6M-6 10H6"
+              stroke-width="2"
+            />
+          </svg>
           <div class="certificate-issuer">
             <strong>GENCKO STUDIO</strong>
             <span>個體紀錄存檔</span>
           </div>
-          <p>
-            品系、性別與出生日
-            <br />
-            依目前建檔資料呈現。
-          </p>
+          <p>品系、性別與出生日 依目前建檔資料呈現。</p>
         </footer>
       </article>
       <div class="id-actions">
+        <NuxtLink no-prefetch class="btn-app btn-app--secondary" to="/profile">我的專區 ↗</NuxtLink>
         <p class="id-hint">儲存時請在列印面板選擇「另存為 PDF」，使用 A4 直式。</p>
       </div>
     </div>
@@ -284,216 +303,94 @@ const triggerPrint = async () => {
 </template>
 <style scoped>
 .id-page-container {
-  width: 100%;
-  padding: 12px 0 28px;
-}
-.id-content-wrap {
-  max-width: 940px;
-  margin: 0 auto;
-}
-.identity-navigation {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-.certificate-back {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
   color: var(--txt);
-  font-size: 14px;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.act-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  min-height: 44px;
-  padding: 10px 16px;
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  background: var(--card-bg-solid);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.act-btn:focus-visible,
-.certificate-back:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 4px;
-}
-.identity-certificate {
-  --paper: #cbd1d6;
-  --ink: #24282b;
-  --muted: #424950;
-  --metal: #584629;
-  --rule: #b5aca0;
-  --letter-foil: linear-gradient(
-    178deg,
-    #5c431d 0%,
-    #987337 22%,
-    #c3a466 39%,
-    #e0c68f 43%,
-    #987237 49%,
-    #6e5027 70%,
-    #a47f42 100%
-  );
-  --foil: linear-gradient(
-    101deg,
-    #94743d 0%,
-    #b99654 16%,
-    #d1b77c 21%,
-    #a78545 27%,
-    #af8d4e 58%,
-    #e1ca94 63%,
-    #b49355 70%,
-    #94743d 100%
-  );
-  position: relative;
-  isolation: isolate;
-  color: var(--ink);
-  background-color: var(--paper);
-  background-image:
-    radial-gradient(ellipse 72% 42% at 30% 12%, rgb(255 255 255 / 78%), transparent 76%),
-    radial-gradient(ellipse 54% 38% at 92% 68%, rgb(255 255 255 / 48%), transparent 78%),
-    radial-gradient(ellipse 78% 54% at 0% 83%, rgb(80 95 110 / 17%), transparent 80%),
-    linear-gradient(110deg, #c8cfd5 0%, #e9edef 37%, #d1d8de 67%, #bcc5ce 100%);
-  padding: 48px 50px 38px;
-  border: 1px solid #c0c5ca;
-  min-height: 1040px;
-  display: flex;
-  flex-direction: column;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 70%),
-    0 1px 0 #b9bec3,
-    0 3px 5px rgb(28 35 43 / 9%),
-    0 9px 18px -10px rgb(28 35 43 / 22%);
-  font-family: var(--font-body-zh);
-}
-/* 寬柔反光呈現銀色珠光紙的光澤，細顆粒保留紙面觸感，兩者皆為靜態。 */
-.identity-certificate::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: url('/textures/certificate-paper.svg') repeat;
-  opacity: 0.52;
-  mix-blend-mode: soft-light;
-  pointer-events: none;
-  z-index: -1;
-}
-/* 金箔框線以局部高光與壓痕呈現，不使用閃動或動態光暈。 */
-.identity-certificate::before {
-  content: '';
-  position: absolute;
-  inset: 14px;
-  border: 1px solid transparent;
-  border-image: var(--foil) 1;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 85%),
-    0 1px 1px rgb(87 66 29 / 14%);
-  pointer-events: none;
-}
-.certificate-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--rule);
-  border-image: var(--foil) 1;
-}
-.certificate-brand {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  color: var(--metal);
-}
-.certificate-brand > span {
-  font:
-    600 27px Baskerville,
-    Palatino,
-    Georgia,
-    serif;
-  letter-spacing: 0.12em;
-}
-.certificate-brand small {
-  font-size: 10px;
-  letter-spacing: 0.26em;
-}
-/* 燙金字保留金箔反光，上緣暗痕與下緣紙面亮邊呈現淺壓印。 */
-@supports ((background-clip: text) or (-webkit-background-clip: text)) {
-  .certificate-brand > span,
-  .certificate-title > span,
-  .certificate-issuer strong {
-    background: var(--letter-foil);
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
-    text-shadow:
-      0 -0.55px 0.35px rgb(63 42 14 / 24%),
-      0 0.8px 0.35px rgb(255 255 255 / 74%);
-  }
-}
-.certificate-registration {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  min-width: 0;
-}
-.certificate-registration > span {
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  color: var(--muted);
-}
-.certificate-registration strong {
-  font:
-    21px Georgia,
-    serif;
-  letter-spacing: 0.05em;
-  color: var(--metal);
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.certificate-title {
-  padding: 48px 0 38px;
+.status-msg {
   text-align: center;
+  padding: 5vw;
+  background: var(--soft);
+  border-radius: 22px;
 }
-.certificate-title p {
-  margin: 0 0 17px;
-  font-size: 9px;
-  letter-spacing: 0.25em;
-  color: var(--muted);
+.identity-navigation,
+.certificate-header,
+.certificate-footer,
+.id-actions,
+.info-grid > div,
+.card-photo-box figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
-.certificate-title > span {
+.identity-navigation,
+.id-actions {
+  flex-wrap: wrap;
+}
+.identity-navigation {
+  margin-bottom: 16px;
+}
+#main-content .id-page-container .identity-certificate {
   display: block;
-  margin-top: 16px;
-  font:
-    italic 23px Georgia,
-    serif;
-  color: var(--metal);
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--txt);
 }
-.certificate-record-body {
+.id-page-container .certificate-header {
+  position: relative;
+  min-height: 0;
+  border-block: 1px solid var(--bd);
+  padding-block: 18px;
+}
+.id-page-container .certificate-title {
+  padding: 0;
+}
+.certificate-title p,
+.certificate-registration span,
+.certificate-morph-heading span,
+.certificate-issuer strong {
+  font: 700 12px/1.6 var(--font-body-zh);
+  color: var(--pri);
+  letter-spacing: 0.13em;
+  margin: 0;
+}
+.certificate-title h1 {
+  margin: 6px 0 0;
+}
+.certificate-registration {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 36px;
-  align-items: start;
-  padding: 32px 0;
-  border-block: 1px solid var(--rule);
-  border-image: var(--foil) 1;
+  text-align: right;
+  min-width: 0;
+  max-width: 48%;
+}
+.id-page-container .certificate-registration strong {
+  font: 700 clamp(26px, 2.6vw, 46px)/1.25 var(--font-body-zh);
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  letter-spacing: 0.02em;
+}
+.id-page-container .certificate-record-body {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  align-items: stretch;
+  gap: clamp(22px, 4vw, 80px);
+  padding: var(--pad) 0;
 }
 .card-photo-box {
   margin: 0;
   min-width: 0;
-  background: rgb(255 255 255 / 40%);
-  padding: 7px;
-  border: 1px solid #ac9872;
-  border-image: var(--foil) 1;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 90%),
-    0 3px 8px rgb(42 47 53 / 8%);
+  position: relative;
 }
 .card-photo-box img,
 .no-img {
@@ -501,298 +398,259 @@ const triggerPrint = async () => {
   width: 100%;
   aspect-ratio: 1;
   object-fit: contain;
-  background: #d5d8dc;
+  background: var(--soft);
+  border-radius: 22px;
 }
 .no-img {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  font-size: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--txt-muted);
 }
 .card-photo-box figcaption {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 5px 5px;
-  color: var(--muted);
-  font-size: 8px;
-  letter-spacing: 0.16em;
+  font: 600 12px/1.6 var(--font-body-zh);
+  letter-spacing: 0.08em;
+  color: var(--txt-muted);
+  margin-top: 10px;
 }
 .certificate-profile {
-  padding: 3px 0 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
-.certificate-morph-heading > span {
-  color: var(--metal);
-  font-size: 10px;
-  letter-spacing: 0.18em;
+.certificate-morph-heading {
+  padding: var(--pad);
+  background: var(--soft);
+  border-radius: 20px;
 }
 .certificate-morph {
-  margin: 15px 0 26px;
-  font: 500 clamp(25px, 3vw, 34px)/1.5 var(--font-heading-zh);
-  color: var(--ink);
-  overflow-wrap: anywhere;
+  font: 700 clamp(27px, 2.65vw, 50px)/1.45 var(--font-heading-zh);
+  margin: 6px 0 0;
+  text-wrap: balance;
 }
-.info-grid {
-  display: grid;
-  gap: 20px;
-  margin: 0;
+.id-page-container .info-grid {
+  display: block;
+  margin: 16px 0 0;
+  padding: 0;
 }
 .info-grid > div {
-  min-width: 0;
-  padding-top: 15px;
-  border-top: 1px solid var(--rule);
+  padding: clamp(16px, 1.5vw, 32px) 0;
+  border-bottom: 1px solid var(--bd);
 }
 .info-grid dt {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: baseline;
-  font-size: 12px;
-  color: var(--muted);
+  font-weight: 650;
+  flex: none;
 }
 .info-grid dt span {
-  font-size: 8px;
-  letter-spacing: 0.12em;
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  color: var(--txt-muted);
 }
 .info-grid dd {
-  margin: 10px 0 0;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink);
-  overflow-wrap: anywhere;
+  margin: 0;
+  text-align: right;
+  font-size: clamp(20px, 1.55vw, 32px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.certificate-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
-  margin-top: auto;
-  padding-top: 42px;
+.id-page-container .certificate-footer {
+  margin: 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--bd);
   text-align: left;
+  cursor: auto;
+  color: var(--txt);
+}
+.id-page-container .certificate-footer .certificate-seal {
+  display: block;
+  position: static;
+  transform: none;
+  width: 72px;
+  flex: none;
+  color: var(--pri);
+  filter: none;
 }
 .certificate-issuer {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  margin-right: auto;
 }
 .certificate-issuer strong {
-  font:
-    600 19px Baskerville,
-    Palatino,
-    Georgia,
-    serif;
-  color: var(--metal);
-  letter-spacing: 0.1em;
+  font-size: 16px;
 }
-.certificate-issuer > span {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--muted);
-}
-.certificate-footer p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.9;
-  text-align: right;
-}
+.certificate-footer p,
 .id-hint {
-  margin: 14px 0 0;
+  font-size: 14px;
   color: var(--txt-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.status-msg {
-  padding: 28px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  color: var(--txt);
-  text-align: center;
-}
-.status-msg p {
   margin: 0;
+}
+.id-actions {
+  padding: 16px var(--pad);
+  border-radius: 18px;
+  background: var(--soft);
+  flex-direction: row-reverse;
 }
 @media screen and (max-width: 767px) {
-  .id-page-container {
-    padding-top: 0;
-  }
   .identity-navigation {
-    margin-bottom: 12px;
+    gap: 6px;
   }
-  .identity-certificate {
-    padding: 30px 24px 26px;
-    min-height: 0;
-    outline-offset: -8px;
+  .identity-navigation .btn-app {
+    font-size: 14px;
+    padding-inline: 12px;
   }
-  .identity-certificate::before {
-    inset: 9px;
+  .id-page-container .certificate-header {
+    display: block;
+    padding: 14px 0;
   }
-  .certificate-header {
-    padding-bottom: 18px;
+  .certificate-registration {
+    display: flex;
     gap: 12px;
+    justify-content: space-between;
+    align-items: center;
+    max-width: none;
   }
-  .certificate-brand > span {
-    font-size: 21px;
+  .certificate-registration span {
+    flex: none;
   }
-  .certificate-brand small {
-    font-size: 8px;
-  }
-  .certificate-registration > span {
-    font-size: 7px;
-    letter-spacing: 0.06em;
-  }
-  .certificate-registration strong {
-    font-size: 17px;
-  }
-  .certificate-title {
-    padding: 30px 0;
-  }
-  .certificate-title p {
-    font-size: 8px;
-    letter-spacing: 0.1em;
-  }
-  .certificate-title > span {
+  .id-page-container .certificate-registration strong {
     font-size: 20px;
-    margin-top: 12px;
   }
-  .certificate-record-body {
-    grid-template-columns: 1fr;
-    gap: 26px;
-    padding: 24px 0;
+  .id-page-container .certificate-record-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
-  .certificate-profile {
-    padding: 0;
-  }
-  .certificate-morph {
-    font-size: 26px;
-    margin: 12px 0 22px;
-  }
-  .info-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-  }
-  .info-grid > div:last-child {
-    grid-column: 1/-1;
-  }
-  .info-grid dt {
-    flex-direction: column;
-    gap: 4px;
+  .id-page-container .info-grid {
+    margin-top: 0;
   }
   .info-grid dd {
-    font-size: 15px;
-    margin-top: 7px;
+    font-size: 18px;
   }
-  .certificate-footer {
-    gap: 18px;
-    padding-top: 26px;
-    align-items: flex-start;
+  .id-page-container .certificate-footer {
+    flex-wrap: wrap;
+    gap: 8px 14px;
   }
-  .certificate-issuer strong {
-    font-size: 13px;
-    letter-spacing: 0.05em;
+  .id-page-container .certificate-footer .certificate-seal {
+    width: 56px;
   }
   .certificate-footer p {
-    font-size: 10px;
+    flex-basis: 100%;
+  }
+  .id-actions {
+    flex-direction: column-reverse;
+    align-items: start;
   }
 }
+@media screen and (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .id-page-container .certificate-footer .certificate-seal {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .id-page-container .certificate-footer:hover .certificate-seal {
+    transform: rotate(15deg);
+  }
+}
+</style>
+<style scoped>
 @media print {
   .identity-navigation,
   .id-actions,
+  .print-notice,
   .status-msg {
     display: none !important;
   }
-  .id-page-container {
-    padding: 0;
-    transform: none !important;
+  #main-content .id-page-container {
+    --txt: #251f1c;
+    --txt-muted: #59534c;
+    --pri: #a63b13;
+    --bd: #d7c9bc;
+    --soft: #f6f3ee;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
     animation: none !important;
+    transform: none !important;
   }
-  .id-content-wrap {
-    width: 100%;
-    max-width: none;
-  }
-  .identity-certificate {
-    min-height: 260mm;
-    padding: 12mm;
-    box-shadow: none;
+  #main-content .id-page-container .identity-certificate {
+    padding: 11mm;
+    border: 1px solid var(--bd);
+    border-top: 2mm solid var(--pri);
     break-inside: avoid;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .certificate-header {
-    padding-bottom: 6mm;
+  .id-page-container .certificate-header {
+    border: 0;
+    padding: 0 0 7mm;
   }
-  .certificate-title {
-    padding: 10mm 0;
+  .id-page-container .certificate-record-body {
+    display: block;
+    padding: 0;
   }
-  .certificate-record-body {
-    gap: 7mm;
-    padding: 8mm 0;
+  .card-photo-box img,
+  .no-img {
+    height: 114mm;
+    border-radius: 0;
+    object-fit: contain;
+  }
+  .card-photo-box figcaption {
+    margin: 2mm 0 5mm;
+  }
+  .certificate-morph-heading {
+    padding: 3mm 5mm;
+    border-radius: 0;
   }
   .certificate-morph {
-    font-size: 26px;
+    font-size: 20px;
+    margin: 0;
   }
-  .certificate-footer {
-    padding-top: 8mm;
+  .id-page-container .info-grid {
+    margin: 0;
   }
-}
-</style>
-<style>
-body.identity-print-page #main-content #identity-title {
-  font-family: var(--font-heading-zh) !important;
-  font-size: clamp(36px, 4.5vw, 52px) !important;
-  font-weight: 600 !important;
-  line-height: 1.3 !important;
-  letter-spacing: 0.2em !important;
-  margin: 0 !important;
-  color: #24282b;
-  text-shadow: 0 0.8px 0.4px rgb(255 255 255 / 75%);
-}
-@supports ((background-clip: text) or (-webkit-background-clip: text)) {
-  body.identity-print-page #main-content #identity-title {
-    background: var(--letter-foil);
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
-    text-shadow:
-      0 -0.75px 0.45px rgb(55 36 12 / 28%),
-      0 0.9px 0.45px rgb(255 255 255 / 82%);
+  .info-grid > div {
+    padding: 3.5mm 0;
   }
-}
-body.identity-print-page .floating-inquire-btn {
-  display: none;
-}
-@page gencko-certificate {
-  size: A4 portrait;
-  margin: 12mm;
-}
-@media print {
-  body.identity-print-page .cont > :not(main),
-  body.identity-print-page .skip-to-content,
-  body.identity-print-page #nuxt-devtools-container {
+  .info-grid dd {
+    font-size: 18px;
+  }
+  .info-grid dt span {
+    display: inline;
+    margin-left: 3mm;
+  }
+  .id-page-container .certificate-footer {
+    border: 0;
+    padding: 5mm 0 0;
+  }
+  .certificate-footer p {
+    max-width: 48%;
+    text-align: right;
+  }
+  :global(body.identity-print-page .cont > :not(main)),
+  :global(body.identity-print-page .skip-to-content),
+  :global(body.identity-print-page #nuxt-devtools-container) {
     display: none !important;
   }
-  html:has(body.identity-print-page) {
+  :global(html:has(body.identity-print-page)) {
     padding: 0 !important;
     min-height: 0 !important;
   }
-  body.identity-print-page {
+  :global(body.identity-print-page) {
     page: gencko-certificate;
     min-height: 0 !important;
   }
-  body.identity-print-page,
-  body.identity-print-page .cont,
-  body.identity-print-page #main-content {
+  :global(body.identity-print-page),
+  :global(body.identity-print-page .cont),
+  :global(body.identity-print-page #main-content) {
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
     color: #111;
   }
-  body.identity-print-page #main-content #identity-title {
-    font-size: 38px !important;
-  }
+}
+@page gencko-certificate {
+  size: A4 portrait;
+  margin: 12mm;
+}
+:global(body.identity-print-page .floating-inquire-btn) {
+  display: none;
 }
 </style>

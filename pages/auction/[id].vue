@@ -1,4 +1,8 @@
 <script setup>
+import { brandDialog, showNotice } from '~/utils/brand-dialog'
+import { useCopyFeedback } from '~/composables/useCopyFeedback'
+const beginCopy = useCopyFeedback()
+import { signalInvalidField } from '~/utils/field-feedback'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { computed, ref, onMounted, onServerPrefetch, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
@@ -109,6 +113,9 @@ const selectedPhoto = computed(() => photos.value[photoIndex.value] || '')
 const photoUrl = computed(() =>
   selectedPhoto.value.startsWith('/') ? selectedPhoto.value : getCleanUrl(selectedPhoto.value)
 )
+const onPhotoError = (event) => {
+  if (event.target === photoEl.value) photoFailed.value = true
+}
 const checkPhoto = () => {
   const image = photoEl.value
   if (image?.complete && !image.naturalWidth) photoFailed.value = true
@@ -125,21 +132,25 @@ const retryPhoto = async () => {
   await nextTick()
   checkPhoto()
 }
-const photoTouch = ref(null)
-const photoTouchStart = (event) => {
-  if (event.touches.length !== 1) {
-    photoTouch.value = null
-    return
-  }
-  photoTouch.value = { x: event.touches[0].clientX, y: event.touches[0].clientY }
-}
+let photoTouch = null
 let photoSwipeUntil = 0
+const photoTouchStart = (event) => {
+  photoTouch = null
+  if (event.touches.length !== 1) return
+  photoSwipeUntil = 0
+  const { identifier, clientX, clientY } = event.touches[0]
+  photoTouch = { identifier, x: clientX, y: clientY }
+}
 const photoTouchEnd = (event) => {
-  const start = photoTouch.value
-  photoTouch.value = null
-  if (!start || !event.changedTouches[0] || photos.value.length < 2) return
-  const dx = event.changedTouches[0].clientX - start.x
-  const dy = event.changedTouches[0].clientY - start.y
+  const start = photoTouch
+  photoTouch = null
+  if (!start || event.touches.length || photos.value.length < 2) return
+  const touch = Array.from(event.changedTouches).find(
+    ({ identifier }) => identifier === start.identifier
+  )
+  if (!touch) return
+  const dx = touch.clientX - start.x
+  const dy = touch.clientY - start.y
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
     photoSwipeUntil = performance.now() + 500
     void selectPhoto(
@@ -147,8 +158,9 @@ const photoTouchEnd = (event) => {
     )
   }
 }
-const openPhoto = () => {
-  if (!selectedPhoto.value || photoFailed.value || performance.now() < photoSwipeUntil) return
+const openPhoto = (event) => {
+  const isTrailingClick = event.detail > 0 && performance.now() < photoSwipeUntil
+  if (!selectedPhoto.value || photoFailed.value || isTrailingClick) return
   store.openLightbox({ ImageURL: selectedPhoto.value, Morph: currentAuction.value.morph })
 }
 watch(
@@ -273,6 +285,13 @@ watch(
   }
 )
 const isBidsExpanded = ref(false)
+const nicknameField = ref(null)
+const amountField = ref(null)
+const bidFieldError = ref(null)
+function showBidFieldError(field, message) {
+  bidFieldError.value = { field, message }
+  signalInvalidField(field)
+}
 const customNickname = ref('')
 
 watch(
@@ -671,7 +690,7 @@ useHead({
 const placeBid = async () => {
   if (isPlacingBid.value || disposed) return
   if (!canPlaceAuctionBid(store.currentUser) || needsLogin.value) {
-    alert('請先使用 LINE 登入後再出價。')
+    showNotice('請先使用 LINE 登入後再出價。')
     return
   }
   const owner = memberOwnerKeys(store.currentUser)[0]
@@ -680,40 +699,61 @@ const placeBid = async () => {
     return
   }
   if (pendingBid.value && !memberOwnerKeys(store.currentUser).includes(pendingBid.value.owner)) {
-    alert('請使用原出價帳號登入，確認上一筆出價結果。')
+    showNotice('請使用原出價帳號登入，確認上一筆出價結果。')
     return
   }
   const retrying = !!pendingBid.value
   if (!pendingBid.value) {
     if (!bidsReady.value || bidsError.value || metadataError.value) return
     if (!clockReady.value) {
-      alert('正在同步競標時間，請稍候再試。')
+      showNotice('正在同步競標時間，請稍候再試。')
       return
     }
     if (!currentAuction.value || getAuctionStatus(currentAuction.value).status !== 'active') {
-      alert('此競標已結束，無法再出價。')
+      showNotice('此競標已結束，無法再出價。')
       return
     }
     const amount = Number(myBidAmount.value)
     if (!validBidAmount(amount)) {
-      alert('請輸入有效的正整數金額。')
+      showBidFieldError(amountField.value, '請輸入有效的正整數金額。')
       return
     }
     if (amount < minNextBid.value) {
-      alert(`目前最低出價為 ${formatPrice(minNextBid.value)}，請自行調整金額。`)
+      showBidFieldError(
+        amountField.value,
+        `目前最低出價為 ${formatPrice(minNextBid.value)}，請自行調整金額。`
+      )
       return
     }
     const nickname = customNickname.value.trim()
     if ([...nickname].length > 15) {
-      alert('暱稱不可超過 15 個字。')
+      showBidFieldError(nicknameField.value, '暱稱不可超過 15 個字。')
       return
     }
-    if (
-      !confirm(
-        `確認出價 ${formatPrice(amount)}？\n${currentAuction.value.morph}（${auctionId}）\n公開名稱：${nickname || '系統匿名'}${nickname ? '（完整顯示，不遮蔽）' : ''}\n送出後無法自行撤回。`
-      )
+    const accepted = await brandDialog.ask(
+      `確認出價 ${formatPrice(amount)}？\n${currentAuction.value.morph}（${auctionId}）\n公開名稱：${nickname || '系統匿名'}${nickname ? '（完整顯示，不遮蔽）' : ''}\n送出後無法自行撤回。`,
+      '確認出價'
     )
+    if (!accepted) return
+    if (disposed || isPlacingBid.value || pendingBid.value) return
+    if (
+      !memberOwnerKeys(store.currentUser).includes(owner) ||
+      !canPlaceAuctionBid(store.currentUser) ||
+      needsLogin.value ||
+      !lineContactVerified.value ||
+      !bidsReady.value ||
+      bidsError.value ||
+      metadataError.value ||
+      !clockReady.value ||
+      !currentAuction.value ||
+      getAuctionStatus(currentAuction.value).status !== 'active' ||
+      amount < minNextBid.value ||
+      Number(myBidAmount.value) !== amount ||
+      customNickname.value.trim() !== nickname
+    ) {
+      showNotice('競標資訊或出價內容已變更，請重新確認後再出價。')
       return
+    }
     pendingBid.value = { requestId: crypto.randomUUID(), auctionId, amount, nickname, owner }
     persistPendingBid()
   }
@@ -741,7 +781,7 @@ const placeBid = async () => {
     isBidsExpanded.value = true
     bidNotice.value = `已確認出價 ${formatPrice(intent.amount)}。`
     track('bid_success', { item_id: auctionId, extended: !!result.extended, surface: 'auction' })
-    alert(result.extended ? '出價成功！結標時間已自動延長 3 分鐘。' : '出價成功！')
+    showNotice(result.extended ? '出價成功！結標時間已自動延長 3 分鐘。' : '出價成功！')
   } catch (err) {
     const detail = err?.data?.data
     const status = err?.statusCode || err?.response?.status
@@ -762,7 +802,7 @@ const placeBid = async () => {
       track('bid_failed', { surface: 'auction', outcome: 'pending' })
       bidNotice.value = `出價 ${formatPrice(intent.amount)} 的結果待確認，請重試同一筆出價；不會重複成立。`
     }
-    alert(bidNotice.value)
+    showNotice(bidNotice.value)
   } finally {
     invalidateReads()
     isPlacingBid.value = false
@@ -782,12 +822,17 @@ const mayInquireBuyNow = computed(
     (currentBids.value.length === 0 ||
       highestBidAmount.value < Number(currentAuction.value.buy_now_price))
 )
-const buyNow = () => {
+const buyNow = async () => {
+  const price = currentAuction.value?.buy_now_price
   if (!mayInquireBuyNow.value) return
   if (
-    confirm(
-      `前往官方 LINE 詢問直購（${formatPrice(currentAuction.value.buy_now_price)}）？\n此操作不會保留個體或結束競標，請以工作室確認為準。`
-    )
+    (await brandDialog.ask(
+      `前往官方 LINE 詢問直購（${formatPrice(currentAuction.value.buy_now_price)}）？\n此操作不會保留個體或結束競標，請以工作室確認為準。`,
+      '詢問直購'
+    )) &&
+    !disposed &&
+    mayInquireBuyNow.value &&
+    currentAuction.value.buy_now_price === price
   ) {
     window.open(
       getLineMessageLink(
@@ -805,6 +850,8 @@ const manualShareUrl = ref('')
 const shareLink = async () => {
   shareMessage.value = ''
   manualShareUrl.value = ''
+  const feedback = beginCopy()
+  const url = window.location.href
   if (navigator.share) {
     try {
       await navigator.share({
@@ -818,9 +865,13 @@ const shareLink = async () => {
     }
   }
   try {
+    if (!feedback.current() || url !== window.location.href) return
     await navigator.clipboard.writeText(window.location.href)
+    if (!feedback.current() || url !== window.location.href) return
+    feedback.success()
     shareMessage.value = '連結已複製'
   } catch {
+    if (!feedback.current() || url !== window.location.href) return
     shareMessage.value = '無法自動複製，請選取下方連結手動複製。'
     manualShareUrl.value = window.location.href
   }
@@ -832,7 +883,7 @@ const isGenerating = ref(false)
 let promoController = null
 const promoPagePath = route.path
 const promoTriggerEl = ref(null)
-const promoModal = useHistoryModal('auction-promo')
+const promoModal = useHistoryModal('auction-promo', () => Boolean(generatedImage.value))
 const promoDialogEl = promoModal.dialog
 
 const generatePromo = async () => {
@@ -908,7 +959,7 @@ const generatePromo = async () => {
     promoModal.open()
   } catch (err) {
     if (disposed || route.path !== promoPagePath || err?.name === 'AbortError') return
-    alert(
+    showNotice(
       err?.name === 'SecurityError'
         ? '圖片無法匯出，請改用分享連結。'
         : err?.message || '圖卡生成失敗，請稍後重試。'
@@ -919,23 +970,23 @@ const generatePromo = async () => {
 }
 
 const closePromo = () => promoModal.close()
+function onBidInput() {
+  bidAmountTouched.value = true
+  bidFieldError.value = null
+}
 </script>
 
 <template>
   <div class="site-document-page auction-page-wrapper">
-    <div class="common-document-meta" aria-label="競標詳情說明">
-      <span>GENCKO AUCTION RECORD</span>
-      <span>DETAIL / STATUS / ACTION</span>
-    </div>
     <!-- SEO：sr-only h1（爬蟲可讀、視覺隱藏；視覺主標題用 h2 維持原版面） -->
-    <h1 v-if="currentAuction" class="sr-only">
+    <h1 v-if="currentAuction && !auctionLoadError" class="sr-only">
       {{ currentAuction.morph }}
       <template v-if="currentAuction.gender && currentAuction.gender !== '未定'">
         （{{ displayGender }}）
       </template>
       守宮競標｜Gencko Breeding Studio
     </h1>
-    <TheBackButton fallback="/auction" text="返回列表" />
+    <TheBackButton v-if="pending || (currentAuction && !auctionLoadError)" fallback="/auction" text="返回列表" />
 
     <div v-if="pending" class="loading-state">
       <div class="loader"></div>
@@ -943,8 +994,8 @@ const closePromo = () => promoModal.close()
     </div>
 
     <div v-else-if="auctionLoadError" class="not-found" role="alert">
-      <h2>競標資料載入失敗</h2>
-      <button type="button" class="btn-app" @click="retryAuction">重試</button>
+      <h1>競標資料載入失敗</h1>
+      <button type="button" class="btn-app btn-app--secondary" @click="retryAuction">重試</button>
       <TheBackButton fallback="/auction" text="返回競標列表" wrapper-class="not-found__action" />
     </div>
     <div v-else-if="currentAuction" class="detail-layout">
@@ -969,7 +1020,7 @@ const closePromo = () => promoModal.close()
               :key="`${selectedPhoto}:${photoRetry}`"
               :src="photoUrl"
               :alt="`${currentAuction.morph}，照片 ${photoIndex + 1}`"
-              @error="photoFailed = true"
+              @error="onPhotoError"
               loading="eager"
               decoding="async"
             />
@@ -996,7 +1047,7 @@ const closePromo = () => promoModal.close()
               v-for="(photo, index) in photos"
               :key="index"
               type="button"
-              class="btn-app btn-app--ghost btn-app--sm photo-number"
+              class="btn-app btn-app--icon btn-app--sm photo-number"
               :aria-label="`查看第 ${index + 1} 張照片`"
               :aria-pressed="photoIndex === index"
               @click="selectPhoto(index)"
@@ -1013,7 +1064,7 @@ const closePromo = () => promoModal.close()
             </button>
             <button
               type="button"
-              class="btn-app btn-app--ghost btn-app--sm photo-arrow"
+              class="btn-app btn-app--icon btn-app--sm photo-arrow"
               aria-label="上一張照片"
               @click="selectPhoto((photoIndex - 1 + photos.length) % photos.length)"
             >
@@ -1021,7 +1072,7 @@ const closePromo = () => promoModal.close()
             </button>
             <button
               type="button"
-              class="btn-app btn-app--ghost btn-app--sm photo-arrow"
+              class="btn-app btn-app--icon btn-app--sm photo-arrow"
               aria-label="下一張照片"
               @click="selectPhoto((photoIndex + 1) % photos.length)"
             >
@@ -1035,12 +1086,252 @@ const closePromo = () => promoModal.close()
             目前顯示第 {{ photoIndex + 1 }} 張，共 {{ photos.length }} 張
           </span>
         </div>
+      </div>
+
+      <div class="right-col">
+        <div class="header-info">
+          <ClientOnly>
+            <div
+              class="status-badge"
+              role="status"
+              :aria-label="`競標狀態：${getAuctionStatus(currentAuction).text}`"
+              :class="getAuctionStatus(currentAuction).class"
+            >
+              {{ getAuctionStatus(currentAuction).text }}
+            </div>
+            <template #fallback>
+              <div class="status-badge badge-active">計算中</div>
+            </template>
+          </ClientOnly>
+          <h2 class="page-title">
+            {{ currentAuction.morph }}
+            <span class="m-gender" v-if="currentAuction.gender && currentAuction.gender !== '未定'">
+              ({{ displayGender }})
+            </span>
+          </h2>
+        </div>
+
+        <p v-if="metadataError" role="alert">
+          {{ metadataError }}
+          <button class="btn-app btn-app--secondary" type="button" @click="refreshAuction">
+            重試
+          </button>
+        </p>
+        <div class="quote">
+          <div class="price-dashboard">
+            <div class="price-row">
+              <span class="p-lbl">
+                {{ bidsReady && !currentBids.length ? '起標價：' : '最高出價：' }}
+              </span>
+              <span class="highest-price">
+                {{ bidSummaryKnown ? formatPrice(highestBidAmount) : '等待出價資料' }}
+              </span>
+            </div>
+            <div class="price-row sub">
+              <span>最低增額：{{ formatPrice(bidIncrement) }}</span>
+              <span v-if="hasBuyNowPrice(currentAuction)">
+                直購價：{{ formatPrice(currentAuction.buy_now_price) }}
+              </span>
+            </div>
+          </div>
+
+          <ClientOnly>
+            <div
+              class="timer-box"
+              role="timer"
+              aria-label="競標剩餘時間"
+              :class="{ 'ending-soon': isEndingSoon(currentAuction) }"
+            >
+              <div class="timer-title">
+                {{ getAuctionStatus(currentAuction).status === 'active' ? '剩餘時間' : '場次狀態' }}
+              </div>
+              <div class="timer-value">{{ getCountdownText(currentAuction) }}</div>
+              <div class="timer-note">結標前 3 分鐘出價自動延長。</div>
+            </div>
+            <template #fallback>
+              <div class="timer-box" role="timer" aria-label="競標剩餘時間">
+                <div class="timer-title">剩餘時間</div>
+                <div class="timer-value">時間計算中</div>
+              </div>
+            </template>
+          </ClientOnly>
+        </div>
+        <div class="bid-panel">
+          <ClientOnly>
+            <p v-if="bidNotice" role="status" class="bid-hint">{{ bidNotice }}</p>
+            <div
+              class="action-box"
+              v-if="getAuctionStatus(currentAuction).status === 'active' || pendingBid"
+            >
+              <template v-if="canPlaceAuctionBid(store.currentUser) && !needsLogin">
+                <div class="user-info-box">
+                  <span v-if="store.currentUser.type === 'line'" class="u-name">
+                    LINE：{{ store.currentUser.name }}
+                  </span>
+                  <span v-else class="u-name">Google：{{ store.currentUser.email }}</span>
+                  <button
+                    type="button"
+                    @click="store.logout"
+                    class="btn-app btn-app--ghost btn-app--xs btn-logout"
+                  >
+                    登出
+                  </button>
+                </div>
+                <div class="nick-input-wrap">
+                  <AuctionLineContact
+                    :auction-id="auctionId"
+                    :member-id="store.currentUser.id"
+                    @verified="lineContactVerified = $event"
+                  />
+                  <input
+                    type="text"
+                    v-model="customNickname"
+                    ref="nicknameField"
+                    :aria-invalid="!!bidFieldError && bidFieldError.field === nicknameField"
+                    @input="bidFieldError = null"
+                    placeholder="選填暱稱（填寫內容會完整公開）"
+                    class="nick-input"
+                    aria-label="自訂顯示暱稱"
+                    :aria-describedby="
+                      bidFieldError?.field === nicknameField
+                        ? 'nickname-public-notice bid-error'
+                        : 'nickname-public-notice'
+                    "
+                  />
+                  <p id="nickname-public-notice" class="bid-hint">
+                    未填時由系統匿名顯示；填寫後會完整公開你輸入的文字，不會再遮蔽。請勿填本名、電話等個人資料。
+                  </p>
+                </div>
+                <div class="input-group ui-field-group">
+                  <span class="currency">NT$</span>
+                  <input
+                    type="number"
+                    v-model="myBidAmount"
+                    ref="amountField"
+                    :aria-describedby="
+                      bidFieldError?.field === amountField ? 'bid-error' : undefined
+                    "
+                    :aria-invalid="!!bidFieldError && bidFieldError.field === amountField"
+                    @input="onBidInput"
+                    :disabled="isPlacingBid || !!pendingBid"
+                    :max="MAX_BID_AMOUNT"
+                    :min="minNextBid"
+                    :step="bidIncrement"
+                    aria-label="出價金額"
+                  />
+                </div>
+                <p v-if="bidFieldError" role="alert" id="bid-error" class="bid-hint">
+                  {{ bidFieldError.message }}
+                </p>
+                <div class="action-buttons">
+                  <button
+                    type="button"
+                    class="btn-app btn-app--primary btn-app--md btn-bid"
+                    :aria-busy="isPlacingBid"
+                    @click="placeBid"
+                    :disabled="
+                      isPlacingBid ||
+                      (!pendingBid &&
+                        (!bidsReady || !!bidsError || !!metadataError || !lineContactVerified))
+                    "
+                  >
+                    {{ isPlacingBid ? '處理中...' : pendingBid ? '重試同一筆出價' : '確認出價' }}
+                  </button>
+                  <button
+                    type="button"
+                    v-if="hasBuyNowPrice(currentAuction)"
+                    class="btn-app btn-app--secondary btn-app--md btn-buy-now"
+                    :disabled="!mayInquireBuyNow"
+                    @click="buyNow"
+                  >
+                    詢問直購（{{ formatPrice(currentAuction.buy_now_price) }}）
+                  </button>
+                </div>
+                <p
+                  v-if="
+                    hasBuyNowPrice(currentAuction) &&
+                    currentBids.length &&
+                    highestBidAmount >= Number(currentAuction.buy_now_price)
+                  "
+                  class="bid-hint"
+                >
+                  目前出價已達直購價，請依競標出價。
+                </p>
+                <div class="bid-hint">您的出價必須 ≥ {{ formatPrice(minNextBid) }}</div>
+                <p v-if="currentAuction.workflow_enabled" class="bid-hint">
+                  得標後請在本頁複製訊息至官方 LINE 領標，並於結標後 24
+                  小時內付款；逾期會限制網站出價。
+                </p>
+              </template>
+
+              <template v-else>
+                <div class="login-prompt">
+                  <p>競標出價請使用 LINE 登入；Google 僅供管理與查閱歷史紀錄。</p>
+                  <button
+                    type="button"
+                    @click="store.loginWithLine"
+                    class="btn-login-line btn-app btn-app--primary btn-app--md"
+                  >
+                    LINE 登入
+                  </button>
+                </div>
+              </template>
+            </div>
+            <div class="action-box ended" v-else>
+              {{ getAuctionStatus(currentAuction).text }}
+              <template v-if="getAuctionStatus(currentAuction).status === 'ended'">
+                <br />
+                <span v-if="!bidsReady || bidsError">得標結果待確認</span>
+                <span v-else class="winner-name">
+                  {{
+                    currentBids.length
+                      ? `最高出價者：${currentBids[0].user_name}（結果以工作室確認為準）`
+                      : '無出價紀錄'
+                  }}
+                </span>
+              </template>
+              <div
+                v-if="
+                  !isAuctionMember(store.currentUser) &&
+                  getAuctionStatus(currentAuction).status === 'ended'
+                "
+                class="login-prompt"
+              >
+                <p>得標者請使用出價時的帳號登入，複製確認訊息至官方 LINE 領標。</p>
+                <button
+                  type="button"
+                  class="btn-login-line btn-app btn-app--primary btn-app--md"
+                  @click="store.loginWithLine"
+                >
+                  LINE 登入
+                </button>
+                <button
+                  type="button"
+                  class="btn-login-google btn-app btn-app--ghost btn-app--md"
+                  @click="store.loginWithGoogle"
+                >
+                  Google 登入
+                </button>
+              </div>
+            </div>
+            <AuctionWinnerClaim
+              v-if="
+                getAuctionStatus(currentAuction).status === 'ended' &&
+                isAuctionMember(store.currentUser)
+              "
+              :auction-id="auctionId"
+              :member-id="store.currentUser.id"
+              :key="store.currentUser.id"
+            />
+          </ClientOnly>
+        </div>
         <div class="bid-history">
           <div class="history-header">
             <h3>出價紀錄 ({{ currentBids.length }})</h3>
             <button
               type="button"
               v-if="currentBids.length > 1"
+              :aria-expanded="isBidsExpanded"
               @click="isBidsExpanded = !isBidsExpanded"
               class="btn-app btn-app--ghost btn-app--sm btn-toggle"
             >
@@ -1050,11 +1341,18 @@ const closePromo = () => promoModal.close()
 
           <p v-if="bidsError" role="alert">
             {{ bidsError }}
-            <button type="button" :disabled="bidsLoading" @click="loadBids()">重試</button>
+            <button
+              class="btn-app btn-app--secondary"
+              type="button"
+              :disabled="bidsLoading"
+              @click="loadBids()"
+            >
+              重試
+            </button>
           </p>
           <p v-if="!bidsReady && bidsLoading" role="status">載入出價紀錄中…</p>
           <div v-if="bidsReady && !bidsError && currentBids.length === 0" class="empty-history">
-            <p>目前尚無出價，搶先成為第一位！</p>
+            <p>目前尚無出價紀錄。</p>
             <div class="bid-example">
               <span class="bid-example__label">顯示範例</span>
               <br />
@@ -1084,280 +1382,82 @@ const closePromo = () => promoModal.close()
             </template>
           </ul>
         </div>
-      </div>
-
-      <div class="right-col">
-        <div class="header-info">
-          <ClientOnly>
-            <div
-              class="status-badge"
-              role="status"
-              :aria-label="`競標狀態：${getAuctionStatus(currentAuction).text}`"
-              :class="getAuctionStatus(currentAuction).class"
+        <div class="share">
+          <div class="action-sub-buttons">
+            <button
+              type="button"
+              class="btn-app btn-app--ghost btn-app--md btn-share"
+              @click="shareLink"
             >
-              {{ getAuctionStatus(currentAuction).text }}
-            </div>
-            <template #fallback>
-              <div class="status-badge badge-active">計算中</div>
-            </template>
-          </ClientOnly>
-          <h2 class="page-title">
-            {{ currentAuction.morph }}
-            <span class="m-gender" v-if="currentAuction.gender && currentAuction.gender !== '未定'">
-              ({{ displayGender }})
-            </span>
-          </h2>
-        </div>
-
-        <div class="action-sub-buttons">
-          <button
-            type="button"
-            class="btn-app btn-app--ghost btn-app--md btn-share"
-            @click="shareLink"
-          >
-            分享連結
-          </button>
-          <button
-            ref="promoTriggerEl"
-            type="button"
-            class="btn-app btn-app--ghost btn-app--md btn-promo"
-            @click="generatePromo"
-            :disabled="isGenerating"
-          >
-            {{ isGenerating ? '生成中...' : '產生圖卡' }}
-          </button>
-        </div>
-
-        <p v-if="shareMessage" role="status">{{ shareMessage }}</p>
-        <input
-          v-if="manualShareUrl"
-          class="manual-share-url"
-          :value="manualShareUrl"
-          readonly
-          aria-label="手動複製競標連結"
-          @focus="$event.target.select()"
-        />
-        <p v-if="metadataError" role="alert">
-          {{ metadataError }}
-          <button type="button" @click="refreshAuction">重試</button>
-        </p>
-        <div class="price-dashboard">
-          <div class="price-row">
-            <span class="p-lbl">
-              {{ bidsReady && !currentBids.length ? '起標價：' : '最高出價：' }}
-            </span>
-            <span class="highest-price">
-              {{ bidSummaryKnown ? formatPrice(highestBidAmount) : '等待出價資料' }}
-            </span>
-          </div>
-          <div class="price-row sub">
-            <span>最低增額：{{ formatPrice(bidIncrement) }}</span>
-            <span v-if="hasBuyNowPrice(currentAuction)">
-              直購價：{{ formatPrice(currentAuction.buy_now_price) }}
-            </span>
-          </div>
-        </div>
-
-        <ClientOnly>
-          <div
-            class="timer-box"
-            role="timer"
-            aria-label="競標剩餘時間"
-            :class="{ 'ending-soon': isEndingSoon(currentAuction) }"
-          >
-            <div class="timer-title">剩餘時間</div>
-            <div class="timer-value">{{ getCountdownText(currentAuction) }}</div>
-            <div class="timer-note">結標前3分鐘喊標自動延長。</div>
-          </div>
-          <template #fallback>
-            <div class="timer-box" role="timer" aria-label="競標剩餘時間">
-              <div class="timer-title">剩餘時間</div>
-              <div class="timer-value">時間計算中</div>
-            </div>
-          </template>
-        </ClientOnly>
-
-        <ClientOnly>
-          <p v-if="bidNotice" role="status" class="bid-hint">{{ bidNotice }}</p>
-          <div
-            class="action-box"
-            v-if="getAuctionStatus(currentAuction).status === 'active' || pendingBid"
-          >
-            <template v-if="canPlaceAuctionBid(store.currentUser) && !needsLogin">
-              <div class="user-info-box">
-                <span v-if="store.currentUser.type === 'line'" class="u-name">
-                  LINE：{{ store.currentUser.name }}
-                </span>
-                <span v-else class="u-name">Google：{{ store.currentUser.email }}</span>
-                <button
-                  type="button"
-                  @click="store.logout"
-                  class="btn-app btn-app--ghost btn-app--xs btn-logout"
-                >
-                  登出
-                </button>
-              </div>
-              <div class="nick-input-wrap">
-                <AuctionLineContact
-                  :auction-id="auctionId"
-                  :member-id="store.currentUser.id"
-                  @verified="lineContactVerified = $event"
-                />
-                <input
-                  type="text"
-                  v-model="customNickname"
-                  placeholder="選填暱稱（填寫內容會完整公開）"
-                  class="nick-input"
-                  aria-label="自訂顯示暱稱"
-                  aria-describedby="nickname-public-notice"
-                />
-                <p id="nickname-public-notice" class="bid-hint">
-                  未填時由系統匿名顯示；填寫後會完整公開你輸入的文字，不會再遮蔽。請勿填本名、電話等個人資料。
-                </p>
-              </div>
-              <div class="input-group">
-                <span class="currency">NT$</span>
-                <input
-                  type="number"
-                  v-model="myBidAmount"
-                  @input="bidAmountTouched = true"
-                  :disabled="isPlacingBid || !!pendingBid"
-                  :max="MAX_BID_AMOUNT"
-                  :min="minNextBid"
-                  :step="bidIncrement"
-                  aria-label="出價金額"
-                />
-              </div>
-              <div class="action-buttons">
-                <button
-                  type="button"
-                  class="btn-app btn-app--primary btn-app--md btn-bid"
-                  @click="placeBid"
-                  :disabled="
-                    isPlacingBid ||
-                    (!pendingBid &&
-                      (!bidsReady || !!bidsError || !!metadataError || !lineContactVerified))
-                  "
-                >
-                  {{ isPlacingBid ? '處理中...' : pendingBid ? '重試同一筆出價' : '確認出價' }}
-                </button>
-                <button
-                  type="button"
-                  v-if="hasBuyNowPrice(currentAuction)"
-                  class="btn-app btn-app--secondary btn-app--md btn-buy-now"
-                  :disabled="!mayInquireBuyNow"
-                  @click="buyNow"
-                >
-                  詢問直購（{{ formatPrice(currentAuction.buy_now_price) }}）
-                </button>
-              </div>
-              <p
-                v-if="
-                  hasBuyNowPrice(currentAuction) &&
-                  currentBids.length &&
-                  highestBidAmount >= Number(currentAuction.buy_now_price)
-                "
-                class="bid-hint"
-              >
-                目前出價已達直購價，請依競標出價。
-              </p>
-              <div class="bid-hint">您的出價必須 ≥ {{ formatPrice(minNextBid) }}</div>
-              <p v-if="currentAuction.workflow_enabled" class="bid-hint">
-                得標後請在本頁複製訊息至官方 LINE 領標，並於結標後 24
-                小時內付款；逾期會限制網站出價。
-              </p>
-            </template>
-
-            <template v-else>
-              <div class="login-prompt">
-                <p>競標出價請使用 LINE 登入；Google 僅供管理與查閱歷史紀錄。</p>
-                <button type="button" @click="store.loginWithLine" class="btn-login-line">
-                  LINE 登入
-                </button>
-              </div>
-            </template>
-          </div>
-          <div class="action-box ended" v-else>
-            {{ getAuctionStatus(currentAuction).text }}
-            <template v-if="getAuctionStatus(currentAuction).status === 'ended'">
-              <br />
-              <span v-if="!bidsReady || bidsError">得標結果待確認</span>
-              <span v-else class="winner-name">
-                {{
-                  currentBids.length
-                    ? `最高出價者：${currentBids[0].user_name}（結果以工作室確認為準）`
-                    : '無出價紀錄'
-                }}
-              </span>
-            </template>
-            <div
-              v-if="
-                !isAuctionMember(store.currentUser) &&
-                getAuctionStatus(currentAuction).status === 'ended'
-              "
-              class="login-prompt"
+              分享連結
+            </button>
+            <button
+              ref="promoTriggerEl"
+              type="button"
+              class="btn-app btn-app--ghost btn-app--md btn-promo"
+              @click="generatePromo"
+              :disabled="isGenerating"
             >
-              <p>得標者請使用出價時的帳號登入，複製確認訊息至官方 LINE 領標。</p>
-              <button type="button" class="btn-login-line" @click="store.loginWithLine">
-                LINE 登入
-              </button>
-              <button type="button" class="btn-login-google" @click="store.loginWithGoogle">
-                Google 登入
-              </button>
-            </div>
+              {{ isGenerating ? '生成中...' : '產生圖卡' }}
+            </button>
           </div>
-          <AuctionWinnerClaim
-            v-if="
-              getAuctionStatus(currentAuction).status === 'ended' &&
-              isAuctionMember(store.currentUser)
-            "
-            :auction-id="auctionId"
-            :member-id="store.currentUser.id"
-            :key="store.currentUser.id"
+
+          <p v-if="shareMessage" role="status">{{ shareMessage }}</p>
+          <input
+            v-if="manualShareUrl"
+            class="manual-share-url"
+            :value="manualShareUrl"
+            readonly
+            aria-label="手動複製競標連結"
+            @focus="$event.target.select()"
           />
-        </ClientOnly>
-
-        <div class="info-section">
-          <ul class="specs-list">
-            <li>
-              <strong>品系：</strong>
-              {{ currentAuction.morph }}
-            </li>
-            <li>
-              <strong>性別：</strong>
-              {{ displayGender || '-' }}
-            </li>
-            <li>
-              <strong>生日：</strong>
-              {{ currentAuction.birth_year || '-' }}
-            </li>
-            <li>
-              <strong>夾餵：</strong>
-              {{ currentAuction.tongs_fed || '-' }}
-            </li>
-            <li>
-              <strong>餌料：</strong>
-              {{ currentAuction.diet || '-' }}
-            </li>
-            <li>
-              <strong>餵食頻率：</strong>
-              {{ currentAuction.feeding_freq || '-' }}
-            </li>
-            <li>
-              <strong>運送／面交：</strong>
-              {{ currentAuction.shipping_info || '-' }}
-            </li>
-          </ul>
-          <div class="note-box" v-if="currentAuction.note">
-            <strong>個體注意事項：</strong>
-            <span class="note-content">{{ currentAuction.note }}</span>
-          </div>
+        </div>
+      </div>
+      <div class="info-section">
+        <div class="info-head">
+          <h3>個體與飼養資料</h3>
+          <NuxtLink class="btn-app btn-app--ghost btn-app--sm" to="/buying-guide" no-prefetch>
+            購買指南 ↗
+          </NuxtLink>
+        </div>
+        <ul class="specs-list">
+          <li>
+            <strong>品系：</strong>
+            {{ currentAuction.morph }}
+          </li>
+          <li>
+            <strong>性別：</strong>
+            {{ displayGender || '-' }}
+          </li>
+          <li>
+            <strong>生日：</strong>
+            {{ currentAuction.birth_year || '-' }}
+          </li>
+          <li>
+            <strong>夾餵：</strong>
+            {{ currentAuction.tongs_fed || '-' }}
+          </li>
+          <li>
+            <strong>餌料：</strong>
+            {{ currentAuction.diet || '-' }}
+          </li>
+          <li>
+            <strong>餵食頻率：</strong>
+            {{ currentAuction.feeding_freq || '-' }}
+          </li>
+          <li>
+            <strong>運送／面交：</strong>
+            {{ currentAuction.shipping_info || '-' }}
+          </li>
+        </ul>
+        <div class="note-box" v-if="currentAuction.note">
+          <strong>個體注意事項：</strong>
+          <span class="note-content">{{ currentAuction.note }}</span>
         </div>
       </div>
     </div>
-
     <div v-else class="not-found">
-      <h2>找不到此競標商品</h2>
+      <h1>找不到此競標商品</h1>
       <p>這筆競標可能已下架，或網址不正確。</p>
       <TheBackButton fallback="/auction" text="返回列表" wrapper-class="not-found__action" />
     </div>
@@ -1365,7 +1465,7 @@ const closePromo = () => promoModal.close()
     <Teleport to="body">
       <dialog
         ref="promoDialogEl"
-        class="promo-modal-overlay"
+        class="promo-modal-overlay ui-modal ui-panel"
         aria-labelledby="promo-dialog-title"
         @cancel.prevent="closePromo"
         @click.self="closePromo"
@@ -1397,1239 +1497,6 @@ const closePromo = () => promoModal.close()
 </template>
 
 <style scoped>
-.auction-page-wrapper {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 15px;
-  color: var(--txt);
-}
-
-/* 🌟 Desktop Layout */
-.detail-layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2rem;
-  margin-top: 10px;
-}
-.left-col .main-img {
-  display: block;
-  position: relative;
-  border-radius: 12px;
-  overflow: hidden;
-  cursor: zoom-in;
-  margin-bottom: 2rem;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background-color: var(--card-bg);
-  border: 1px solid var(--bd);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  appearance: none;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: inherit;
-}
-.main-img:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-.main-img img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.zoom-hint {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  text-align: center;
-  padding: 0.5rem;
-  font-size: 0.9rem;
-}
-
-.bid-history {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 12px;
-  padding: 1.5rem;
-}
-.history-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid var(--bd);
-  padding-bottom: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-.history-header h3 {
-  margin: 0;
-  color: var(--txt);
-}
-.btn-toggle {
-  background: transparent;
-  border: 1px solid var(--pri);
-  color: var(--pri);
-  padding: 4px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  transition: 0.2s;
-  min-height: var(--control-min-height);
-}
-.btn-toggle:hover {
-  background: var(--pri);
-  color: #fff;
-}
-.history-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  max-height: 250px;
-  overflow-y: auto;
-}
-.history-list li {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.8rem 0;
-  border-bottom: 1px dashed var(--bd);
-  font-size: 0.95rem;
-  color: var(--txt);
-  opacity: 0.85;
-}
-.history-list li.highest-bid {
-  color: var(--pri);
-  font-weight: bold;
-  opacity: 1;
-}
-.bid-time {
-  color: var(--txt);
-  opacity: 0.6;
-  font-size: 0.8rem;
-}
-
-.right-col .header-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
-.right-col h2 {
-  margin: 0;
-  font-size: 1.8rem;
-  color: var(--txt);
-}
-.m-gender {
-  font-size: 1.2rem;
-  color: var(--txt);
-  opacity: 0.6;
-}
-
-.status-badge {
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 0.9rem;
-  font-weight: bold;
-  color: #fff;
-  width: max-content;
-  white-space: nowrap;
-  line-height: 1.2;
-}
-.badge-active {
-  background: var(--pri);
-  box-shadow: 0 0 10px rgba(255, 69, 0, 0.4);
-}
-.badge-ended {
-  background: #666;
-}
-
-/* 🌟 行銷操作按鈕 (與商品頁一致) */
-.action-sub-buttons {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-}
-.btn-share,
-.btn-promo {
-  flex: 1;
-  background: var(--card-bg);
-  color: var(--txt);
-  border: 1px solid var(--bd);
-  padding: 12px;
-  border-radius: 25px;
-  cursor: pointer;
-  transition: 0.2s;
-  font-weight: bold;
-  font-size: 0.95rem;
-  white-space: nowrap;
-  min-height: var(--control-min-height);
-}
-.btn-share:hover,
-.btn-promo:hover {
-  border-color: var(--pri);
-  color: var(--pri);
-}
-.btn-promo:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.price-dashboard {
-  margin-bottom: 1.5rem;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  padding: 15px;
-  border-radius: 12px;
-}
-.price-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 1.1rem;
-}
-.p-lbl {
-  color: var(--txt);
-  opacity: 0.6;
-}
-.price-row .highest-price {
-  font-size: 2rem;
-  font-weight: bold;
-  color: var(--pri);
-  text-shadow: 0 0 10px rgba(255, 69, 0, 0.2);
-}
-.price-row.sub {
-  font-size: 0.9rem;
-  color: var(--txt);
-  opacity: 0.6;
-  border-top: 1px dashed var(--bd);
-  margin-top: 10px;
-  padding-top: 10px;
-}
-
-.timer-box {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  padding: 1.5rem;
-  border-radius: 12px;
-  text-align: center;
-  margin-bottom: 1.5rem;
-}
-.timer-title {
-  font-size: 0.9rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-bottom: 0.5rem;
-}
-.timer-value {
-  font-size: 2rem;
-  font-weight: bold;
-  letter-spacing: 2px;
-  font-family: monospace;
-  color: var(--txt);
-}
-.timer-note {
-  font-size: 0.8rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-top: 0.5rem;
-}
-
-.timer-box.ending-soon {
-  color: #fff;
-  background: #e74c3c;
-  border-color: #c0392b;
-}
-.timer-box.ending-soon .timer-title,
-.timer-box.ending-soon .timer-value,
-.timer-box.ending-soon .timer-note {
-  color: #fff !important;
-  opacity: 1;
-}
-
-
-.action-box {
-  background: var(--card-bg);
-  border: 2px solid var(--pri);
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-bottom: 1.5rem;
-  width: 100%;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
-}
-.action-box.ended {
-  border-color: var(--bd);
-  background: var(--card-bg);
-  text-align: center;
-  font-weight: bold;
-  color: var(--txt);
-  opacity: 0.7;
-}
-
-.user-info-box {
-  margin-bottom: 1rem;
-  padding: 10px;
-  background: var(--card-bg);
-  border-radius: 8px;
-  font-size: 0.9rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border: 1px solid var(--bd);
-}
-.u-name {
-  color: var(--txt);
-  opacity: 0.9;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.btn-logout {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  opacity: 0.7;
-  padding: 4px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: 0.2s;
-  min-height: var(--control-min-height);
-}
-.btn-logout:hover {
-  opacity: 1;
-  border-color: var(--txt);
-}
-
-.nick-input-wrap {
-  margin-bottom: 15px;
-}
-.nick-input {
-  width: 100%;
-  padding: 12px;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  border-radius: 8px;
-  font-size: 0.95rem;
-  box-sizing: border-box;
-}
-.nick-input:focus {
-  border-color: var(--pri);
-  outline: none;
-}
-
-.input-group {
-  display: flex;
-  align-items: center;
-  margin-bottom: 1rem;
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  overflow: hidden;
-  width: 100%;
-}
-.input-group .currency {
-  padding: 12px 15px;
-  background: rgba(128, 128, 128, 0.1);
-  color: var(--txt);
-  font-weight: bold;
-  border-right: 1px solid var(--bd);
-}
-.input-group input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  padding: 12px;
-  font-size: 1.3rem;
-  outline: none;
-  background: var(--card-bg);
-  color: var(--txt);
-  font-weight: bold;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 10px;
-}
-.btn-bid {
-  flex: 2;
-  background: var(--pri);
-  color: #fff;
-  border: none;
-  padding: 14px;
-  border-radius: 8px;
-  font-size: 1.1rem;
-  font-weight: bold;
-  cursor: pointer;
-  box-shadow: 0 4px 10px var(--pri-glow);
-  transition: 0.2s;
-  min-height: var(--control-min-height);
-}
-.btn-bid:hover {
-  transform: translateY(-2px);
-}
-.btn-bid:disabled {
-  background: #666;
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
-}
-.btn-buy-now {
-  flex: 1;
-  background: var(--card-bg);
-  color: var(--txt);
-  border: 1px solid var(--bd);
-  padding: 14px;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  cursor: pointer;
-  font-weight: bold;
-  transition: 0.2s;
-  min-height: var(--control-min-height);
-}
-.btn-buy-now:hover {
-  background: rgba(128, 128, 128, 0.1);
-}
-
-.bid-hint {
-  font-size: 0.85rem;
-  color: var(--txt);
-  opacity: 0.6;
-  margin-top: 10px;
-  text-align: center;
-}
-
-.login-prompt {
-  text-align: center;
-  padding: 10px 0;
-}
-.login-prompt p {
-  margin-bottom: 15px;
-  color: #d9534f;
-  font-weight: bold;
-}
-.btn-login-line {
-  background: #06c755;
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  padding: 12px;
-  font-size: 1rem;
-  font-weight: bold;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  gap: 10px;
-  margin-bottom: 10px;
-  min-height: var(--control-min-height);
-}
-.btn-login-line img {
-  width: 24px;
-  height: 24px;
-}
-.btn-login-google {
-  background: var(--card-bg);
-  color: var(--txt);
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  padding: 12px;
-  font-size: 1rem;
-  font-weight: bold;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  gap: 10px;
-  transition: 0.2s;
-  min-height: var(--control-min-height);
-}
-.btn-login-google:hover {
-  background: rgba(128, 128, 128, 0.1);
-}
-
-.info-section {
-  margin-bottom: 20px;
-}
-.specs-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.specs-list li {
-  background: var(--card-bg);
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  border: 1px solid var(--bd);
-  color: var(--txt);
-}
-.note-box {
-  margin-top: 15px;
-  padding: 12px 15px;
-  background: var(--card-bg);
-  border-radius: 8px;
-  font-size: 0.95rem;
-  line-height: 1.5;
-  border: 1px solid var(--bd);
-  border-left: 4px solid var(--pri);
-  color: var(--txt);
-}
-
-/* 🌟 圖卡彈窗 Modal 樣式 */
-.promo-modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100vh;
-  background: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(8px);
-  z-index: 999999;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
-}
-.promo-modal-content {
-  background: var(--card-bg);
-  border: 1px solid var(--pri);
-  border-radius: 16px;
-  padding: 20px;
-  width: 100%;
-  max-width: 400px;
-  text-align: center;
-  position: relative;
-  box-shadow: 0 10px 40px rgba(255, 69, 0, 0.2);
-  animation: zoomIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-.btn-close-promo {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: transparent;
-  border: none;
-  color: var(--txt);
-  font-size: 1.4rem;
-  cursor: pointer;
-  opacity: 0.6;
-  min-width: var(--control-min-height);
-  min-height: var(--control-min-height);
-}
-.promo-result-img {
-  width: 100%;
-  height: auto;
-  border-radius: 8px;
-  margin-top: 15px;
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--bd);
-}
-
-@keyframes zoomIn {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (max-width: 768px) {
-  .auction-page-wrapper {
-    padding: 0 10px 15px 10px;
-  }
-
-  .detail-layout {
-    display: grid;
-    grid-template-columns: 110px 1fr;
-    gap: 10px;
-    align-items: start;
-    margin-top: 5px;
-  }
-
-  .left-col,
-  .right-col {
-    display: contents;
-  }
-
-  .main-img {
-    grid-column: 1 / 2;
-    grid-row: 1 / 3;
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    margin-bottom: 0;
-    border-radius: 8px;
-  }
-  .zoom-hint {
-    display: none;
-  }
-
-  .header-info {
-    grid-column: 2 / 3;
-    grid-row: 1 / 2;
-    margin-bottom: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .status-badge {
-    padding: 2px 8px;
-    font-size: 0.75rem;
-  }
-  .right-col h2 {
-    font-size: 1.1rem;
-    line-height: 1.2;
-  }
-  .m-gender {
-    font-size: 0.85rem;
-  }
-
-  .action-sub-buttons {
-    grid-column: 2 / 3;
-    grid-row: 2 / 3;
-    margin-bottom: 0 !important;
-    gap: 6px;
-  }
-  .btn-share,
-  .btn-promo {
-    padding: 8px 5px;
-    font-size: 0.8rem;
-  }
-
-  .price-dashboard {
-    grid-column: 1 / -1;
-    grid-row: 3 / 4;
-    margin-bottom: 0;
-    margin-top: 5px;
-    padding: 10px;
-    background: var(--card-bg);
-    border: 1px solid var(--bd);
-  }
-  .price-row {
-    font-size: 0.9rem;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .p-lbl {
-    font-size: 0.85rem;
-  }
-  .price-row .highest-price {
-    font-size: 1.35rem;
-    line-height: 1;
-  }
-  .price-row.sub {
-    display: none;
-  }
-
-  .timer-box {
-    grid-column: 1 / -1;
-    grid-row: 4 / 5;
-    margin: 10px 0;
-    padding: 10px;
-    border-radius: 8px;
-  }
-  .timer-title {
-    font-size: 0.8rem;
-    margin-bottom: 2px;
-  }
-  .timer-value {
-    font-size: 1.5rem;
-  }
-  .timer-note {
-    font-size: 0.7rem;
-  }
-
-  .action-box {
-    grid-column: 1 / -1;
-    grid-row: 5 / 6;
-    padding: 12px;
-    border-radius: 10px;
-    margin-bottom: 10px;
-  }
-  .user-info-box {
-    padding: 8px;
-    font-size: 0.85rem;
-    margin-bottom: 10px;
-  }
-  .nick-input-wrap {
-    margin-bottom: 10px;
-  }
-  .nick-input {
-    min-height: 44px;
-    padding: 8px 12px;
-    font-size: 16px;
-  }
-  .input-group {
-    margin-bottom: 10px;
-  }
-  .input-group .currency {
-    padding: 8px 12px;
-    font-size: 1rem;
-  }
-  .input-group input {
-    padding: 8px;
-    font-size: 1.1rem;
-  }
-
-  .action-buttons {
-    flex-direction: row;
-    gap: 8px;
-  }
-  .btn-bid {
-    padding: 12px;
-    font-size: 1rem;
-  }
-  .btn-buy-now {
-    padding: 12px;
-    font-size: 0.85rem;
-    flex: 1;
-  }
-  .bid-hint {
-    font-size: 0.75rem;
-    margin-top: 6px;
-  }
-
-  .info-section {
-    grid-column: 1 / -1;
-    grid-row: 6 / 7;
-    margin-bottom: 10px;
-  }
-  .specs-list {
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-  .specs-list li {
-    padding: 8px;
-    font-size: 0.85rem;
-    border-radius: 6px;
-  }
-  .note-box {
-    padding: 10px;
-    font-size: 0.85rem;
-    margin-top: 10px;
-  }
-
-  .bid-history {
-    grid-column: 1 / -1;
-    grid-row: 7 / 8;
-    padding: 12px;
-    border-radius: 10px;
-  }
-  .history-header h3 {
-    font-size: 1rem;
-  }
-  .btn-toggle {
-    font-size: 0.75rem;
-    padding: 3px 8px;
-  }
-  .history-list li {
-    padding: 8px 0;
-    font-size: 0.85rem;
-  }
-}
-
-@media (hover: none), (pointer: coarse), (max-width: 768px) {
-  .btn-bid:hover,
-  .btn-buy-now:hover,
-  .btn-toggle:hover,
-  .btn-login-google:hover {
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auction-page,
-  .btn-toggle,
-  .btn-share,
-  .btn-promo,
-  .btn-logout,
-  .btn-bid,
-  .btn-buy-now,
-  .btn-login-line,
-  .btn-login-google,
-  .btn-close-promo,
-  .timer-box,
-  .promo-modal-content {
-    transition: none;
-    animation: none;
-  }
-  .btn-bid:hover,
-  .btn-buy-now:hover,
-  .btn-toggle:hover {
-    transform: none;
-  }
-  .promo-modal-content {
-    transform: none;
-  }
-}
-
-/* 競標詳情以交易單據層級呈現，保留倒數與安全出價的狀態語意。 */
-.auction-page-wrapper,
-.main-img,
-.price-dashboard,
-.timer-box,
-.action-box,
-.info-section,
-.bid-history,
-.note-box,
-.promo-modal-content,
-.promo-result-img {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.main-img,
-.price-dashboard,
-.timer-box,
-.action-box,
-.info-section,
-.bid-history {
-  background-image: none;
-}
-
-.price-dashboard,
-.timer-box,
-.action-box,
-.info-section,
-.bid-history {
-  border-width: 1px 0;
-}
-
-.price-row,
-.specs-list li,
-.note-box {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.price-row {
-  padding-left: 0;
-  padding-right: 0;
-  background: transparent;
-}
-
-.specs-list {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-  border-left: 1px solid var(--bd);
-}
-
-.specs-list li {
-  border-width: 0 1px 1px 0;
-  background: transparent;
-}
-
-.btn-share,
-.btn-promo,
-.btn-bid,
-.btn-buy-now,
-.btn-toggle,
-.nick-input,
-.input-group,
-.input-group input {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-/* 與競標清單共用白底、品牌橘、細線及直角語彙。 */
-.auction-page-wrapper {
-  max-width: 1440px;
-  padding: clamp(18px, 2.5vw, 34px) clamp(20px, 5vw, 76px) clamp(44px, 6vw, 72px);
-}
-
-.auction-page-wrapper > .common-document-meta {
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-}
-
-.auction-page-wrapper > :deep(.back-btn-wrap) {
-  margin-bottom: 10px;
-}
-
-.auction-page-wrapper :deep(.app-back-btn),
-.auction-page-wrapper .btn-app,
-.btn-login-line,
-.btn-login-google {
-  border-radius: var(--radius-sm);
-}
-
-.detail-layout {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(24px, 4vw, 56px);
-  margin-top: 0;
-}
-
-.left-col .main-img {
-  aspect-ratio: 1 / 1;
-  margin-bottom: 18px;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.zoom-hint {
-  padding: 9px 12px;
-  background: rgba(18, 15, 13, 0.76);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.bid-history,
-.price-dashboard,
-.timer-box,
-.action-box,
-.user-info-box,
-.specs-list li,
-.note-box {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.bid-history {
-  padding: clamp(16px, 2vw, 22px) 0 0;
-  border-width: 1px 0 0;
-  background: transparent;
-}
-
-.history-header {
-  padding-bottom: 10px;
-  margin-bottom: 0;
-}
-
-.history-header h3 {
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(1.15rem, 2vw, 1.4rem);
-}
-
-.btn-toggle {
-  flex: 0 0 auto;
-  padding-inline: 14px;
-}
-
-.history-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content max-content;
-  gap: 14px;
-  align-items: baseline;
-  padding: 12px 0;
-  border-bottom-style: solid;
-}
-
-.bid-amount,
-.bid-time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.empty-history {
-  padding: 20px 0 0;
-  color: var(--txt-muted);
-  text-align: left;
-}
-
-.empty-history > p {
-  margin: 0 0 12px;
-}
-
-.bid-example {
-  display: inline-block;
-  padding: 12px 14px;
-  border: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.85rem;
-  line-height: 1.7;
-}
-
-.bid-example__label {
-  color: var(--pri);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-.bid-example strong {
-  color: var(--txt);
-}
-
-.bid-example > span:last-child {
-  color: var(--pri);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.right-col .header-info {
-  align-items: baseline;
-  gap: 10px 14px;
-  margin-bottom: 14px;
-}
-
-.right-col h2 {
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(2rem, 4vw, 3.4rem);
-  line-height: 1.15;
-  letter-spacing: -0.05em;
-}
-
-.m-gender {
-  color: var(--txt-muted);
-  font-size: 0.55em;
-  opacity: 1;
-  white-space: nowrap;
-}
-
-.status-badge {
-  padding: 5px 9px;
-  border: 1px solid currentColor;
-  border-radius: 0;
-  box-shadow: none;
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-}
-
-.badge-active {
-  box-shadow: none;
-}
-
-.action-sub-buttons {
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.btn-share,
-.btn-promo {
-  padding: 10px 14px;
-  font-size: 0.9rem;
-}
-
-.price-dashboard {
-  margin-bottom: 12px;
-  padding: 16px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.price-row .highest-price {
-  color: var(--pri);
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(2rem, 4vw, 3rem);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  text-shadow: none;
-  white-space: nowrap;
-}
-
-.price-row.sub {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  padding-top: 10px;
-  border-top-style: solid;
-  color: var(--txt-muted);
-  opacity: 1;
-}
-
-.price-row.sub span:last-child {
-  text-align: right;
-}
-
-.timer-box {
-  margin-bottom: 12px;
-  padding: 16px 0;
-  border-width: 0 0 1px;
-  background: transparent;
-  text-align: left;
-}
-
-.timer-title,
-.timer-note {
-  color: var(--txt-muted);
-  opacity: 1;
-}
-
-.timer-value {
-  color: var(--txt);
-  font-family: inherit;
-  font-size: clamp(1.55rem, 3vw, 2.25rem);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-}
-
-.timer-box.ending-soon {
-  padding-inline: 14px;
-  border: 1px solid #b42318;
-  color: #b42318;
-  background: transparent;
-  animation: none;
-}
-
-.timer-box.ending-soon .timer-title,
-.timer-box.ending-soon .timer-value,
-.timer-box.ending-soon .timer-note {
-  color: #b42318 !important;
-}
-
-.action-box {
-  margin-bottom: 18px;
-  padding: clamp(16px, 2vw, 22px);
-  border: 1px solid var(--pri);
-  background: transparent;
-}
-
-.action-box.ended {
-  padding: 18px 0;
-  border-width: 1px 0;
-  background: transparent;
-  text-align: left;
-  opacity: 1;
-}
-
-.winner-name {
-  display: block;
-  margin-top: 5px;
-  color: var(--pri);
-  font-family: 'Noto Serif TC', serif;
-  font-size: 1.35rem;
-}
-
-.user-info-box {
-  padding: 10px 0;
-  border-width: 0 0 1px;
-  background: transparent;
-}
-
-.nick-input,
-.input-group,
-.input-group .currency,
-.input-group input {
-  background: transparent;
-}
-
-.input-group .currency {
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-.action-buttons {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr);
-  gap: 8px;
-}
-
-.btn-bid,
-.btn-buy-now {
-  width: 100%;
-  min-width: 0;
-  padding: 12px 10px;
-  box-shadow: none;
-  white-space: nowrap;
-}
-
-.btn-bid:hover {
-  transform: none;
-}
-
-.login-prompt {
-  padding: 0;
-  text-align: left;
-}
-
-.login-prompt p {
-  margin: 0 0 14px;
-  color: var(--txt);
-}
-
-.btn-login-line,
-.btn-login-google {
-  box-shadow: none;
-}
-
-.info-section {
-  margin-bottom: 0;
-  padding-top: 2px;
-}
-
-.specs-list {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-}
-
-.specs-list li {
-  padding: 12px 0;
-  border-width: 0 0 1px;
-  background: transparent;
-}
-
-.specs-list li:nth-child(odd) {
-  padding-right: 12px;
-}
-
-.specs-list li:nth-child(even) {
-  padding-left: 12px;
-}
-
-.note-box {
-  margin-top: 14px;
-  padding: 12px 0 12px 14px;
-  border-width: 0 0 0 2px;
-  background: transparent;
-}
-
-.note-content {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.loading-state,
-.not-found {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 280px;
-  padding: clamp(40px, 7vw, 80px) 0;
-  border-top: 1px solid var(--bd);
-  color: var(--txt);
-  text-align: left;
-}
-
-.loading-state .loader {
-  margin: 0 0 16px;
-}
-
-.loading-state p,
-.not-found p {
-  margin: 0;
-  color: var(--txt-muted);
-}
-
-.not-found h2 {
-  margin: 0 0 8px;
-  font-family: 'Noto Serif TC', serif;
-  font-size: clamp(1.65rem, 3vw, 2.4rem);
-}
-
-.not-found > :deep(.not-found__action) {
-  justify-content: flex-start;
-  margin-top: 18px;
-}
-
-.promo-modal-overlay {
-  background: rgba(18, 15, 13, 0.72);
-  backdrop-filter: none;
-}
-
 .promo-modal-content {
   max-width: 420px;
   padding: 24px;
@@ -2678,131 +1545,6 @@ const closePromo = () => promoModal.close()
   box-shadow: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .btn-share:hover,
-  .btn-promo:hover,
-  .btn-toggle:hover,
-  .btn-logout:hover,
-  .btn-buy-now:hover,
-  .btn-login-google:hover {
-    border-color: var(--pri);
-    color: var(--pri);
-    background: transparent;
-  }
-}
-
-@media (max-width: 768px) {
-  .auction-page-wrapper {
-    padding: 10px 16px 44px;
-  }
-
-  .auction-page-wrapper > .common-document-meta {
-    margin-bottom: 8px;
-  }
-
-  .auction-page-wrapper > :deep(.back-btn-wrap) {
-    margin-bottom: 8px;
-  }
-
-  .detail-layout {
-    grid-template-columns: minmax(104px, 34%) minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .main-img,
-  .status-badge,
-  .action-box,
-  .timer-box,
-  .bid-history,
-  .specs-list li {
-    border-radius: 0;
-  }
-
-  .right-col h2 {
-    font-size: clamp(1.1rem, 5.5vw, 1.4rem);
-  }
-
-  .status-badge {
-    padding: 3px 6px;
-  }
-
-  .action-sub-buttons {
-    gap: 5px;
-  }
-
-  .btn-share,
-  .btn-promo {
-    min-width: 0;
-    padding: 8px 5px;
-    font-size: 0.76rem;
-    white-space: nowrap;
-  }
-
-  .price-dashboard {
-    margin-top: 4px;
-    padding: 12px 0;
-  }
-
-  .price-row .highest-price {
-    font-size: 1.55rem;
-  }
-
-  .price-row.sub {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    font-size: 0.74rem;
-  }
-
-  .timer-box {
-    margin: 6px 0;
-    padding: 12px 0;
-  }
-
-  .timer-value {
-    font-size: clamp(1.25rem, 6vw, 1.55rem);
-    white-space: nowrap;
-  }
-
-  .action-box {
-    padding: 12px 0;
-    border-width: 1px 0;
-  }
-
-  .action-buttons {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .btn-bid,
-  .btn-buy-now {
-    padding-inline: 6px;
-    font-size: 0.78rem;
-  }
-
-  .bid-history {
-    padding: 14px 0 0;
-  }
-
-  .history-list li {
-    grid-template-columns: minmax(0, 1fr) max-content;
-    gap: 6px 10px;
-  }
-
-  .bid-time {
-    grid-column: 1 / -1;
-  }
-
-  .promo-modal-content {
-    padding: 20px;
-  }
-
-  .loading-state,
-  .not-found {
-    min-height: 220px;
-    padding: 36px 0;
-  }
-}
-
 .auction-photo-error {
   min-height: 160px;
   display: grid;
@@ -2822,7 +1564,7 @@ dialog.promo-modal-overlay {
   height: auto;
   max-height: calc(100dvh - 24px);
   overflow: auto;
-  background: var(--bg);
+  background: var(--card-bg-solid);
   color: var(--txt);
 }
 dialog.promo-modal-overlay:not([open]) {
@@ -2831,157 +1573,488 @@ dialog.promo-modal-overlay:not([open]) {
 dialog.promo-modal-overlay[open] {
   display: block;
 }
-dialog.promo-modal-overlay::backdrop {
-  background: rgba(0, 0, 0, 0.65);
+
+.promo-modal-content {
+  position: relative;
+  margin: auto;
+  max-width: 100%;
+  border: 0;
+  padding: 18px;
 }
-@media (max-width: 767px) {
-  /* 相鄰資訊區共用緊湊節奏，保留登入及出價的觸控尺寸。 */
-  .price-dashboard {
-    padding-block: 8px;
-    margin-bottom: 6px;
-  }
-  .timer-box {
-    padding-block: 8px;
-    margin-block: 4px;
-  }
-  .action-box {
-    padding-block: 8px;
-    margin-bottom: 10px;
-  }
-  .login-prompt {
-    padding-block: 4px;
-  }
-  .login-prompt p {
-    margin-bottom: 8px;
-  }
-  .bid-history {
-    padding-top: 10px;
-  }
+.btn-close-promo {
+  position: absolute;
 }
-.auction-photo-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 6px 0 12px;
+.promo-result-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+}
+.auction-page-wrapper {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  color: var(--txt);
+  padding-block: 12px 40px;
+  max-width: none;
+}
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(22px, 3.4vw, 74px);
+  align-items: start;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.left-col,
+.right-col {
+  min-width: 0;
 }
 .auction-gallery {
   position: relative;
   min-width: 0;
 }
-.auction-photo-controls .photo-arrow {
-  display: none;
+#main-content .auction-gallery .main-img,
+.auction-photo-error {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  border: 0;
+  border-radius: 22px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--soft);
+  box-shadow: none;
+  cursor: zoom-in;
+  touch-action: pan-y pinch-zoom;
 }
+.auction-photo-error {
+  cursor: auto;
+  align-content: center;
+  gap: 10px;
+}
+.main-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#main-content .auction-gallery .zoom-hint,
 .photo-page-count {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  padding: 2px 6px;
-  background: rgba(0, 0, 0, 0.72);
-  color: white;
-  font-size: 12px;
+  right: 14px;
+  bottom: 14px;
+  font-size: 13px;
+  border: 0;
+  color: var(--txt);
+  background: var(--card-bg-solid);
+  border-radius: 40px;
+  padding: 7px 14px;
+}
+.photo-page-count {
+  top: 14px;
+  bottom: auto;
   pointer-events: none;
 }
-.auction-photo-controls button {
-  min-width: 44px;
-  min-height: 44px;
+.auction-photo-controls,
+.action-sub-buttons,
+.history-header,
+.info-head,
+.action-buttons,
+.user-info-box,
+.login-prompt,
+.input-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.auction-photo-controls button[aria-pressed='true'] {
-  color: var(--pri);
-  border-color: var(--pri);
+.auction-photo-controls {
+  margin-top: 12px;
 }
 .auction-photo-controls .photo-number {
-  position: relative;
-  flex: 0 1 72px;
-  width: 72px;
-  max-width: 100%;
-  height: 60px;
   padding: 3px;
-  overflow: hidden;
-  border-radius: 2px;
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
   background: var(--card-bg-solid);
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
+  border: 2px solid var(--bd);
 }
 .photo-number img {
-  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 11px;
 }
 .photo-number span {
   position: absolute;
-  inset-inline-end: 3px;
   bottom: 3px;
-  min-width: 20px;
-  padding: 1px 4px;
+  right: 3px;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 8px;
   background: var(--card-bg-solid);
-  color: var(--txt);
-  font-size: 11px;
-  line-height: 18px;
 }
-.auction-photo-controls .photo-number[aria-pressed='true'] {
-  background: var(--pri);
+.auction-photo-controls button[aria-pressed='true'] {
+  border-color: var(--pri);
+  color: var(--pri);
 }
-.photo-number[aria-pressed='true'] span {
-  background: var(--pri);
-  color: white;
+.auction-photo-controls .photo-arrow {
+  display: none;
 }
-.auction-photo-controls button:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
+.header-info {
+  padding-block: 6px 20px;
 }
-@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
-  .auction-photo-controls .photo-number:hover {
-    border-color: var(--pri);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .auction-photo-controls .photo-number {
-    transition: none;
-  }
-}
-.auction-gallery .auction-photo-error {
-  aspect-ratio: 4 / 3;
+.status-badge {
+  font-weight: 700;
+  color: var(--txt-muted);
+  display: flex;
+  align-items: center;
   gap: 8px;
+  font-size: 15px;
+}
+.status-badge:before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge-active {
+  color: var(--pri);
+}
+.header-info .page-title {
+  font: 700 clamp(30px, 3vw, 60px)/1.3 var(--font-heading-zh);
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.m-gender {
+  font: 500 17px/1.4 var(--font-body-zh);
+  color: var(--txt-muted);
+}
+.quote {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--soft);
+  padding: clamp(14px, 1.6vw, 34px);
+  border-radius: 22px;
+  gap: 16px;
+}
+#main-content .quote :is(.price-dashboard, .timer-box) {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+#main-content .quote .timer-box {
+  border-left: 1px solid var(--bd);
+  padding-left: clamp(12px, 1.5vw, 26px);
+}
+.p-lbl,
+.timer-title,
+.timer-note,
+.price-row.sub,
+.bid-hint,
+.empty-history,
+.bid-time,
+.bid-example {
+  font-size: 14px;
+  color: var(--txt-muted);
+  line-height: 1.65;
+}
+#main-content .quote .highest-price,
+.timer-value {
+  display: block;
+  font: 700 clamp(22px, 2.1vw, 42px)/1.35 var(--font-body-zh);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  margin: 5px 0 10px;
+}
+#main-content .quote .highest-price,
+.ending-soon .timer-value,
+.highest-bid .bid-amount,
+.bid-example__label {
+  color: var(--pri);
+}
+.quote .price-row {
+  display: grid;
+  border: none;
+  padding: 0;
+  margin: 0;
+  gap: 0;
+  justify-content: stretch;
+  text-align: left;
+}
+.bid-panel,
+.bid-history,
+.share {
+  margin-top: 22px;
+}
+.login-prompt,
+.user-info-box,
+.history-header,
+.info-head {
+  justify-content: space-between;
+}
+.login-prompt p {
+  flex: 1 1 220px;
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 0;
+}
+.action-box.ended {
+  line-height: 1.8;
+}
+.ended .login-prompt,
+.nick-input,
+.action-buttons,
+.bid-hint,
+.manual-share-url {
+  margin-top: 12px;
+}
+.nick-input,
+.input-group,
+.manual-share-url {
+  background: var(--soft);
+  color: var(--txt);
+  border-radius: 14px;
+  border: 1px solid var(--bd);
+  width: 100%;
   padding: 12px;
-  align-content: center;
+  font-size: 16px;
+  min-width: 0;
+  box-sizing: border-box;
 }
-.auction-gallery .main-img {
-  margin-bottom: 8px;
+.input-group {
+  flex-wrap: nowrap;
+  font-weight: 650;
 }
-.auction-gallery .btn-app {
+.input-group input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  color: var(--txt);
+  font-size: 22px;
+  font-weight: 650;
+}
+.action-buttons button {
+  flex: 1 1 auto;
+  min-height: 48px;
+}
+.bid-hint {
+  margin-bottom: 10px;
+}
+#bid-error,
+[role='alert'] {
+  color: var(--pri);
+}
+.bid-history,
+.share,
+.info-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--bd);
+}
+.history-header h3,
+.info-head h3 {
+  margin: 0;
+  font: 700 clamp(21px, 1.7vw, 34px)/1.4 var(--font-heading-zh);
+}
+.history-list,
+.specs-list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.history-list {
+  max-height: 340px;
+  overflow: auto;
+}
+.history-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--bd);
+}
+.history-list .highest-bid,
+.bid-example {
+  border: 0;
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 16px;
+}
+.bid-amount,
+.bid-time {
+  font-variant-numeric: tabular-nums;
+}
+.bid-amount {
+  font-weight: 700;
+}
+.action-sub-buttons button {
+  flex: 1;
   min-height: 44px;
 }
+.info-section {
+  grid-column: 1/-1;
+}
+#main-content .info-section .specs-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+#main-content .info-section .specs-list li {
+  background: var(--soft);
+  padding: 18px 22px;
+  border-radius: 16px;
+  font-size: 16px;
+  border: 0;
+  line-height: 1.5;
+}
+#main-content .info-section .specs-list strong {
+  color: var(--txt-muted);
+  font-size: 14px;
+}
+#main-content .info-section .note-box {
+  margin-top: 16px;
+  padding: 12px 18px;
+  border-left: 3px solid var(--pri);
+  background: none;
+}
+.note-content {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+  line-height: 1.7;
+}
+.not-found,
+.loading-state {
+  padding: 60px 16px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .main-img img,
+  .history-list li {
+    animation: reveal var(--motion-duration-ui) var(--motion-ease-out);
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.5;
+      translate: 0 4px;
+    }
+  }
+}
+@media (max-width: 1000px) {
+  .history-list li {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .bid-time {
+    grid-column: 1/-1;
+  }
+}
 @media (max-width: 768px) {
+  .detail-layout {
+    grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .left-col,
+  .right-col {
+    display: contents;
+  }
   .auction-gallery {
-    grid-column: 1 / 2;
-    grid-row: 1 / 3;
+    grid-column: 1;
+    grid-row: 1;
   }
-  .auction-gallery .auction-photo-error {
-    min-height: 0;
-    width: 100%;
-    aspect-ratio: 1;
-    box-sizing: border-box;
-    font-size: 0.78rem;
-    text-align: center;
+  .header-info {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    padding: 0;
   }
-  .auction-gallery .auction-photo-error .btn-app {
-    max-width: 100%;
-    padding-inline: 3px;
-    white-space: normal;
-    font-size: 12px;
+  .header-info .status-badge {
+    width: fit-content;
   }
-  .auction-photo-controls .photo-number {
+  .header-info .page-title {
+    font-size: clamp(22px, 5.8vw, 32px);
+  }
+  .m-gender {
+    display: block;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  .right-col > :not(.header-info),
+  .info-section {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  .auction-photo-controls {
+    margin: 8px 0 0;
+    gap: 6px;
+  }
+  .auction-photo-controls .photo-number,
+  #main-content .auction-gallery .zoom-hint {
     display: none;
   }
   .auction-photo-controls .photo-arrow {
     display: inline-flex;
     flex: 1;
+    min-height: 44px;
+  }
+  .photo-page-count {
+    top: 6px;
+    right: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .auction-photo-error {
+    font-size: 12px;
+    text-align: center;
+  }
+  .auction-photo-error button {
+    max-width: 100%;
+    white-space: normal;
     padding-inline: 4px;
   }
-  .auction-photo-controls {
-    margin-bottom: 0;
+  .quote {
+    gap: 8px;
+    padding: 14px;
+  }
+  #main-content .quote .highest-price,
+  .timer-value {
+    font-size: clamp(18px, 5vw, 26px);
+  }
+  .timer-title,
+  .timer-note,
+  .price-row.sub,
+  .p-lbl {
+    font-size: 13px;
+  }
+  .bid-panel,
+  .bid-history,
+  .share {
+    margin-top: 0;
+  }
+  .login-prompt button {
+    flex: 1 1 auto;
+  }
+  #main-content .info-section .specs-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #main-content .info-section .specs-list li {
+    padding: 14px;
+    font-size: 15px;
+  }
+  .bid-history,
+  .info-section,
+  .share {
+    padding-top: 16px;
   }
 }
 </style>

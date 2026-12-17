@@ -43,5 +43,5 @@ const emit = defineEmits<{
     @change="emit('change', $event)"
   />
   <p v-else-if="loading" role="status">正在載入配置工具…</p>
-  <button v-else-if="loadFailed" type="button" @click="loadWorkspace">載入失敗，點此重試</button>
+  <button class="btn-app btn-app--secondary" v-else-if="loadFailed" type="button" @click="loadWorkspace">載入失敗，點此重試</button>
 </template>

@@ -128,7 +128,6 @@ function stepCard(direction: number) {
 }
 const selectedCard = ref<HeroGalleryCard | null>(null)
 const isGalleryExiting = ref(false)
-const galleryTransitionKey = ref(0)
 const galleryDialogRef = ref<HTMLElement | null>(null)
 const galleryCloseRef = ref<HTMLButtonElement | null>(null)
 let closeGalleryTimer: ReturnType<typeof setTimeout> | null = null
@@ -290,56 +289,68 @@ function syncCompactViewport() {
 }
 
 function selectHeroCard(card: HeroGalleryCard) {
-  galleryReturnFocus =
-    document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-      ? document.activeElement
-      : null
+  if (!selectedCard.value) {
+    galleryReturnFocus =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null
+  }
   if (closeGalleryTimer) {
     clearTimeout(closeGalleryTimer)
     closeGalleryTimer = null
   }
   isGalleryExiting.value = false
-  galleryTransitionKey.value += 1
   selectedCard.value = card
   if (galleryFocusFrame) window.cancelAnimationFrame(galleryFocusFrame)
   void nextTick(() => {
-    const focusCloseButton = () => galleryCloseRef.value?.focus({ preventScroll: true })
+    if (selectedCard.value !== card || isGalleryExiting.value) return
+    const focusCloseButton = () => {
+      if (selectedCard.value === card && !isGalleryExiting.value) {
+        galleryCloseRef.value?.focus({ preventScroll: true })
+      }
+    }
     focusCloseButton()
     // 觸控瀏覽器可能在 Vue 更新後才把焦點放回 tap 目標，下一幀再校正一次。
     galleryFocusFrame = window.requestAnimationFrame(() => {
       galleryFocusFrame = window.requestAnimationFrame(() => {
-        focusCloseButton()
+        if (!galleryDialogRef.value?.contains(document.activeElement)) focusCloseButton()
         galleryFocusFrame = 0
       })
     })
   })
 }
 
-function closeGalleryScene(lockReverse = true) {
+function closeGalleryScene() {
   if (!selectedCard.value || isGalleryExiting.value) return
   if (galleryFocusFrame) {
     window.cancelAnimationFrame(galleryFocusFrame)
     galleryFocusFrame = 0
   }
   isGalleryExiting.value = true
-  galleryTransitionKey.value += 1
   if (closeGalleryTimer) clearTimeout(closeGalleryTimer)
-  closeGalleryTimer = setTimeout(() => {
+  const finish = () => {
+    const returnFocus = galleryReturnFocus
+    galleryReturnFocus = null
     selectedCard.value = null
     isGalleryExiting.value = false
     closeGalleryTimer = null
     void nextTick(() => {
-      if (galleryReturnFocus?.isConnected) galleryReturnFocus.focus()
+      if (selectedCard.value) return
+      if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
       else animationRoot.value?.focus({ preventScroll: true })
-      galleryReturnFocus = null
     })
-  }, 820)
+  }
+  if (compactViewport.value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    finish()
+  } else {
+    closeGalleryTimer = setTimeout(finish, 820)
+  }
 }
 
 function onGalleryKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault()
-    closeGalleryScene(true)
+    closeGalleryScene()
     return
   }
   if (event.key !== 'Tab') return
@@ -371,7 +382,7 @@ function onGalleryKeydown(event: KeyboardEvent) {
 function onGalleryWheel(event: WheelEvent) {
   event.preventDefault()
   event.stopPropagation()
-  if (event.deltaY < 0) closeGalleryScene(true)
+  if (event.deltaY < 0) closeGalleryScene()
 }
 
 async function goFinaleAction(to: string) {
@@ -525,7 +536,6 @@ onBeforeUnmount(() => {
         <div class="gallery-noise" aria-hidden="true" />
         <GalleryGlitchScreen
           v-if="!compactViewport"
-          :key="`${selectedCard.title}-${galleryTransitionKey}`"
           class="gallery-transition-canvas"
           :card="selectedCard"
           :mode="isGalleryExiting ? 'exit' : 'enter'"
@@ -543,7 +553,7 @@ onBeforeUnmount(() => {
             class="gallery-close"
             type="button"
             aria-label="關閉展覽"
-            @click="closeGalleryScene(true)"
+            @click="closeGalleryScene()"
           >
             &lt;- CLOSE
           </button>
@@ -558,7 +568,7 @@ onBeforeUnmount(() => {
             <div class="gallery-screen__image">
               <video
                 v-if="!compactViewport"
-                :key="`${selectedCard.title}-${galleryTransitionKey}-${compactViewport ? 'mobile' : 'desktop'}`"
+                :key="selectedCard.title"
                 class="gallery-screen__video"
                 :src="galleryVideoSource"
                 :poster="selectedCard.poster"
@@ -1219,6 +1229,7 @@ onBeforeUnmount(() => {
 }
 
 .gallery-leave-active {
+  pointer-events: none;
   transition:
     opacity 0.36s ease,
     filter 0.36s ease;

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 const common = [
+  /service-controls\.spec\.ts/,
   /(?:site-audit-release|release-regressions|article-visibility|site-followup)\.spec\.ts/,
   /(?:current-route-contracts|navigation-loading-ux|mobile-navigation-cabinet|seo-foundation|brand-ux|home-feedback|gene-detail-layout-ux|cabinet-mobile-workflow-ux|inquiry-placement-ux)\.spec\.ts/
 ]

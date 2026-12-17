@@ -568,7 +568,7 @@ onUnmounted(() => {
           placeholder="醫院、路名或行政區"
         />
       </label>
-      <button v-if="mapQuery" type="button" @click="clearMapQuery">清除搜尋</button>
+      <button class="ui-press ui-compact" v-if="mapQuery" type="button" @click="clearMapQuery">清除搜尋</button>
       <label>
         <span>地圖範圍</span>
         <select :value="selectedCity" aria-label="地圖範圍" @change="selectMapRegion">

@@ -193,6 +193,11 @@ buildShuffledOptions()
 const progress = computed(() => (Object.keys(answers.value).length / totalQs) * 100)
 const findQuestionIdx = (qId) => questions.findIndex((q) => q.id === qId)
 
+const stages = Object.entries(QUIZ_DIMENSIONS).map(([key, dimension]) => ({
+  key,
+  label: dimension.label,
+  items: questions.filter((q) => q.dim === key)
+}))
 const currentQ = computed(() => questions[step.value])
 const currentOptions = computed(
   () => shuffledOptions.value[currentQ.value?.id] || currentQ.value?.options || []
@@ -262,13 +267,19 @@ const returnToResult = () => {
 }
 
 // ============ localStorage ============
-const saveProgress = () => {
+// 主動返回新手頁時，保留最後確認的答案，方便下次接續核對。
+const saveOnExit = () => {
+  if (!editingResult.value && !answers.value[currentQ.value.id] && step.value > 0) {
+    saveProgress(step.value - 1)
+  }
+}
+const saveProgress = (position = step.value) => {
   if (typeof window === 'undefined') return
   try {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        step: step.value,
+        step: position,
         answers: answers.value,
         finished: finished.value,
         editingResult: editingResult.value,
@@ -396,7 +407,7 @@ const ensureChart = async () => {
   const data = []
   Object.keys(QUIZ_DIMENSIONS).forEach((d) => {
     if (d === 'goal') return
-    labels.push(QUIZ_DIMENSIONS[d].icon + ' ' + QUIZ_DIMENSIONS[d].label)
+    labels.push(QUIZ_DIMENSIONS[d].label)
     data.push(dimensionScores.value[d])
   })
 
@@ -511,13 +522,20 @@ onBeforeUnmount(() => {
         'qs-container--nav-hidden': store.navHidden && !finished
       }
     ]"
-    class="site-document-page"
+    class="site-document-page readiness"
   >
     <!-- ============ 問卷階段 ============ -->
     <div v-if="!finished" class="qs-questionnaire">
       <div class="qs-quiz-toolbar">
         <div class="qs-quiz-head">
-          <NuxtLink no-prefetch to="/start-here" class="qs-toolbar-back">← 返回</NuxtLink>
+          <NuxtLink
+            no-prefetch
+            to="/start-here"
+            @click="saveOnExit"
+            class="qs-toolbar-back btn-app btn-app--ghost btn-app--sm"
+          >
+            ← 返回
+          </NuxtLink>
         </div>
         <div class="qs-progress-area">
           <div class="qs-progress-labels">
@@ -537,45 +555,72 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="qs-document-meta" aria-label="評估流程說明">
-        <span>GENCKO READINESS DESK</span>
-        <span>18 QUESTIONS / ONE CLEAR NEXT STEP</span>
-      </div>
-      <p class="site-page-kicker">READINESS ASSESSMENT CONSOLE</p>
-      <div class="compact-title-row">
-        <h1 class="page-title">飼養前自我評估</h1>
-        <nav class="qs-tool-links compact-title-links" aria-label="評估後續工具">
-          <NuxtLink no-prefetch to="/health">進行健康評估</NuxtLink>
-          <NuxtLink no-prefetch to="/hospital">查找特寵醫院</NuxtLink>
+      <header class="read-head">
+        <div>
+          <p class="rubric">GENCKO　/　READINESS</p>
+          <h1 class="page-title">飼養前自我評估</h1>
+        </div>
+        <nav class="qs-tool-links" aria-label="評估後續工具">
+          <NuxtLink no-prefetch to="/health" class="btn-app btn-app--secondary btn-app--sm">
+            進行健康評估
+          </NuxtLink>
+          <NuxtLink no-prefetch to="/hospital" class="btn-app btn-app--text btn-app--sm">
+            查找特寵醫院
+          </NuxtLink>
         </nav>
-      </div>
-
-      <!-- 單題表單：每次只呈現目前題目，避免側卡與水平位移干擾閱讀。 -->
+      </header>
       <ClientOnly>
         <section class="qs-card" :aria-labelledby="`qs-question-${currentQ.id}`">
-          <div class="qs-question-meta">
-            <span class="qs-step-count">
-              {{ String(step + 1).padStart(2, '0') }} / {{ totalQs }}
-            </span>
-            <span class="qs-dim-tag">
-              {{ QUIZ_DIMENSIONS[currentQ.dim].icon }} {{ QUIZ_DIMENSIONS[currentQ.dim].label }}
-            </span>
+          <div class="prompt">
+            <div class="qs-question-meta">
+              <svg class="dial" viewBox="0 0 100 100" aria-hidden="true">
+                <path
+                  v-for="(q, i) in questions"
+                  :key="q.id"
+                  :transform="'rotate(' + (360 * i) / totalQs + ' 50 50)'"
+                  d="M50 5V17"
+                  stroke-width="5"
+                  stroke-linecap="round"
+                  :stroke="answers[q.id] || i === step ? 'var(--pri)' : 'var(--bd)'"
+                />
+                <circle cx="50" cy="50" r="23" fill="none" stroke="var(--pri)" stroke-width="2" />
+                <path d="M50 32Q43 50 50 68Q57 50 50 32" fill="var(--pri)" />
+              </svg>
+              <span class="qs-step-count">
+                {{ String(step + 1).padStart(2, '0') }} / {{ totalQs }}
+              </span>
+              <span class="qs-dim-tag">
+                {{ QUIZ_DIMENSIONS[currentQ.dim].label }}
+              </span>
+            </div>
+            <h2
+              ref="questionHeading"
+              tabindex="-1"
+              :id="`qs-question-${currentQ.id}`"
+              class="qs-question-text"
+              aria-live="polite"
+            >
+              {{ currentQ.text }}
+            </h2>
+            <p class="hint">
+              {{
+                currentQ.dim === 'goal'
+                  ? '飼養目標只用於推薦學習路線，不計入總分。'
+                  : '請依照目前的實際情況，選擇最符合的一項。'
+              }}
+            </p>
           </div>
-          <h2
-            ref="questionHeading"
-            tabindex="-1"
-            :id="`qs-question-${currentQ.id}`"
-            class="qs-question-text"
-            aria-live="polite"
+          <div
+            class="qs-options-grid ui-refresh"
+            :key="currentQ.id"
+            role="group"
+            :aria-label="currentQ.text"
           >
-            {{ currentQ.text }}
-          </h2>
-          <div class="qs-options-grid" role="group" :aria-label="currentQ.text">
             <button
               v-for="(opt, optionIndex) in currentOptions"
               :key="opt.id"
               type="button"
-              class="qs-option-btn"
+              class="qs-option-btn ui-press ui-compact ui-choice"
               :class="{ 'is-selected': selectedOptionId === opt.id }"
               :aria-label="`${currentQ.text}：${opt.label}`"
               :aria-pressed="selectedOptionId === opt.id"
@@ -583,8 +628,17 @@ onBeforeUnmount(() => {
             >
               <span class="qs-option-index">{{ String(optionIndex + 1).padStart(2, '0') }}</span>
               <span class="qs-option-label">{{ opt.label }}</span>
-              <span class="qs-check-circle" aria-hidden="true">
-                <span v-if="selectedOptionId === opt.id" class="qs-check-mark">✓</span>
+              <span class="qs-check-circle ui-tick" aria-hidden="true">
+                <svg class="qs-check-mark" viewBox="0 0 16 16" width="14" height="14">
+                  <path
+                    d="M3 8.5l3.5 3.5L13 4.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
               </span>
             </button>
           </div>
@@ -593,17 +647,46 @@ onBeforeUnmount(() => {
           <div class="qs-carousel-fallback">載入中…</div>
         </template>
       </ClientOnly>
-
-      <button type="button" v-if="step > 0 && !editingResult" @click="prevStep" class="qs-nav-btn">
-        <span>← 返回上一題</span>
-      </button>
-      <button v-if="editingResult" type="button" class="qs-nav-btn" @click="returnToResult">
-        返回結果
-      </button>
+      <div class="actions">
+        <button
+          type="button"
+          v-if="step > 0 && !editingResult"
+          @click="prevStep"
+          class="qs-nav-btn btn-app btn-app--text"
+        >
+          <span>← 返回上一題</span>
+        </button>
+        <button
+          v-if="editingResult"
+          type="button"
+          class="qs-nav-btn btn-app btn-app--text"
+          @click="returnToResult"
+        >
+          返回結果
+        </button>
+      </div>
+      <ol class="stages" aria-label="各項作答進度">
+        <li
+          v-for="stage in stages"
+          :key="stage.key"
+          :aria-current="stage.key === currentQ.dim ? 'step' : undefined"
+        >
+          <div>
+            {{ stage.label }}
+            <small>
+              {{ stage.items.filter((q) => answers[q.id]).length }} / {{ stage.items.length }}
+            </small>
+          </div>
+          <span><i v-for="q in stage.items" :key="q.id" :class="{ done: answers[q.id] }" /></span>
+        </li>
+      </ol>
+      <p class="save-info">
+        共 {{ totalQs }} 題，前五項計分，飼養目標用於推薦學習路線。作答進度會在此瀏覽器保留 7 天。
+      </p>
     </div>
-
     <!-- ============ 結果階段 ============ -->
     <div v-else class="qs-result-wrap" aria-live="polite">
+      <p class="rubric">GENCKO　/　READINESS REPORT</p>
       <h1 ref="resultHeading" tabindex="-1" class="page-title">飼養前自我評估結果</h1>
       <section
         v-if="criticals.length"
@@ -617,7 +700,7 @@ onBeforeUnmount(() => {
           :key="c.qId"
           class="qs-risk-card qs-risk-card-critical"
         >
-          <h3 class="qs-risk-q">{{ QUIZ_DIMENSIONS[c.dim].icon }} {{ c.question }}</h3>
+          <h3 class="qs-risk-q">{{ c.question }}</h3>
           <div class="qs-risk-a">您的選擇：「{{ c.label }}」</div>
           <div class="qs-risk-note">{{ c.note }}</div>
           <div class="qs-result-actions">
@@ -652,67 +735,88 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 總分摘要 -->
-      <div class="qs-result-box">
-        <h2 class="qs-section-title">總分摘要</h2>
-        <div class="qs-grade-row">
-          <div class="qs-grade-letter" :data-grade="result.grade">{{ result.grade }}</div>
-          <div class="qs-grade-meta">
-            <div v-if="!criticals.length" class="qs-res-title">{{ result.title }}</div>
-            <div class="qs-score-display">
-              {{ totalScore }}
-              <span class="qs-score-unit">/ 100</span>
+      <div class="analysis">
+        <div class="qs-result-box">
+          <h2 class="qs-section-title">總分摘要</h2>
+          <div class="qs-grade-row">
+            <div
+              class="qs-grade-letter"
+              :data-grade="result.grade"
+              :style="{ '--score': totalScore + '%' }"
+            >
+              {{ result.grade }}
+            </div>
+            <div class="qs-grade-meta">
+              <div v-if="!criticals.length" class="qs-res-title">{{ result.title }}</div>
+              <div class="qs-score-display">
+                <span class="ui-refresh ui-number" :key="totalScore">{{ totalScore }}</span>
+                <span class="qs-score-unit">/ 100</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="!criticals.length && warnings.length" class="qs-res-desc">
+            {{ result.desc }}
+          </div>
+        </div>
+
+        <!-- 維度雷達 -->
+        <div class="qs-section metrics">
+          <h2 class="qs-section-title">維度分析</h2>
+          <div class="qs-radar-wrap">
+            <canvas role="img" aria-label="五項準備度雷達圖，分數列於下方" ref="radarRef"></canvas>
+          </div>
+          <div class="qs-dim-grid">
+            <div
+              v-for="(d, key) in dimensionScores"
+              :key="key"
+              class="qs-dim-item"
+              :class="{ 'is-weakest': key === weakestDim }"
+            >
+              <div class="qs-dim-name">
+                {{ QUIZ_DIMENSIONS[key].label }}
+              </div>
+              <div class="qs-dim-score">
+                {{ d }}
+                <span class="qs-dim-unit">/10</span>
+              </div>
+              <div class="qs-dim-bar">
+                <div class="qs-dim-fill" :style="{ transform: 'scaleX(' + d / 10 + ')' }"></div>
+              </div>
             </div>
           </div>
         </div>
-        <div v-if="!criticals.length && warnings.length" class="qs-res-desc">{{ result.desc }}</div>
       </div>
-
-      <!-- 維度雷達 -->
-      <div class="qs-section">
-        <h2 class="qs-section-title">📊 維度分析</h2>
-        <div class="qs-radar-wrap">
-          <canvas ref="radarRef"></canvas>
-        </div>
-        <div class="qs-dim-grid">
-          <div
-            v-for="(d, key) in dimensionScores"
-            :key="key"
-            class="qs-dim-item"
-            :class="{ 'is-weakest': key === weakestDim }"
-          >
-            <div class="qs-dim-name">
-              {{ QUIZ_DIMENSIONS[key].icon }} {{ QUIZ_DIMENSIONS[key].label }}
-            </div>
-            <div class="qs-dim-score">
-              {{ d }}
-              <span class="qs-dim-unit">/10</span>
-            </div>
-            <div class="qs-dim-bar">
-              <div class="qs-dim-fill" :style="{ width: d * 10 + '%' }"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <section class="qs-section qs-answer-details" aria-labelledby="qs-answers-title">
         <h2 id="qs-answers-title" class="qs-section-title">逐題作答</h2>
         <ol class="qs-answer-list">
           <template v-for="(q, index) in questions" :key="q.id">
-            <li v-if="answers[q.id]" class="qs-risk-card">
-              <div class="qs-risk-q">{{ q.text }}</div>
-              <div class="qs-risk-a">{{ answers[q.id].label }}</div>
-              <template v-if="answers[q.id].risk === 'warn'">
-                <p class="qs-risk-note">{{ answers[q.id].note }}</p>
-                <NuxtLink
-                  v-if="QUIZ_READINESS_ACTIONS[q.id]"
-                  no-prefetch
-                  :to="QUIZ_READINESS_ACTIONS[q.id].href"
-                  class="btn-app btn-app--text"
-                >
-                  {{ QUIZ_READINESS_ACTIONS[q.id].text }} →
-                </NuxtLink>
-              </template>
-              <button type="button" class="btn-app btn-app--text" @click="jumpToQuestion(index)">
+            <li
+              v-if="answers[q.id]"
+              :data-risk="answers[q.id].risk"
+              class="qs-risk-card"
+              :value="index + 1"
+              :data-number="String(index + 1).padStart(2, '0')"
+            >
+              <div class="answer-text">
+                <div class="qs-risk-q">{{ q.text }}</div>
+                <div class="qs-risk-a">{{ answers[q.id].label }}</div>
+                <template v-if="answers[q.id].risk === 'warn'">
+                  <p class="qs-risk-note">{{ answers[q.id].note }}</p>
+                  <NuxtLink
+                    v-if="QUIZ_READINESS_ACTIONS[q.id]"
+                    no-prefetch
+                    :to="QUIZ_READINESS_ACTIONS[q.id].href"
+                    class="btn-app btn-app--text"
+                  >
+                    {{ QUIZ_READINESS_ACTIONS[q.id].text }} →
+                  </NuxtLink>
+                </template>
+              </div>
+              <button
+                type="button"
+                class="btn-app btn-app--text btn-app--sm"
+                @click="jumpToQuestion(index)"
+              >
                 修改這題
               </button>
             </li>
@@ -722,7 +826,7 @@ onBeforeUnmount(() => {
 
       <section v-if="!criticals.length" class="qs-section" aria-labelledby="qs-track-title">
         <h2 id="qs-track-title" class="qs-section-title">
-          {{ recommendedTrack.icon }} 推薦學習路線：{{ recommendedTrack.label }}
+          推薦學習路線 · {{ recommendedTrack.label }}
         </h2>
         <div class="qs-track-desc">{{ recommendedTrack.desc }}</div>
         <div class="qs-result-actions">
@@ -739,1380 +843,472 @@ onBeforeUnmount(() => {
       </section>
 
       <div class="qs-hint-box">
-        💡 溫馨提示：新手飼養前建議多尋求專業玩家或專科醫師的建議，確保環境與設備完全就緒。
+        新手飼養前建議多尋求專業玩家或專科醫師的建議，確保環境與設備完全就緒。
       </div>
 
-      <button type="button" @click="resetQuiz" class="qs-reset-btn">🔄 重新評估</button>
+      <button type="button" @click="resetQuiz" class="qs-reset-btn btn-app btn-app--secondary">
+        重新評估
+      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.qs-container {
-  max-width: 800px;
-  margin: 0 auto;
-  padding-top: 15px;
-  min-height: 60vh;
-}
-
-.qs-document-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 14px;
-  border-bottom: 1px solid var(--bd);
-  color: var(--txt-muted);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.qs-document-meta span:first-child {
-  color: var(--pri);
-}
-
-.qs-tool-nav {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 18px;
-  align-items: center;
-  margin: 12px 0 24px;
-  padding: 15px 16px;
-  border: 1px solid var(--bd);
-  border-radius: var(--radius-lg);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-card);
-}
-.qs-tool-nav > div:first-child {
-  display: grid;
-  gap: 4px;
+.readiness {
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
   color: var(--txt);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-.qs-tool-nav > div:first-child span {
-  color: var(--pri);
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-}
-.qs-tool-links {
+.read-head,
+.qs-tool-links,
+.qs-question-meta,
+.qs-progress-labels,
+.qs-result-actions,
+.qs-grade-row,
+.qs-dim-score,
+.qs-quiz-toolbar {
   display: flex;
-  gap: 8px;
-}
-.qs-tool-links a {
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: var(--control-min-height);
-  padding: 0 13px;
-  border: 1px solid var(--bd-solid);
-  border-radius: var(--radius-sm);
-  background: var(--btn-secondary-bg);
-  color: var(--txt);
-  font-size: 0.8rem;
-  font-weight: 850;
-  text-decoration: none;
+  gap: 12px;
 }
-.qs-tool-links a:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
-/* ============ 進度條 ============ */
-.qs-progress-area {
-  margin-bottom: 30px;
-}
+.read-head,
 .qs-progress-labels {
-  display: flex;
   justify-content: space-between;
-  font-size: 0.75rem;
-  font-weight: bold;
-  color: var(--pri);
-  margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
+  flex-wrap: wrap;
 }
-.qs-progress-track {
-  width: 100%;
-  height: 5px;
-  background: rgba(128, 128, 128, 0.2);
-  border-radius: 0;
-  overflow: hidden;
-}
-.qs-progress-fill {
-  height: 100%;
-  background: var(--pri);
-  transition: width 0.5s ease;
-  box-shadow: 0 0 10px var(--pri-glow);
-}
-
-/* ============ 卡片輪播：橫向滾動式 ============ */
-.qs-carousel {
-  position: relative;
-  overflow: hidden;
-  margin: 0 0 20px;
-  padding: 10px 0 20px;
-}
-.qs-carousel-track {
-  display: flex;
-  gap: 16px;
-  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: transform;
-}
-.qs-card {
-  padding: 24px 22px;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-  box-sizing: border-box;
-  transition:
-    transform 0.5s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.5s,
-    filter 0.5s;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
-  pointer-events: none;
-}
-.qs-card.is-current {
-  pointer-events: auto;
-}
-.qs-card.is-current {
-  opacity: 1;
-  filter: none;
-  transform: scale(1);
-  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.12);
-  z-index: 3;
-}
-.qs-card.is-prev,
-.qs-card.is-next {
-  opacity: 0.35;
-  filter: blur(1px) saturate(0.7);
-  transform: scale(0.92);
-  z-index: 1;
-}
-.qs-card.is-far {
-  opacity: 0;
-  visibility: hidden;
-}
-.qs-carousel-fallback {
-  min-height: 420px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--txt);
-  opacity: 0.4;
-  font-size: 0.9rem;
-}
-
+.rubric,
+.qs-option-index,
 .qs-dim-tag {
-  display: inline-block;
-  font-size: 0.75rem;
-  font-weight: bold;
+  font: 700 12px/1.6 var(--font-body-zh);
   color: var(--pri);
-  background: rgba(255, 69, 0, 0.1);
-  padding: 4px 10px;
-  border-radius: 20px;
-  margin-bottom: 14px;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.13em;
+  margin: 0;
 }
-.qs-question-text {
-  font-size: 1.2rem;
-  font-weight: 700;
-  margin-bottom: 20px;
-  line-height: 1.5;
-  color: var(--txt);
+.readiness h1 {
+  margin: 5px 0 0 !important;
+  line-height: 1.3 !important;
 }
-
-.qs-options-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.qs-questionnaire {
+  padding-bottom: 62px;
 }
-.qs-option-btn {
-  width: 100%;
-  text-align: left;
-  padding: 14px 16px;
-  background: var(--card-bg);
-  border: 1.5px solid var(--bd);
-  border-radius: 12px;
-  cursor: pointer;
-  transition: 0.2s;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--txt);
-  font-family: inherit;
-  font-size: inherit;
-  min-height: var(--control-min-height);
-}
-.qs-option-btn.is-selected {
-  border-color: var(--pri);
-  background: rgba(255, 69, 0, 0.08);
-  box-shadow: 0 0 0 3px var(--pri-glow);
-}
-.qs-option-label {
-  font-size: 0.95rem;
-  font-weight: 500;
-  flex: 1;
-  padding-right: 12px;
-}
-.qs-check-circle {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid var(--bd);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: 0.2s;
-  flex-shrink: 0;
-}
-.qs-option-btn.is-selected .qs-check-circle {
-  border-color: var(--pri);
-  background: var(--pri);
-}
-.qs-check-mark {
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: bold;
-  line-height: 1;
-}
-
-.qs-nav-btn {
-  margin-top: 10px;
-  background: transparent;
-  border: none;
-  color: var(--txt);
-  opacity: 0.6;
-  cursor: pointer;
-  font-size: 0.85rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--control-min-height);
-  padding: 8px 0;
-  transition: 0.2s;
-}
-/* ============ 結果頁 ============ */
-.qs-result-wrap {
-}
-.qs-result-box {
-  text-align: center;
-  padding: 28px 22px;
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  margin-bottom: 24px;
-}
-.qs-grade-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  margin: 12px 0 20px;
-}
-.qs-grade-letter {
-  font-family: 'Black Ops One', cursive;
-  font-size: 5rem;
-  line-height: 1;
-  width: 110px;
-  height: 110px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  box-shadow: 0 0 30px var(--pri-glow);
-}
-.qs-grade-letter[data-grade='S'] {
-  background: linear-gradient(135deg, #ff8c00, #ff4500);
-}
-.qs-grade-letter[data-grade='A'] {
-  background: linear-gradient(135deg, #ff4500, #d63b00);
-}
-.qs-grade-letter[data-grade='B'] {
-  background: linear-gradient(135deg, #f5a623, #e6911a);
-}
-.qs-grade-letter[data-grade='C'] {
-  background: linear-gradient(135deg, #9b9b9b, #707070);
-}
-.qs-grade-letter[data-grade='D'] {
-  background: linear-gradient(135deg, #6e6e6e, #4a4a4a);
-}
-.qs-grade-meta {
-  text-align: left;
-}
-.qs-res-title {
-  font-size: 1.4rem;
-  font-weight: bold;
-  color: var(--txt);
-  margin-bottom: 4px;
-}
-.qs-score-display {
-  font-size: 2.2rem;
-  font-weight: 900;
-  color: var(--pri);
-  font-family: 'Black Ops One', cursive;
-  text-shadow: 0 0 15px var(--pri-glow);
-  line-height: 1;
-}
-.qs-score-unit {
-  font-size: 0.9rem;
-  font-weight: normal;
-  opacity: 0.5;
-}
-.qs-res-desc {
-  font-size: 0.95rem;
-  line-height: 1.6;
-  color: var(--txt);
-  opacity: 0.85;
-}
-
-/* 區段 */
-.qs-section {
-  background: var(--card-bg);
-  border: 1px solid var(--bd);
-  border-radius: 16px;
-  padding: 22px;
-  margin-bottom: 20px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
-}
-.qs-section-title {
-  font-size: 1.15rem;
-  font-weight: bold;
-  color: var(--txt);
-  margin: 0 0 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--bd);
-}
-
-/* 雷達圖 */
-.qs-radar-wrap {
-  position: relative;
-  height: 320px;
-  margin-bottom: 18px;
-}
-
-/* 維度卡 */
-.qs-dim-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 10px;
-}
-.qs-dim-item {
-  background: rgba(128, 128, 128, 0.05);
-  border: 1px solid var(--bd);
-  border-radius: 10px;
-  padding: 10px 12px;
-  transition: 0.2s;
-}
-.qs-dim-item.is-weakest {
-  border-color: var(--pri);
-  background: rgba(255, 69, 0, 0.08);
-  box-shadow: 0 0 0 2px var(--pri-glow);
-}
-.qs-dim-name {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--txt);
-  margin-bottom: 4px;
-}
-.qs-dim-score {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: var(--pri);
-  line-height: 1;
-}
-.qs-dim-unit {
-  font-size: 0.75rem;
-  opacity: 0.5;
-  font-weight: normal;
-}
-.qs-dim-bar {
-  height: 4px;
-  background: rgba(128, 128, 128, 0.15);
-  border-radius: 2px;
-  margin-top: 8px;
-  overflow: hidden;
-}
-.qs-dim-fill {
-  height: 100%;
-  background: var(--pri);
-  transition: width 0.8s ease;
-}
-
-/* 推薦路線 */
-.qs-track-desc {
-  font-size: 0.95rem;
-  line-height: 1.6;
-  color: var(--txt);
-  opacity: 0.85;
-  margin-bottom: 14px;
-}
-/* 風險區 */
-.qs-risk-section {
-  border-color: rgba(220, 60, 0, 0.3);
-}
-.qs-risk-intro {
-  font-size: 0.88rem;
-  line-height: 1.55;
-  color: var(--txt);
-  opacity: 0.75;
-  margin: 0 0 16px;
-}
-.qs-risk-card {
-  padding: 14px 16px;
-  border-radius: 10px;
-  margin-bottom: 8px;
-  border-left: 4px solid;
-}
-.qs-risk-card-critical {
-  background: rgba(220, 50, 50, 0.06);
-  border-color: #d63333;
-}
-.qs-risk-card-warn {
-  background: rgba(245, 166, 35, 0.07);
-  border-color: #f5a623;
-}
-.qs-risk-q {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--txt);
-  margin-bottom: 4px;
-  opacity: 0.9;
-}
-.qs-risk-a {
-  font-size: 0.85rem;
-  color: var(--pri);
-  margin-bottom: 8px;
-  font-weight: 500;
-}
-.qs-risk-note {
-  font-size: 0.88rem;
-  line-height: 1.6;
-  color: var(--txt);
-  opacity: 0.85;
-}
-
-/* 修改題按鈕 */
-
-/* 提示 + 重置 */
-.qs-hint-box {
-  background: rgba(128, 128, 128, 0.05);
-  border: 1px dashed var(--bd);
-  padding: 15px;
-  border-radius: 8px;
-  color: var(--txt);
-  opacity: 0.75;
-  font-size: 0.85rem;
-  margin-bottom: 16px;
-  line-height: 1.5;
-}
-.qs-reset-btn {
-  width: 100%;
-  padding: 14px;
-  background: var(--pri);
-  color: #fff;
-  border: none;
-  border-radius: var(--radius-md);
-  font-weight: bold;
-  font-size: 1.05rem;
-  cursor: pointer;
-  min-height: var(--control-min-height);
-  transition: 0.3s;
-  box-shadow: 0 5px 15px var(--pri-glow);
-}
-
-.qs-option-btn:focus-visible,
-.qs-nav-btn:focus-visible,
-.qs-reset-btn:focus-visible {
-  outline: 3px solid var(--pri);
-  outline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .qs-option-btn:hover {
-    border-color: var(--pri);
-    background: rgba(128, 128, 128, 0.05);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-  }
-
-  .qs-option-btn:hover .qs-check-circle {
-    border-color: var(--pri);
-  }
-
-  .qs-nav-btn:hover {
-    color: var(--pri);
-    opacity: 1;
-  }
-
-  .qs-reset-btn:hover {
-    transform: translateY(-3px);
-    filter: brightness(1.1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .qs-option-btn,
-  .qs-check-circle,
-  .qs-nav-btn,
-  .qs-reset-btn,
-  .qs-result-wrap,
-  .qs-carousel-track,
-  .qs-card,
-  .qs-dim-fill {
-    animation: none;
-    transition: none;
-  }
-
-  .qs-option-btn:hover,
-  .qs-reset-btn:hover {
-    transform: none;
-  }
-}
-
-/* RWD */
-@media (max-width: 540px) {
-  .qs-tool-nav {
-    grid-template-columns: 1fr;
-    padding: 13px;
-  }
-  .qs-tool-links {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  .qs-card {
-    padding: 20px 18px;
-  }
-  .qs-question-text {
-    font-size: 1.05rem;
-  }
-  .qs-grade-row {
-    gap: 16px;
-  }
-  .qs-grade-letter {
-    width: 90px;
-    height: 90px;
-    font-size: 4rem;
-  }
-  .qs-res-title {
-    font-size: 1.15rem;
-  }
-  .qs-score-display {
-    font-size: 1.8rem;
-  }
-  .qs-radar-wrap {
-    height: 280px;
-  }
-  .qs-carousel {
-    margin: 0 -20px 20px;
-    padding: 10px 20px 20px;
-  }
-}
-
-/* 購買評估以表單與報告的閱讀感取代大面積裝飾。 */
-.qs-container,
-.qs-tool-nav,
-.qs-card,
-.qs-result-box,
-.qs-section,
-.qs-risk-card,
-.qs-hint-box {
-  border-radius: 3px;
-  box-shadow: none;
-}
-
-.qs-title,
-.qs-res-title,
-.qs-section-title,
-.qs-question-text {
-  font-family: 'Noto Serif TC', serif;
-  letter-spacing: -0.03em;
-}
-
-.qs-option-btn,
-.qs-nav-btn,
-.qs-reset-btn {
-  border-radius: 2px;
-  box-shadow: none;
-}
-
-/* 自評工具以步驟表單與評估報告呈現，保留分數與風險本身的語意。 */
-.qs-tool-nav,
-.qs-progress-area,
-.qs-card,
-.qs-result-box,
-.qs-section,
-.qs-risk-card,
-.qs-hint-box {
-  border-radius: 0;
-  background-image: none;
-  box-shadow: none;
-}
-
-.qs-tool-nav {
-  padding: 16px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.qs-progress-area {
-  padding: 14px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.qs-carousel {
-  padding: 0;
-}
-
-.qs-card {
-  padding: 26px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.qs-dim-tag,
-.qs-reset-btn {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.qs-options-grid {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-}
-
-.qs-option-btn {
-  min-height: 64px;
-  padding: 14px 0;
-  border-width: 0 0 1px;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.qs-option-btn.is-selected,
-.qs-option-btn:hover {
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 5%, transparent);
-  box-shadow: none;
-  transform: none;
-}
-
-.qs-check-circle {
-  border-radius: 0;
-}
-
-.qs-result-box,
-.qs-section {
-  padding: 26px 0;
-  border-width: 1px 0;
-  background: transparent;
-}
-
-.qs-grade-letter {
-  width: auto;
-  height: auto;
-  min-width: 92px;
-  padding: 10px 18px;
-  border-radius: 0;
-  background: var(--pri) !important;
-  box-shadow: none;
-}
-
-.qs-score-display {
-  text-shadow: none;
-}
-
-.qs-dim-grid {
-  gap: 0;
-  border-top: 1px solid var(--bd);
-  border-left: 1px solid var(--bd);
-}
-
-.qs-dim-item {
-  border-width: 0 1px 1px 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.qs-dim-item.is-weakest {
-  background: color-mix(in srgb, var(--pri) 7%, transparent);
-  box-shadow: none;
-}
-
-.qs-risk-card,
-.qs-hint-box {
-  padding-left: 14px;
-  background: transparent;
-}
-
-@media (max-width: 540px) {
-  .qs-tool-nav,
-  .qs-card,
-  .qs-result-box,
-  .qs-section {
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  .qs-carousel {
-    margin: 0;
-    padding: 0;
-  }
-}
-
-.qs-card::before {
-  content: 'CURRENT PROMPT';
-  display: block;
-  margin-bottom: 16px;
-  color: var(--pri);
-  font-size: 0.65rem;
-  font-weight: 850;
-  letter-spacing: 0.12em;
-}
-
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .qs-option-btn:hover,
-  .qs-reset-btn:hover {
-    transform: none;
-    box-shadow: none;
-  }
-}
-/* 自評保留題目輪播與計分，以一致表單層級呈現。 */
-.qs-container {
-  padding-top: 8px;
-  padding-bottom: 28px;
-}
-.qs-container .page-title {
-  font-family: var(--font-heading-zh);
-  font-size: clamp(2rem, 4.5vw, 3.7rem);
-  line-height: 1.3;
-  margin-block: 20px 14px;
-}
-.qs-question-text {
-  font-family: var(--font-heading-zh);
-  line-height: 1.5;
-}
-.qs-tool-nav,
-.qs-progress-area {
-  margin-block: 12px;
-  padding-block: 14px;
-}
-.qs-card {
-  box-shadow: none !important;
-  border-radius: 0;
-}
-.qs-card::before {
-  margin-bottom: 10px;
-}
-.qs-result-box,
-.qs-section {
-  margin-block: 16px;
-  padding-block: 18px;
-}
-.qs-dim-grid {
-  border-left: 0;
-  gap: 0 20px;
-}
-.qs-dim-item {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  padding: 14px 0;
-}
-.qs-risk-card,
-.qs-hint-box {
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  padding: 12px 0;
-  background: transparent;
-}
-.qs-tool-links a,
-.qs-reset-btn,
-.qs-nav-btn {
-  min-height: 44px;
-  border-radius: 2px;
-  box-shadow: none;
-  border: 1px solid var(--txt);
-}
-.qs-option-btn {
-  padding: 14px 10px;
-  border-radius: 2px;
-}
-.qs-option-label {
-  line-height: 1.65;
-}
-.qs-score-display {
-  font-variant-numeric: tabular-nums;
-}
-.qs-container .page-title {
-  text-align: left;
-  border: 0;
-  padding-left: 0;
-}
-.qs-question-text {
-  text-align: left;
-}
-/* 本頁返回與次要操作使用同一按鈕形式。 */
-:deep(.app-back-btn),
-.btn-app {
-  border-radius: 2px;
-  min-height: 44px;
-  box-shadow: none;
-  font-family: var(--font-body-zh);
-}
-:deep(.app-back-btn) {
-  border: 1px solid var(--txt);
-}
-.qs-grade-letter,
-.qs-score-display,
-.qs-dim-score {
-  font-family: var(--font-body-zh);
-  font-variant-numeric: tabular-nums;
-}
-.qs-result-box {
-  text-align: left;
-}
-.qs-grade-row {
-  justify-content: flex-start;
-}
-.qs-section-title {
-  text-align: left;
-}
-
-/* 逐頁驗收：與健康評估一致的緊湊表單與報告介面。 */
-.qs-container {
-  --qs-sticky-top: calc(64px + env(safe-area-inset-top, 0px));
-  --qs-toolbar-shift: 0px;
-  --qs-toolbar-height: 56px;
-  width: min(100%, 1000px);
-  max-width: 1000px;
-  margin-inline: auto;
-  padding: 10px 20px 32px;
-  overflow: visible;
-}
-
-.qs-container--nav-hidden {
-  --qs-toolbar-shift: -64px;
-}
-
-.qs-container--quiz {
-  padding-top: 10px;
-}
-
 .qs-quiz-toolbar {
   position: fixed;
   bottom: var(--page-dock-bottom);
   left: 0;
-  z-index: 900;
   width: 100%;
-  min-height: var(--qs-toolbar-height);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 12px;
-  padding: 6px 20px;
-  padding-inline: var(--site-content-gutter, 16px) !important;
-  border-top: 1px solid var(--bd-solid);
+  box-sizing: border-box;
+  padding: 6px var(--site-content-gutter, 3vw);
+  border-top: 1px solid var(--bd);
   background: var(--card-bg-solid);
+  z-index: 900;
+  gap: 20px;
 }
-
-.qs-questionnaire {
-  /* 固定進度列預留實際高度，避免共用標題留白覆寫後內容被壓住。 */
-  padding-bottom: var(--qs-toolbar-height);
+.qs-progress-area {
+  flex: 1;
 }
-
-.qs-quiz-head {
-  margin-inline: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 43px;
-}
-
-.qs-quiz-head strong {
-  color: var(--txt);
-  font-family: var(--font-heading-zh);
-  font-size: 1rem;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.qs-toolbar-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid var(--txt);
-  color: var(--txt);
-  font-size: 0.84rem;
-  font-weight: 850;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.qs-toolbar-back:focus-visible,
-.qs-tool-links a:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
-.qs-quiz-toolbar .qs-progress-area {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.qs-quiz-toolbar .qs-progress-labels {
-  margin-inline: 0;
-}
-
 .qs-progress-labels {
-  margin-bottom: 5px;
-  color: var(--txt-muted);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: none;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
-
-.qs-progress-track {
+.qs-progress-track,
+.qs-dim-bar {
   height: 5px;
-  background: color-mix(in srgb, var(--txt) 12%, transparent);
+  background: var(--bd);
+  border-radius: 9px;
+  overflow: hidden;
+  margin-top: 4px;
 }
-
-.qs-progress-fill {
+.qs-progress-fill,
+.qs-dim-fill {
+  height: 100%;
   background: var(--pri);
-  box-shadow: none;
-  transition: width 0.25s ease;
+  transform-origin: left;
 }
-
-.qs-document-meta {
-  padding-bottom: 10px;
-}
-
-.qs-container .page-title {
-  margin: 14px 0 8px;
-  font-size: clamp(2.15rem, 5vw, 4.25rem);
-}
-
-.qs-tool-nav {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 18px;
-  margin: 8px 0 14px;
-  padding: 11px 0;
-  border-color: var(--bd);
-}
-
-.qs-tool-nav > div:first-child {
-  gap: 2px;
-}
-
-.qs-tool-nav > div:first-child strong {
-  font-size: 0.92rem;
-  line-height: 1.55;
-}
-
-.qs-tool-links {
+#main-content .readiness .qs-questionnaire .qs-card {
   display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: 0;
-}
-
-.qs-tool-links a {
-  min-height: 42px;
-  padding-inline: 14px;
-  border-color: var(--txt);
-  border-radius: 0;
-  background: transparent;
-  white-space: nowrap;
-}
-
-.qs-tool-links a + a {
-  border-left: 0;
-}
-
-.qs-card {
-  width: 100%;
-  min-height: 0;
-  margin: 0;
-  padding: 18px 0 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 4vw;
+  align-items: center;
+  margin: 24px 0 8px;
+  background: var(--soft);
   border: 0;
-  border-top: 1px solid var(--bd-solid);
-  background: transparent;
-  opacity: 1;
-  filter: none;
-  transform: none;
-  pointer-events: auto;
+  box-shadow: none;
+  border-radius: 26px;
+  padding: clamp(24px, 3.4vw, 72px);
+  backdrop-filter: none;
 }
-
-.qs-card::before {
-  display: none;
+.dial {
+  width: clamp(72px, 7.2vw, 136px);
+  flex: none;
 }
-
-.qs-question-meta {
+.qs-step-count {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.qs-dim-tag {
+  font-size: 15px;
+}
+.qs-question-text {
+  font: 700 clamp(24px, 2.1vw, 42px)/1.55 var(--font-heading-zh);
+  margin: 20px 0 12px;
+  scroll-margin-top: 110px;
+}
+.hint,
+.save-info,
+.qs-hint-box,
+.qs-risk-a {
+  font-size: 15px;
+  color: var(--txt-muted);
+  margin: 6px 0;
+}
+.qs-options-grid {
+  display: grid;
+  gap: 10px;
+}
+#main-content .readiness .qs-option-btn {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-height: 64px;
+  padding: 15px 20px;
+  border-radius: 16px;
+  background: var(--card-bg-solid);
+  border: 1px solid var(--bd);
+  color: var(--txt);
+  font: 600 clamp(16px, 1.2vw, 21px)/1.55 var(--font-body-zh);
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: none;
+}
+#main-content .readiness .qs-option-btn.is-selected {
+  border-color: var(--pri);
+  background: var(--tint);
+}
+.qs-check-circle {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid var(--bd);
+  border-radius: 50%;
+  color: transparent;
+}
+.is-selected .qs-check-circle {
+  color: white;
+  background: var(--pri);
+}
+.stages {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2vw;
+  list-style: none;
+  padding: 0;
+  margin: 26px 0 14px;
+}
+.stages li div,
+.stages li span {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: 4px;
 }
-
-.qs-step-count,
-.qs-dim-tag {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pri);
-  font-family: var(--font-body-zh);
-  font-size: 0.72rem;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  line-height: 1.4;
+.stages li div {
+  font-weight: 650;
 }
-
-.qs-dim-tag {
+.stages small {
+  font-weight: 500;
   color: var(--txt-muted);
-  letter-spacing: 0.04em;
 }
-
-.qs-question-text {
-  max-width: 820px;
-  margin: 0 0 17px;
-  font-size: clamp(1.4rem, 3vw, 2.15rem);
-  line-height: 1.45;
+.stages [aria-current] {
+  color: var(--lens-ink);
 }
-
-.qs-options-grid {
-  gap: 0;
+.stages i {
+  flex: 1;
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--bd);
+}
+.stages i.done {
+  background: var(--pri);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .qs-progress-fill,
+  .qs-dim-fill {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .stages i {
+    transition: background-color var(--motion-duration-ui) var(--motion-ease-out);
+  }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  #main-content .readiness .qs-option-btn:hover {
+    border-color: var(--pri);
+  }
+}
+</style>
+<style scoped>
+.qs-result-wrap .qs-section-title {
+  font: 700 clamp(21px, 1.7vw, 32px)/1.4 var(--font-heading-zh);
+  margin: 0 0 12px;
+}
+.qs-result-wrap > section,
+.analysis {
+  margin: 24px 0;
+}
+.qs-risk-section,
+.qs-next-section,
+.qs-section[aria-labelledby='qs-track-title'] {
+  padding: var(--pad);
+  border-radius: 20px;
+  background: var(--tint);
+}
+.qs-risk-intro {
+  margin: 6px 0 14px;
+}
+.qs-risk-card-critical {
   border-top: 1px solid var(--bd);
-}
-
-.qs-option-btn {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 24px;
-  gap: 12px;
-  min-height: 58px;
-  padding: 11px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--bd);
-  background: transparent;
-}
-
-.qs-option-btn.is-selected {
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 7%, transparent);
-}
-
-.qs-option-index {
-  color: var(--txt-muted);
-  font-size: 0.72rem;
-  font-weight: 850;
-  letter-spacing: 0.08em;
-}
-
-.qs-option-label {
-  padding: 0;
-  color: var(--txt);
-  font-size: 0.96rem;
-  font-weight: 600;
-  line-height: 1.55;
-}
-
-.qs-check-circle {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-}
-
-.qs-nav-btn {
-  width: auto;
+  padding-top: 14px;
   margin-top: 14px;
-  padding: 0 15px;
-  border: 1px solid var(--txt);
-  background: transparent;
-  color: var(--txt);
-  opacity: 1;
 }
-
-.qs-result-wrap {
-  animation: none;
-}
-
-.qs-result-box,
-.qs-section {
-  margin: 0;
-  padding: 18px 0;
-  border: 0;
-  border-top: 1px solid var(--bd-solid);
-  background: transparent;
-}
-
-.qs-result-box {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.72fr);
-  gap: 26px;
-  align-items: end;
-}
-
-.qs-result-box > .qs-section-title {
-  grid-column: 1 / -1;
+.qs-risk-q {
+  font-size: 17px;
+  font-weight: 700;
   margin: 0;
 }
-
+.qs-risk-note {
+  margin: 4px 0;
+}
 .qs-result-actions {
-  display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
-
-.qs-next-section .btn-app,
-.qs-result-actions .btn-app,
-.qs-answer-details .btn-app {
-  max-width: 100%;
-  white-space: normal;
+.analysis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 18px;
 }
-
-.qs-answer-list {
-  margin: 12px 0 0;
-  padding-inline-start: 1.5rem;
+#main-content .readiness .qs-result-box,
+.metrics {
+  padding: var(--pad);
+  background: var(--soft);
+  border: 0;
+  border-radius: 22px;
+  box-shadow: none;
+  min-width: 0;
 }
-
 .qs-grade-row {
-  gap: 16px;
-  margin: 0;
+  flex-direction: column;
+  text-align: center;
+  margin-block: 20px;
 }
-
 .qs-grade-letter {
-  min-width: 78px;
-  padding: 8px 15px;
-  font-size: 3.25rem;
-}
-
-.qs-res-title {
-  font-size: clamp(1.4rem, 3vw, 2rem);
-}
-
-.qs-res-desc {
-  margin: 0;
-}
-
-.qs-section-title {
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-}
-
-.qs-radar-wrap {
-  height: 300px;
-  margin-bottom: 10px;
-}
-
-.qs-dim-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0;
-  border-top: 1px solid var(--bd);
-}
-
-.qs-dim-item {
-  padding: 12px 10px;
-  border-right: 1px solid var(--bd);
-  border-bottom: 1px solid var(--bd);
-}
-
-.qs-dim-item:first-child {
-  border-left: 1px solid var(--bd);
-}
-
-.qs-reset-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-height: 44px;
-  padding: 0 16px;
-}
-
-.qs-risk-card,
-.qs-hint-box {
-  margin: 0;
-  padding: 13px 0;
-  border-left: 0;
-  border-bottom: 1px solid var(--bd);
-}
-
-.qs-reset-btn {
-  margin-top: 14px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .qs-toolbar-back:hover,
-  .qs-tool-links a:hover,
-  .qs-nav-btn:hover {
-    border-color: var(--pri);
-    background: var(--pri);
-    color: #fff;
-  }
-
-  .qs-option-btn:hover {
-    border-color: var(--pri);
-    background: color-mix(in srgb, var(--pri) 5%, transparent);
-  }
-}
-
-@media (max-width: 767px) {
-  .qs-container {
-    --qs-toolbar-height: 56px;
-    width: 100%;
-    padding: 8px 16px 24px;
-  }
-
-  .qs-container--quiz {
-    padding-top: 8px;
-  }
-
-  .qs-quiz-toolbar {
-    width: 100%;
-    padding: 6px 16px;
-  }
-
-  .qs-quiz-head {
-    min-height: 42px;
-  }
-
-  .qs-document-meta {
-    gap: 8px;
-    font-size: 0.59rem;
-    letter-spacing: 0.06em;
-  }
-
-  .qs-document-meta span:last-child {
-    text-align: right;
-  }
-
-  .qs-container .page-title {
-    margin-top: 11px;
-    font-size: clamp(2rem, 11vw, 3rem);
-  }
-
-  .qs-tool-nav {
-    grid-template-columns: 1fr;
-    gap: 9px;
-    padding: 10px 0;
-  }
-
-  .qs-tool-links {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-  }
-
-  .qs-tool-links a {
-    padding-inline: 6px;
-    font-size: 0.76rem;
-  }
-
-  .qs-question-text {
-    font-size: clamp(1.25rem, 6.4vw, 1.65rem);
-  }
-
-  .qs-option-btn {
-    grid-template-columns: 30px minmax(0, 1fr) 22px;
-    gap: 8px;
-    min-height: 56px;
-  }
-
-  .qs-option-label {
-    font-size: 0.9rem;
-  }
-
-  .qs-result-box {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .qs-grade-letter {
-    min-width: 66px;
-    font-size: 2.75rem;
-  }
-
-  .qs-radar-wrap {
-    height: 255px;
-    margin-inline: -8px;
-  }
-
-  .qs-dim-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .qs-dim-item:nth-child(odd) {
-    border-left: 1px solid var(--bd);
-  }
-
-  .qs-reset-btn {
-    width: 100%;
-  }
-}
-
-@media (max-width: 360px) {
-  .qs-quiz-head strong {
-    font-size: 0.9rem;
-  }
-
-  .qs-toolbar-back {
-    padding-inline: 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .qs-quiz-toolbar,
-  .qs-progress-fill {
-    transition: none;
-  }
-}
-</style>
-
-<style scoped>
-/* 閱讀與服務操作的回饋，保留原有資料及判斷規則。 */
-
-.qs-progress-fill {
-  width: 100%;
-  transform-origin: left;
-  transition: transform 250ms var(--motion-ease-out);
-}
-.qs-option-btn.is-selected {
-  box-shadow: inset 3px 0 var(--pri);
-}
-.qs-option-btn.is-selected .qs-option-index {
+  display: grid;
+  place-items: center;
+  width: 128px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font: 700 46px/1 var(--font-body-zh);
   color: var(--pri);
+  background:
+    radial-gradient(closest-side, var(--card-bg-solid) 86%, transparent 87%),
+    conic-gradient(var(--pri) var(--score), var(--bd) 0);
 }
-.qs-option-btn.is-selected .qs-check-circle {
-  animation: readiness-confirm 220ms var(--motion-ease-out);
+.qs-res-title,
+.qs-dim-name {
+  font-weight: 700;
 }
-@keyframes readiness-confirm {
-  from {
-    transform: scale(0.82);
-  }
-  to {
-    transform: scale(1);
-  }
+.qs-score-display {
+  font-size: 32px;
+  font-weight: 700;
 }
-@media (prefers-reduced-motion: reduce) {
-  .qs-progress-fill {
-    transition: none;
-  }
-  .qs-option-btn.is-selected .qs-check-circle {
-    animation: none;
-  }
+.qs-score-unit,
+.qs-dim-unit {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--txt-muted);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 0 var(--pad);
+  align-items: center;
+}
+.metrics h2 {
+  grid-column: 1/-1;
+}
+.qs-radar-wrap {
+  position: relative;
+  min-width: 0;
+  height: 280px;
+}
+.qs-dim-grid {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#main-content .readiness .qs-dim-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.qs-dim-bar {
+  grid-column: 1/-1;
+}
+.qs-dim-score {
+  gap: 3px;
+  font-weight: 700;
+}
+#main-content .readiness .qs-answer-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 3vw;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+#main-content .readiness .qs-answer-list li.qs-risk-card {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--bd);
+  padding: 18px 0;
+  margin: 0;
+  border-radius: 0;
+}
+#main-content .readiness .qs-answer-list li.qs-risk-card::before {
+  content: attr(data-number);
+  font: 700 12px/1.6 var(--font-body-zh);
+  color: var(--pri);
+  letter-spacing: 0.13em;
+  margin: 0;
+  line-height: 2;
+}
+.qs-answer-list [data-risk='critical'] .qs-risk-q,
+.qs-risk-note {
+  color: var(--lens-ink);
+}
+.qs-hint-box {
+  margin: 18px 0;
 }
 </style>
-
 <style scoped>
-.qs-grade-letter[data-grade='待準備'] {
-  font-size: 1.35rem;
-  line-height: 1.4;
-  letter-spacing: 0;
+@media (max-width: 1050px) {
+  .stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .analysis {
+    grid-template-columns: 1fr;
+  }
+  .qs-grade-row {
+    flex-direction: row;
+    text-align: left;
+    gap: 24px;
+  }
+  .qs-grade-letter {
+    width: 94px;
+    font-size: 34px;
+  }
+  #main-content .readiness .qs-answer-list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 767px) {
+  .qs-tool-links {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .read-head {
+    gap: 8px;
+  }
+  #main-content .readiness .qs-questionnaire .qs-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+    margin: 12px 0;
+    border-radius: 20px;
+  }
+  .dial {
+    width: 48px;
+  }
+  .qs-question-meta {
+    gap: 10px;
+  }
+  .qs-step-count {
+    font-size: 17px;
+  }
+  .qs-question-text {
+    font-size: 21px;
+    line-height: 1.45;
+    margin: 10px 0 6px;
+  }
+  .qs-options-grid {
+    gap: 7px;
+  }
+  #main-content .readiness .qs-option-btn {
+    grid-template-columns: 20px minmax(0, 1fr) 21px;
+    padding: 12px;
+    gap: 7px;
+    min-height: 54px;
+  }
+  .stages {
+    grid-template-columns: 1fr 1fr;
+    font-size: 14px;
+    margin-top: 18px;
+  }
+  .save-info,
+  .hint {
+    font-size: 14px;
+  }
+  .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .qs-radar-wrap {
+    height: 235px;
+    margin-bottom: 14px;
+  }
+  #main-content .readiness .qs-answer-list li.qs-risk-card {
+    grid-template-columns: 23px 1fr;
+    gap: 5px;
+  }
+  .qs-answer-list li > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .qs-result-actions {
+    gap: 6px;
+  }
+  .qs-result-actions a,
+  .qs-section > a,
+  .answer-text a {
+    white-space: normal;
+    height: auto;
+    max-width: 100%;
+  }
+  .qs-grade-letter {
+    width: 76px;
+    flex: none;
+    font-size: 26px;
+  }
+  .qs-score-display {
+    font-size: 26px;
+  }
 }
 </style>

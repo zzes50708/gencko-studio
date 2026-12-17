@@ -62,189 +62,239 @@ onMounted(() => {
 </script>
 
 <template>
-  <table class="species-table" aria-label="豹紋守宮與肥尾守宮差異" role="table">
-    <thead role="rowgroup">
-      <tr role="row">
-        <th scope="col" role="columnheader">比較項目</th>
-        <th v-for="item in species" :key="item.key" scope="col" role="columnheader">
-          {{ item.name }}
-        </th>
+  <div class="dossiers section-arrival">
+    <article v-for="(item, index) in species" :key="item.key">
+      <div class="identity">
+        <img
+          v-if="!failedPhotos.has(item.key)"
+          ref="photoElements"
+          :data-species="item.key"
+          :src="item.photo"
+          :alt="item.name + '外觀'"
+          width="1200"
+          height="1200"
+          @error="failedPhotos.add(item.key)"
+        />
+        <span v-else>照片暫時無法載入</span>
+        <div>
+          <h3>{{ item.name }}</h3>
+          <i lang="la">{{ item.latin }}</i>
+          <NuxtLink
+            no-prefetch
+            :to="{ path: '/shop/all', query: { sp: item.name } }"
+            class="btn-app btn-app--secondary btn-app--sm"
+          >
+            查看{{ item.name }}個體 ↗
+          </NuxtLink>
+        </div>
+      </div>
+      <dl aria-label="外觀辨識">
+        <div v-for="row in appearanceRows" :key="row.dim">
+          <dt>{{ row.dim }}</dt>
+          <dd>{{ index === 0 ? row.leopard : row.fat }}</dd>
+        </div>
+      </dl>
+    </article>
+  </div>
+  <table aria-label="豹紋守宮與肥尾守宮差異">
+    <thead>
+      <tr>
+        <th scope="col">比較項目</th>
+        <th v-for="item in species" :key="item.key" scope="col">{{ item.name }}</th>
       </tr>
     </thead>
-    <tbody role="rowgroup">
-      <tr v-for="row in careRows" :key="row.dim" role="row">
-        <th scope="row" role="rowheader">{{ row.dim }}</th>
-        <td v-for="(item, index) in species" :key="item.key" role="cell">
-          <span class="species-mobile-label" aria-hidden="true">{{ item.name }}</span>
-          {{ row.descriptions[index] }}
+    <tbody>
+      <tr v-for="row in careRows" :key="row.dim">
+        <th scope="row">{{ row.dim }}</th>
+        <td v-for="(value, i) in row.descriptions" :key="species[i].key">
+          <span aria-hidden="true" class="species-mobile-label">{{ species[i].name }}</span>
+          {{ value }}
         </td>
       </tr>
     </tbody>
   </table>
-
-  <section class="species-appearance" aria-labelledby="species-appearance-title">
-    <h3 id="species-appearance-title">外觀辨識</h3>
-    <div class="species-portraits">
-      <figure v-for="item in species" :key="item.key" class="species-portrait">
-        <div class="species-photo-frame">
-          <img
-            v-if="!failedPhotos.has(item.key)"
-            ref="photoElements"
-            :data-species="item.key"
-            :src="item.photo"
-            :alt="`${item.name}外觀`"
-            width="1200"
-            height="1200"
-            loading="lazy"
-            @error="failedPhotos.add(item.key)"
-          />
-          <span v-else class="guide-image-unavailable">照片暫時無法載入</span>
-        </div>
-        <figcaption>
-          <strong>{{ item.name }}</strong>
-          <i lang="la">{{ item.latin }}</i>
-        </figcaption>
-      </figure>
-    </div>
-    <table class="species-table" aria-label="兩種守宮的外觀辨識" role="table">
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader">辨識項目</th>
-          <th v-for="item in species" :key="item.key" scope="col" role="columnheader">
-            {{ item.name }}
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <tr v-for="row in appearanceRows" :key="row.dim" role="row">
-          <th scope="row" role="rowheader">{{ row.dim }}</th>
-          <td role="cell">
-            <span class="species-mobile-label" aria-hidden="true">豹紋守宮</span>
-            {{ row.leopard }}
-          </td>
-          <td role="cell">
-            <span class="species-mobile-label" aria-hidden="true">肥尾守宮</span>
-            {{ row.fat }}
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
-
-  <div class="species-actions">
-    <NuxtLink
-      v-for="item in species"
-      :key="item.key"
-      no-prefetch
-      :to="{ path: '/shop/all', query: { sp: item.name } }"
-      class="btn-app btn-app--text"
-    >
-      查看{{ item.name }}個體 →
-    </NuxtLink>
-  </div>
 </template>
-
 <style scoped>
-.species-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
+.dossiers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(12px, 2vw, 40px);
 }
-.species-table th,
-.species-table td {
-  padding: 12px;
-  border-block-end: 1px solid var(--bd);
-  text-align: start;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-.species-table thead {
+.dossiers article {
   background: var(--card-bg-solid);
+  box-shadow: var(--paper-shadow);
+  overflow: hidden;
+  border-radius: 18px;
 }
-.species-table thead th:first-child {
-  width: 25%;
+.identity {
+  display: grid;
+  grid-template-columns: 45% 1fr;
+  align-items: center;
+  gap: 2vw;
+}
+.identity img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-bottom-right-radius: 45%;
+}
+.identity h3 {
+  font: 800 clamp(1.4rem, 2.4vw, 3rem)/1.3 var(--font-heading-zh);
+  margin: 0;
+}
+.identity i {
+  display: block;
+  font:
+    italic clamp(1rem, 1.25vw, 1.5rem)/1.4 Georgia,
+    serif;
+  color: var(--txt-muted);
+  margin: 6px 0 18px;
+}
+.identity a {
+  min-height: 44px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 24px;
+  padding: 22px;
+  margin: 0;
+}
+dt,
+tbody th {
+  font-weight: 700;
+  color: var(--lens-ink);
+}
+dt {
+  font-size: 0.88rem;
+}
+dd {
+  margin: 4px 0 0;
+  line-height: 1.55;
+}
+table {
+  width: 100%;
+  table-layout: fixed;
+  margin-top: 22px;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 14px;
+  line-height: 1.6;
+  border-bottom: 1px solid var(--bd);
+  vertical-align: top;
+}
+th:first-child {
+  width: 18%;
+}
+thead {
+  background: var(--lens-well);
 }
 .species-mobile-label {
   display: none;
 }
-.species-appearance {
-  margin-block: 16px;
-}
-.species-portraits {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.species-portrait {
-  margin: 0;
-}
-.species-photo-frame {
-  position: relative;
-  width: min(100%, 320px);
-  aspect-ratio: 1;
-  margin-inline: auto;
-}
-.species-photo-frame img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.guide-image-unavailable {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  background: var(--card-bg-solid);
-  color: var(--txt-muted);
-  text-align: center;
-}
-figcaption {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  padding-block: 8px;
-  overflow-wrap: anywhere;
-}
-figcaption i {
-  color: var(--txt-muted);
-  font-size: 0.8rem;
-}
-.species-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
+@media (max-width: 960px) {
+  .identity {
+    grid-template-columns: 1fr;
+    text-align: center;
+    gap: 12px;
+  }
+  .identity img {
+    border-radius: 0;
+  }
+  .identity i {
+    font-size: 0.86rem;
+    min-height: 2.8em;
+    margin: 6px 4px;
+  }
+  .identity a {
+    font-size: 0.8rem;
+    padding-inline: 6px;
+    white-space: normal;
+    max-width: 94%;
+  }
+  dl {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 14px;
+    font-size: 0.92rem;
+  }
+  .dossiers article {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 5;
+    gap: 0;
+  }
+  .identity {
+    align-self: start;
+  }
+  dl {
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 12px;
+  }
 }
 @media (max-width: 767px) {
-  .species-table,
-  .species-table tbody {
+  .dossiers {
+    gap: 8px;
+  }
+  .identity h3 {
+    font-size: 1.2rem;
+  }
+  dl {
+    padding: 14px 10px;
+  }
+  table,
+  tbody {
     display: block;
   }
-  .species-table thead {
+  thead {
     position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
     clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
-  .species-table tbody tr {
+  tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-block-end: 1px solid var(--bd);
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 16px;
   }
-  .species-table tbody th {
-    grid-column: 1 / -1;
-    background: var(--card-bg-solid);
-  }
-  .species-table tbody th,
-  .species-table td {
-    padding: 8px;
+  tr th:first-child {
+    width: auto;
+    grid-column: 1/-1;
+    background: var(--lens-well);
+    padding: 6px 10px;
     border: 0;
+  }
+  td {
+    border: 0;
+    font-size: 0.92rem;
+    padding: 0 4px;
   }
   .species-mobile-label {
     display: block;
-    margin-bottom: 4px;
     font-weight: 700;
+    margin-bottom: 3px;
+  }
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .identity img {
+    transition: transform var(--ui-settle) var(--ui-spring);
+    transform-origin: 65% 45%;
+  }
+  .identity:has(a:hover) img {
+    transform: scale(1.045) rotate(-1deg);
+  }
+  tbody tr {
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--pri) 7%, transparent);
   }
 }
 </style>

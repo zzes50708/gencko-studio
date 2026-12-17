@@ -11,7 +11,6 @@ export type RouteTab =
   | 'health'
   | 'hospital'
   | 'qs'
-  | 'about'
   | 'faq'
   | 'profile'
 
@@ -40,7 +39,6 @@ export const getRouteTab = (path: string): RouteTab => {
   if (path.startsWith('/health')) return 'health'
   if (path.startsWith('/hospital')) return 'hospital'
   if (path.startsWith('/qs')) return 'qs'
-  if (path.startsWith('/about')) return 'about'
   if (path.startsWith('/care')) return 'care'
   if (path.startsWith('/faq')) return 'faq'
   if (path.startsWith('/profile')) return 'profile'

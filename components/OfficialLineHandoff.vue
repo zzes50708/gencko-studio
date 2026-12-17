@@ -22,9 +22,10 @@ watch(
   () => [props.message, device.value, expanded.value],
   async () => {
     const request = ++revision
+    if (!expanded.value) return
     qr.value = ''
     qrError.value = false
-    if (device.value !== 'desktop' || !expanded.value || !props.message) return
+    if (device.value !== 'desktop' || !props.message) return
     const target = messageLink.value
     try {
       // 驗證碼只在本機編碼，不傳給外部 QR Code 服務。
@@ -72,18 +73,20 @@ onBeforeUnmount(() => {
       >
         {{ expanded ? '收起傳送 QR Code' : '用手機 LINE 掃碼傳送' }}
       </button>
-      <div v-if="expanded" class="line-handoff__qr">
-        <p>用目前登入帳號的手機 LINE 掃描，確認預填訊息後按下傳送。</p>
-        <img
-          v-if="qr"
-          :src="qr"
-          alt="用手機 LINE 掃描以開啟官方帳號並預填訊息"
-          width="240"
-          height="240"
-        />
-        <p v-else role="status">
-          {{ qrError ? 'QR Code 暫時無法產生，請複製上方訊息自行傳送。' : '正在產生 QR Code…' }}
-        </p>
+      <div class="ui-disclosure" :data-expanded="expanded" :inert="!expanded">
+        <div class="line-handoff__qr ui-disclosure-clip">
+          <p>用目前登入帳號的手機 LINE 掃描，確認預填訊息後按下傳送。</p>
+          <img
+            v-if="qr"
+            :src="qr"
+            alt="用手機 LINE 掃描以開啟官方帳號並預填訊息"
+            width="240"
+            height="240"
+          />
+          <p v-else role="status">
+            {{ qrError ? 'QR Code 暫時無法產生，請複製上方訊息自行傳送。' : '正在產生 QR Code…' }}
+          </p>
+        </div>
       </div>
       <p>
         電腦 LINE 無法由此連結直接開啟聊天；可複製上方訊息，自行開啟 Gencko 官方 LINE 對話並傳送。

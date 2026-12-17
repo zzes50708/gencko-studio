@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/public-test'
 import { shopCollections } from '../../data/shop-collections'
+import { SHOP_CATEGORY_LABELS } from '../../utils/shop-category-labels'
 
 const animals = [
   {
@@ -146,7 +147,7 @@ for (const { width, species, emptySpecies, group, label } of [
       expect(allUrl.searchParams.has('group')).toBe(false)
 
       await page.getByRole('link', { name: `${species}・${label}（1 隻）`, exact: true }).click()
-      await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: SHOP_CATEGORY_LABELS[group] || label, exact: true })).toBeVisible()
       await page.getByLabel('精確搜尋品系').selectOption(animal.morph)
       await page.getByLabel('排序方式').selectOption('price_asc')
       await expect(page).toHaveURL(
@@ -240,7 +241,7 @@ for (const width of [320, 1440]) {
     await expect(page.locator('.studio-photo-card')).toHaveCount(1)
     await page.locator('.studio-photo-card').getByRole('checkbox').check()
     await page.getByRole('button', { name: /^儲存並更新網站/ }).click()
-    await expect(page.getByRole('status')).toContainText('已儲存，網站分類與封面已更新。')
+    await expect(page.locator('.collection-studio').getByRole('status')).toContainText('已儲存，網站分類與封面已更新。')
     expect(state.writes).toHaveLength(1)
     expect(state.document.covers['豹紋守宮']).toBe('BREEDER-1')
     const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } })
@@ -401,7 +402,7 @@ test('封面可直接選，不必加入分類，移出分類或更換規則也�
   await page.getByRole('combobox', { name: '分類方式', exact: true }).selectOption('genes')
   await expect(cover).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: /^儲存並更新網站/ }).click()
-  await expect(page.getByRole('status')).toContainText('已儲存，網站分類與封面已更新。')
+  await expect(page.locator('.collection-studio').getByRole('status')).toContainText('已儲存，網站分類與封面已更新。')
   const group = state.document.groups.find((group: any) => group.id === 'tangerine-line')
   expect(group.animalIds).toEqual([])
   expect(group.coverAnimalId).toBe('BREEDER-1')
@@ -453,7 +454,7 @@ for (const width of [390, 1440]) {
       page.locator('.studio-photo-card').filter({ hasText: 'PET-FAT' }).getByRole('checkbox')
     ).toBeChecked()
     await page.getByRole('button', { name: /^儲存並更新網站/ }).click()
-    await expect(page.getByRole('status')).toContainText('已儲存，網站分類與封面已更新。')
+    await expect(page.locator('.collection-studio').getByRole('status')).toContainText('已儲存，網站分類與封面已更新。')
     expect(state.document.groups.find((group: any) => group.id === 'pet-only').animalIds).toEqual([
       'COLLECTION-1',
       'PET-FAT'
@@ -499,17 +500,63 @@ test('非管理員不能編輯，儲存失敗與版本衝突保留畫面修改',
   await page.getByRole('button', { name: '將 BREEDER-1 設為封面', exact: true }).click()
   state.fail = '503'
   await page.getByRole('button', { name: /^儲存並更新網站/ }).click()
-  await expect(page.getByRole('status')).toContainText('尚未確認儲存結果')
+  await expect(page.locator('.collection-studio').getByRole('status')).toContainText('尚未確認儲存結果')
   await expect(
     page.getByRole('button', { name: '將 BREEDER-1 設為封面', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')
   state.fail = '40001'
   await page.getByRole('button', { name: /^儲存並更新網站/ }).click()
-  await expect(page.getByRole('status')).toContainText('網站已有其他分頁儲存的新版本')
+  await expect(page.locator('.collection-studio').getByRole('status')).toContainText('網站已有其他分頁儲存的新版本')
   await expect(page.getByRole('button', { name: /^儲存並更新網站/ })).toBeDisabled()
   await page.getByRole('button', { name: '捨棄修改並載入網站版本' }).click()
+  await page.getByRole('button', { name: '捨棄並載入' }).click()
   await expect(page.getByRole('button', { name: /^儲存並更新網站/ })).toBeEnabled()
   await expect(
     page.getByRole('button', { name: '將 BREEDER-1 設為封面', exact: true })
   ).toHaveAttribute('aria-pressed', 'false')
+})
+test('未儲存的封面變更可取消重載與離頁，確認後才離開', async ({ page }) => {
+  const { state } = await setup(page)
+  await page.goto('/shop/curate')
+  await loginFixture(page)
+  const cover = page.getByRole('button', { name: '將 BREEDER-1 設為封面', exact: true })
+  await expect(cover).toBeVisible()
+  await expect(page.getByText('有尚未儲存的修改')).toHaveCount(0)
+  await cover.click()
+  await page.getByRole('button', { name: '捨棄修改並載入網站版本' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  const leave = page.getByRole('link', { name: /查看網站分類/ })
+  await leave.click()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(page).toHaveURL(/shop\/curate$/)
+  await expect(cover).toHaveAttribute('aria-pressed', 'true')
+  await leave.click()
+  await dialog.getByRole('button', { name: '捨棄並離開' }).click()
+  await expect(page).toHaveURL(/\/shop$/)
+  expect(state.writes).toHaveLength(0)
+})
+
+test('空白分類不送出，取消移除保留編輯，儲存後顯示實際發布名稱', async ({ page }) => {
+  const { state } = await setup(page)
+  await page.goto('/shop/curate')
+  await loginFixture(page)
+  await selectCategory(page, 1280)
+  const name = page.getByLabel('分類名稱', { exact: true })
+  const save = page.getByRole('button', { name: /^儲存並更新網站/ })
+  await name.fill('   ')
+  await save.click()
+  await expect(page.locator('.studio-status')).toContainText('分類名稱不能留白')
+  await expect(name).toBeFocused()
+  expect(state.writes).toHaveLength(0)
+  await name.fill('  橘化 A  ')
+  await page.getByRole('button', { name: '移除此分類' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+  await expect(name).toHaveValue('  橘化 A  ')
+  await save.click()
+  await expect(name).toHaveValue('橘化 A')
+  await expect(page.getByText('有尚未儲存的修改')).toHaveCount(0)
+  expect(state.writes).toHaveLength(1)
+  expect(state.document.groups.find((item: any) => item.id === 'tangerine-line').label).toBe('橘化 A')
 })

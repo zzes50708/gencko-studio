@@ -13,3 +13,5 @@ yarn.lock
 supabase
 scripts
 types/supabase.ts
+# 封存原始驗收紀錄，保留當時的格式。
+docs/archive/*/

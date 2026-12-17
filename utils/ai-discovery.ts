@@ -1,5 +1,5 @@
 import { FAQ_CATEGORIES } from './faq'
-import { SITE_NAME, SITE_URL, SOCIAL_LINKS, STARTER_SPECIES_PATH, STUDIO_EVIDENCE_PATH } from './site-constants'
+import { SITE_NAME, SITE_URL, SOCIAL_LINKS, STARTER_SPECIES_PATH } from './site-constants'
 
 const links = [
   ['首頁', '/home', 'Gencko 的服務與內容入口'],
@@ -18,9 +18,7 @@ const links = [
   ['飼養前評估', '/qs', '飼養準備的自我檢查'],
   ['種群展示', '/breeders', '工作室種群介紹'],
   ['客製設備', '/merch', '規劃中，尚未開始販售；未來開放後僅限台灣地區購買'],
-  ['個體證書', '/certificates', '以完整個體 ID 查詢，不提供個人帳號或出價者資料'],
-  ['關於我們', '/about', '品牌與工作室介紹'],
-  ['品牌證據與服務', STUDIO_EVIDENCE_PATH, '個體紀錄、證書查詢與交接後的聯絡方式']
+  ['個體證書', '/certificates', '以完整個體 ID 查詢，不提供個人帳號或出價者資料']
 ]
 
 /** 僅彙整公開來源，不把庫存或交易條件另存為容易過期的副本。 */

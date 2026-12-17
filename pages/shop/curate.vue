@@ -1,5 +1,8 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { brandDialog } from '~/utils/brand-dialog'
+import { signalInvalidField } from '~/utils/field-feedback'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useMainStore } from '~/stores/useMainStore'
 import { shopCollections, shopCollectionCovers } from '~/data/shop-collections'
 import { SHOP_COLLECTION_DRAFT_KEY, parseShopCollectionDraft } from '~/utils/shop-collection-draft'
@@ -37,6 +40,9 @@ const groups = ref(JSON.parse(JSON.stringify(shopCollections)))
 const covers = ref({ ...shopCollectionCovers })
 const species = ref('豹紋守宮')
 const editingId = ref('all')
+const nameField = ref(null)
+const editNameField = ref(null)
+const nameError = ref('')
 const newName = ref('')
 const keyword = ref('')
 const source = ref('all')
@@ -46,6 +52,30 @@ const status = ref('')
 const dirty = computed(
   () => JSON.stringify({ groups: groups.value, covers: covers.value }) !== savedSnapshot.value
 )
+const unsaved = computed(() => canEdit.value && savedSnapshot.value !== '' && dirty.value)
+function warnBeforeUnload(event) {
+  if (!unsaved.value && !saving.value) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onBeforeRouteLeave(async () => {
+  if (saving.value) {
+    status.value = '正在儲存，請等候儲存結果再離開。'
+    return false
+  }
+  if (!unsaved.value) return true
+  return brandDialog.ask('分類或封面尚未儲存，離開後會失去這些修改。', '捨棄並離開')
+})
+async function confirmReplacement(action) {
+  const sequence = accessSequence
+  if (saving.value || !canEdit.value) return false
+  if (unsaved.value && !(await brandDialog.ask('目前的修改尚未儲存，載入後會被取代。', action)))
+    return false
+  return sequence === accessSequence && canEdit.value && !saving.value
+}
+async function reloadPublished() {
+  if (await confirmReplacement('捨棄並載入')) await loadPublished()
+}
 async function request(work) {
   const deadline = createRequestDeadline(15000)
   activeRequests.add(deadline)
@@ -56,6 +86,8 @@ async function request(work) {
   }
 }
 onBeforeUnmount(() => {
+  accessSequence++
+  window.removeEventListener('beforeunload', warnBeforeUnload)
   for (const deadline of activeRequests) deadline.abort()
 })
 const geneOptions = computed(() => [
@@ -123,22 +155,30 @@ watch(selected, (group) => {
 })
 const chosenCover = computed(() => {
   if (editingId.value === 'all') return covers.value[species.value]
-  if (editingFeatured.value) return getFeaturedCoverGroup(groups.value, species.value)?.coverAnimalId
+  if (editingFeatured.value)
+    return getFeaturedCoverGroup(groups.value, species.value)?.coverAnimalId
   return selected.value?.coverAnimalId
 })
 const coverItem = computed(() => store.inv.find((item) => item.ID === chosenCover.value))
 function selectSpecies(name) {
+  nameError.value = ''
   species.value = name
   editingId.value = 'all'
 }
 function addGroup() {
   const label = newName.value.trim()
   if (!label) {
-    status.value = '請先輸入分類名稱。'
+    nameError.value = '請先輸入分類名稱。'
+    signalInvalidField(nameField.value)
     return
   }
   if (speciesGroups.value.some((group) => group.label === label)) {
-    status.value = '這個物種已有相同分類名稱。'
+    nameError.value = '這個物種已有相同分類名稱。'
+    signalInvalidField(nameField.value)
+    return
+  }
+  if (groups.value.length >= 100) {
+    nameError.value = '分類數量已達上限，請先整理現有分類。'
     return
   }
   const group = {
@@ -154,6 +194,7 @@ function addGroup() {
   groups.value.push(group)
   editingId.value = group.id
   newName.value = ''
+  nameError.value = ''
   status.value = '分類已建立，接著勾選個體與封面。'
 }
 function toggleMember(id) {
@@ -195,22 +236,45 @@ function reorder(id, direction) {
     b = groups.value.indexOf(target)
   ;[groups.value[a], groups.value[b]] = [groups.value[b], groups.value[a]]
 }
-function removeGroup() {
+async function removeGroup() {
+  const group = selected.value
+  if (
+    !group ||
+    !(await brandDialog.ask('確定移除「' + group.label + '」？個體資料會保留。', '移除分類'))
+  )
+    return
+  if (saving.value || !canEdit.value || selected.value !== group) return
   groups.value = groups.value.filter((group) => group.id !== editingId.value)
   editingId.value = 'all'
   status.value = '已移除此分類，個體資料維持原樣。'
 }
 async function save() {
   if (!canEdit.value || !loaded.value || saving.value || conflict.value) return
-  saving.value = true
-  status.value = ''
+  const invalid = groups.value.find((group) => !group.label.trim())
+  if (invalid) {
+    species.value = invalid.species
+    editingId.value = invalid.id
+    status.value = '分類名稱不能留白，請填寫後再儲存。'
+    await nextTick()
+    signalInvalidField(editNameField.value)
+    return
+  }
+  let draft
   try {
-    const draft = parseShopCollectionDraft({
+    draft = parseShopCollectionDraft({
       format: 'gencko-shop-collections',
       version: 1,
       groups: groups.value,
       covers: covers.value
     })
+  } catch {
+    status.value = '分類格式不正確，尚未送出。請確認分類名稱、個體與分類數量。'
+    return
+  }
+  const sequence = accessSequence
+  saving.value = true
+  status.value = ''
+  try {
     const { data, error } = await request((signal) =>
       supabase
         .rpc('save_shop_collections', {
@@ -219,15 +283,19 @@ async function save() {
         })
         .abortSignal(signal)
     )
+    if (sequence !== accessSequence) return
     if (error) throw error
     if (!data || data.revision !== revision.value + 1)
       throw Error('儲存結果尚未確認，請保留目前設定並重新載入網站版本。')
     revision.value = data.revision
     savedAt.value = data.updated_at
+    groups.value = JSON.parse(JSON.stringify(draft.groups))
+    covers.value = { ...draft.covers }
     savedSnapshot.value = JSON.stringify({ groups: groups.value, covers: covers.value })
     published.data.value = { document: draft, revision: data.revision, updatedAt: data.updated_at }
     status.value = '已儲存，網站分類與封面已更新。'
   } catch (error) {
+    if (sequence !== accessSequence) return
     if (error.code === '40001') {
       conflict.value = true
       status.value =
@@ -241,12 +309,14 @@ async function save() {
       status.value =
         '尚未確認儲存結果，請稍後重試；目前修改仍保留，若網站已收到儲存，重試會提示重新載入版本。'
   } finally {
-    saving.value = false
+    if (sequence === accessSequence) saving.value = false
   }
 }
 async function loadPublished() {
+  const sequence = ++accessSequence
   loaded.value = false
   await published.refresh()
+  if (sequence !== accessSequence) return
   if (published.error.value) {
     status.value = '無法讀取網站現有分類，已暫停儲存以免覆蓋設定。請重新載入網站版本。'
     return
@@ -259,14 +329,15 @@ async function loadPublished() {
   savedAt.value = published.data.value?.updatedAt || ''
   conflict.value = false
   loaded.value = true
-  savedSnapshot.value = published.data.value?.document
-    ? JSON.stringify({ groups: groups.value, covers: covers.value })
-    : ''
+  savedSnapshot.value = JSON.stringify({ groups: groups.value, covers: covers.value })
   status.value = ''
 }
 let accessSequence = 0
 async function checkAccess() {
   const sequence = ++accessSequence
+  saving.value = false
+  status.value = ''
+  savedSnapshot.value = ''
   canEdit.value = false
   loaded.value = false
   accessChecking.value = true
@@ -291,11 +362,13 @@ async function checkAccess() {
     void store.ensureInventoryLoaded()
   }
 }
-function restoreLocalDraft() {
+async function restoreLocalDraft() {
+  if (!loaded.value || !(await confirmReplacement('載入本機草稿'))) return
   try {
     const raw = localStorage.getItem(SHOP_COLLECTION_DRAFT_KEY)
     if (raw) {
       const draft = parseShopCollectionDraft(raw)
+      editingId.value = 'all'
       groups.value = draft.groups
       covers.value = draft.covers
       status.value = '已載入先前的本機草稿，尚未儲存到網站。'
@@ -305,6 +378,7 @@ function restoreLocalDraft() {
   }
 }
 onMounted(() => {
+  window.addEventListener('beforeunload', warnBeforeUnload)
   try {
     localDraftAvailable.value = Boolean(localStorage.getItem(SHOP_COLLECTION_DRAFT_KEY))
   } catch {}
@@ -319,37 +393,60 @@ watch(
 </script>
 <template>
   <div class="site-document-page collection-studio">
-    <header class="studio-heading">
+    <header class="admin-top studio-heading">
       <div>
-        <p>COLLECTION STUDIO</p>
+        <p class="eyebrow">GENCKO　/　COLLECTION STUDIO</p>
         <h1>分類與封面</h1>
         <p>挑選 1:1 封面，個體分類可另外設定。</p>
       </div>
       <button
         v-if="canEdit"
         type="button"
-        class="studio-save"
+        class="studio-save btn-app btn-app--primary"
         :disabled="saving || !loaded || conflict"
         @click="save"
       >
         {{ saving ? '正在儲存…' : '儲存並更新網站 ↗' }}
       </button>
     </header>
-    <p class="studio-note">
-      管理員可在這裡直接設定分類與封面，儲存後同步到網站。照片可從販售個體、已售個體或自留種群挑選。
-    </p>
+    <details class="help-note">
+      <summary>分類與發布說明</summary>
+      <p class="studio-note">
+        管理員可在這裡直接設定分類與封面，儲存後同步到網站。照片可從販售個體、已售個體或自留種群挑選。
+      </p>
+    </details>
     <p v-if="status" role="status" class="studio-status">{{ status }}</p>
     <div v-if="accessChecking" role="status" class="studio-access">正在確認管理權限…</div>
-    <div v-else-if="!canEdit" class="studio-access">
-      <h2>{{ store.currentUser ? '此帳號沒有分類管理權限' : '請登入管理員帳號' }}</h2>
-      <p>使用原有的 Google 管理員帳號登入後，就能在這頁更新網站。</p>
-      <button type="button" @click="store.loginWithGoogle">Google 管理員登入</button>
-      <button v-if="store.currentUser" type="button" @click="store.logout">登出目前帳號</button>
-      <button v-if="store.currentUser" type="button" @click="checkAccess">重新確認權限</button>
-      <NuxtLink no-prefetch to="/shop">返回選購分類</NuxtLink>
+    <div v-else-if="!canEdit" class="studio-access gate">
+      <div>
+        <h2>{{ store.currentUser ? '此帳號沒有分類管理權限' : '請登入管理員帳號' }}</h2>
+        <p>使用原有的 Google 管理員帳號登入後，就能在這頁更新網站。</p>
+        <button class="btn-app btn-app--primary" type="button" @click="store.loginWithGoogle">
+          Google 管理員登入
+        </button>
+        <button
+          class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+          v-if="store.currentUser"
+          type="button"
+          @click="store.logout"
+        >
+          登出目前帳號
+        </button>
+        <button
+          class="btn-app btn-app--secondary"
+          v-if="store.currentUser"
+          type="button"
+          @click="checkAccess"
+        >
+          重新確認權限
+        </button>
+        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--ghost">返回選購分類</NuxtLink>
+      </div>
+      <img src="/images/home-gecko.webp" alt="" />
     </div>
     <template v-if="canEdit">
       <div class="studio-version">
+        <strong v-if="loaded">版本 {{ revision }}</strong>
         <span>
           {{
             savedAt
@@ -358,10 +455,16 @@ watch(
           }}
         </span>
         <span v-if="loaded && dirty">有尚未儲存的修改</span>
-        <button type="button" :disabled="saving" @click="loadPublished">
+        <button
+          class="btn-app btn-app--secondary"
+          type="button"
+          :disabled="saving"
+          @click="reloadPublished"
+        >
           {{ loaded && dirty ? '捨棄修改並載入網站版本' : '重新載入網站版本' }}
         </button>
         <button
+          class="btn-app btn-app--secondary"
           v-if="localDraftAvailable && loaded"
           type="button"
           :disabled="saving"
@@ -369,34 +472,43 @@ watch(
         >
           載入先前本機草稿
         </button>
-        <NuxtLink no-prefetch to="/shop">查看網站分類 ↗</NuxtLink>
+        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--ghost btn-app--sm">
+          查看網站分類 ↗
+        </NuxtLink>
       </div>
       <fieldset class="studio-editor" :disabled="saving || !loaded">
         <legend class="sr-only">編輯網站分類與封面</legend>
-        <div class="studio-species" role="group" aria-label="設定分類的物種">
-          <button
-            v-for="name in ['豹紋守宮', '肥尾守宮']"
-            :key="name"
-            type="button"
-            :aria-pressed="species === name"
-            @click="selectSpecies(name)"
-          >
-            {{ name }}
-          </button>
-        </div>
         <div class="studio-layout">
           <aside class="studio-sidebar">
+            <div class="studio-species" role="group" aria-label="設定分類的物種">
+              <button
+                class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                v-for="name in ['豹紋守宮', '肥尾守宮']"
+                :key="name"
+                type="button"
+                :aria-pressed="species === name"
+                @click="selectSpecies(name)"
+              >
+                {{ name }}
+              </button>
+            </div>
+
             <form class="studio-create" @submit.prevent="addGroup">
               <label for="collection-name">新增分類</label>
               <div>
                 <input
                   id="collection-name"
+                  ref="nameField"
+                  :aria-invalid="!!nameError"
+                  :aria-describedby="nameError ? 'collection-name-error' : undefined"
+                  @input="nameError = ''"
                   v-model="newName"
                   maxlength="60"
                   placeholder="輸入你要的品系名稱"
                 />
-                <button type="submit">新增</button>
+                <button class="btn-app btn-app--secondary btn-app--sm" type="submit">新增</button>
               </div>
+              <p v-if="nameError" id="collection-name-error" role="alert">{{ nameError }}</p>
             </form>
             <label class="studio-mobile-select">
               編輯分類
@@ -410,6 +522,7 @@ watch(
             </label>
             <nav aria-label="編輯分類">
               <button
+                class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
                 type="button"
                 :aria-current="editingId === 'all' ? 'page' : undefined"
                 @click="editingId = 'all'"
@@ -417,6 +530,7 @@ watch(
                 全部個體封面
               </button>
               <button
+                class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
                 type="button"
                 :aria-current="editingFeatured ? 'page' : undefined"
                 @click="editingId = featuredCategory.id"
@@ -429,6 +543,7 @@ watch(
                 class="studio-category-row"
               >
                 <button
+                  class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
                   type="button"
                   :aria-current="editingId === group.id ? 'page' : undefined"
                   @click="editingId = group.id"
@@ -437,6 +552,7 @@ watch(
                   <small>{{ groupCount(group) }}</small>
                 </button>
                 <button
+                  class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
                   type="button"
                   :disabled="index === 0"
                   :aria-label="`上移 ${group.label}`"
@@ -445,6 +561,7 @@ watch(
                   ↑
                 </button>
                 <button
+                  class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
                   type="button"
                   :disabled="index === speciesGroups.length - 1"
                   :aria-label="`下移 ${group.label}`"
@@ -456,12 +573,24 @@ watch(
             </nav>
             <div v-if="selected" class="studio-selected">
               <div class="studio-order-mobile">
-                <button type="button" @click="reorder(selected.id, -1)">往前排列</button>
-                <button type="button" @click="reorder(selected.id, 1)">往後排列</button>
+                <button
+                  class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                  type="button"
+                  @click="reorder(selected.id, -1)"
+                >
+                  往前排列
+                </button>
+                <button
+                  class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                  type="button"
+                  @click="reorder(selected.id, 1)"
+                >
+                  往後排列
+                </button>
               </div>
               <label>
                 分類名稱
-                <input v-model="selected.label" maxlength="60" />
+                <input ref="editNameField" v-model="selected.label" maxlength="60" />
               </label>
               <label>
                 分類方式
@@ -472,98 +601,124 @@ watch(
               </label>
               <div v-if="selected.matchMode === 'genes'" class="studio-gene-choices">
                 <label v-for="gene in geneOptions" :key="gene">
-                  <input v-model="selected.geneKeys" type="checkbox" :value="gene" />
+                  <input
+                    v-model="selected.geneKeys"
+                    class="ui-check"
+                    type="checkbox"
+                    :value="gene"
+                  />
                   {{ gene }}
                 </label>
               </div>
-              <button type="button" class="studio-remove" @click="removeGroup">移除此分類</button>
-            </div>
-            <div class="studio-cover">
-              <p>目前封面</p>
-              <div class="studio-cover-image">
-                <ArticleImage
-                  :src="coverItem?.ImageURL ? getCleanUrl(coverItem.ImageURL, 400) : undefined"
-                  :alt="coverItem?.Morph || '尚未選擇封面'"
-                  empty-text="請從右側選擇封面"
-                />
-              </div>
-              <small>{{ chosenCover || '尚未選擇' }}</small>
+              <button
+                type="button"
+                class="studio-remove btn-app btn-app--ghost btn-app--sm"
+                @click="removeGroup"
+              >
+                移除此分類
+              </button>
             </div>
           </aside>
           <section class="studio-inventory" aria-label="挑選分類個體與封面">
             <header>
-              <div>
-                <h2>{{ editingFeatured ? featuredCategory.label : selected?.label || '全部個體封面' }}</h2>
-                <p v-if="sharedCategory">豹紋守宮與肥尾守宮共用分類，兩種物種可在這裡一起設定。</p>
-                <p>
-                  {{
-                    editingFeatured
-                      ? '選一張個體照片作為封面。名單依後台的特選設定更新。'
-                      : selected
-                      ? '可直接挑選任何照片當封面。勾選「加入此分類」只影響個體清單，與封面分開設定。'
-                      : '點選喜歡的照片，作為這個物種「全部個體」的封面。'
-                  }}
-                </p>
+              <div class="selection">
+                <div class="studio-cover">
+                  <p>目前封面</p>
+                  <div class="studio-cover-image">
+                    <ArticleImage
+                      :src="coverItem?.ImageURL ? getCleanUrl(coverItem.ImageURL, 400) : undefined"
+                      :alt="coverItem?.Morph || '尚未選擇封面'"
+                      empty-text="尚未選擇封面"
+                    />
+                  </div>
+                  <small>{{ chosenCover || '尚未選擇' }}</small>
+                </div>
+                <div>
+                  <h2>
+                    {{
+                      editingFeatured ? featuredCategory.label : selected?.label || '全部個體封面'
+                    }}
+                  </h2>
+                  <p v-if="sharedCategory">
+                    豹紋守宮與肥尾守宮共用分類，兩種物種可在這裡一起設定。
+                  </p>
+                  <p>
+                    {{
+                      editingFeatured
+                        ? '選一張個體照片作為封面。名單依後台的特選設定更新。'
+                        : selected
+                          ? '可直接挑選任何照片當封面。勾選「加入此分類」只影響個體清單，與封面分開設定。'
+                          : '點選喜歡的照片，作為這個物種「全部個體」的封面。'
+                    }}
+                  </p>
+                </div>
               </div>
-              <input
-                v-model="keyword"
-                type="search"
-                aria-label="搜尋可分類個體"
-                placeholder="搜尋品系或個體 ID"
-              />
-              <div class="studio-editing-modes" role="group" aria-label="編輯模式">
-                <button
-                  type="button"
-                  :aria-pressed="editingMode === 'cover'"
-                  @click="editingMode = 'cover'"
+              <div class="studio-tools">
+                <input
+                  v-model="keyword"
+                  type="search"
+                  aria-label="搜尋可分類個體"
+                  placeholder="搜尋品系或個體 ID"
+                />
+                <div class="studio-editing-modes" role="group" aria-label="編輯模式">
+                  <button
+                    class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                    type="button"
+                    :aria-pressed="editingMode === 'cover'"
+                    @click="editingMode = 'cover'"
+                  >
+                    設定封面
+                  </button>
+                  <button
+                    class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                    type="button"
+                    :disabled="!selected"
+                    :aria-pressed="editingMode === 'membership'"
+                    @click="editingMode = 'membership'"
+                  >
+                    加入此分類
+                  </button>
+                </div>
+                <label v-if="editingMode === 'cover'" class="studio-source">
+                  照片來源
+                  <select v-model="source">
+                    <option value="all">全部個體（含種群）</option>
+                    <option value="breeders">自留種群</option>
+                    <option value="sales">販售與已售個體</option>
+                  </select>
+                </label>
+                <div
+                  v-if="editingMode === 'membership'"
+                  class="studio-membership-filters"
+                  role="group"
+                  aria-label="分類歸屬篩選"
                 >
-                  設定封面
-                </button>
-                <button
-                  type="button"
-                  :disabled="!selected"
-                  :aria-pressed="editingMode === 'membership'"
-                  @click="editingMode = 'membership'"
-                >
-                  加入此分類
-                </button>
-              </div>
-              <label v-if="editingMode === 'cover'" class="studio-source">
-                照片來源
-                <select v-model="source">
-                  <option value="all">全部個體（含種群）</option>
-                  <option value="breeders">自留種群</option>
-                  <option value="sales">販售與已售個體</option>
-                </select>
-              </label>
-              <div
-                v-if="editingMode === 'membership'"
-                class="studio-membership-filters"
-                role="group"
-                aria-label="分類歸屬篩選"
-              >
-                <button
-                  type="button"
-                  :aria-pressed="membershipFilter === 'all'"
-                  @click="membershipFilter = 'all'"
-                >
-                  全部 {{ membershipCounts.all }}
-                </button>
-                <button
-                  type="button"
-                  :aria-pressed="membershipFilter === 'unclassified'"
-                  @click="membershipFilter = 'unclassified'"
-                >
-                  尚未分類 {{ membershipCounts.unclassified }}
-                </button>
-                <button
-                  type="button"
-                  :disabled="!selected"
-                  :aria-pressed="membershipFilter === 'current'"
-                  @click="membershipFilter = 'current'"
-                >
-                  目前分類 {{ membershipCounts.current }}
-                </button>
+                  <button
+                    class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                    type="button"
+                    :aria-pressed="membershipFilter === 'all'"
+                    @click="membershipFilter = 'all'"
+                  >
+                    全部 {{ membershipCounts.all }}
+                  </button>
+                  <button
+                    class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                    type="button"
+                    :aria-pressed="membershipFilter === 'unclassified'"
+                    @click="membershipFilter = 'unclassified'"
+                  >
+                    尚未分類 {{ membershipCounts.unclassified }}
+                  </button>
+                  <button
+                    class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
+                    type="button"
+                    :disabled="!selected"
+                    :aria-pressed="membershipFilter === 'current'"
+                    @click="membershipFilter = 'current'"
+                  >
+                    目前分類 {{ membershipCounts.current }}
+                  </button>
+                </div>
               </div>
               <p class="studio-filter-note" aria-live="polite">
                 {{
@@ -585,7 +740,14 @@ watch(
                 v-for="item in items"
                 :key="item.ID"
                 class="studio-photo-card"
-                :class="{ 'is-cover': chosenCover === item.ID }"
+                :class="{
+                  'is-cover': editingMode === 'cover' && chosenCover === item.ID,
+                  'is-included':
+                    editingMode === 'membership' &&
+                    selected &&
+                    canJoinShopCategory(item) &&
+                    isMember(item)
+                }"
               >
                 <div class="studio-photo">
                   <ArticleImage
@@ -608,6 +770,7 @@ watch(
                   :class="{ 'is-member': isMember(item) }"
                 >
                   <input
+                    class="ui-check"
                     type="checkbox"
                     :checked="isMember(item)"
                     @change="toggleMember(item.ID)"
@@ -615,6 +778,7 @@ watch(
                   加入此分類
                 </label>
                 <button
+                  class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
                   v-if="editingMode === 'cover'"
                   type="button"
                   :disabled="!item.ImageURL"
@@ -634,326 +798,480 @@ watch(
 </template>
 <style scoped>
 .collection-studio {
-  padding-block: 20px 64px;
+  --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
+  --pad: clamp(18px, 2vw, 38px);
+  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  color: var(--txt);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  --gap: clamp(14px, 1.5vw, 30px);
 }
-.studio-editor {
-  min-width: 0;
-  padding: 0;
+.admin-top,
+.account-row,
+.studio-version,
+.section-heading,
+.bid-heading,
+.contact-actions,
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-top,
+.section-heading,
+.bid-heading {
+  justify-content: space-between;
+}
+.admin-top {
+  margin-bottom: 18px;
+}
+.admin-top p,
+.admin-top h1,
+.section-heading :is(h2, h3),
+.bid-heading h3 {
   margin: 0;
-  border: 0;
 }
+.admin-top .eyebrow {
+  font: 700 12px/1.6 var(--font-body-zh);
+  color: var(--pri);
+  letter-spacing: 0.13em;
+  margin: 0;
+}
+.admin-top p:last-child,
+.note,
+.studio-note,
+.access-box p,
+.studio-access p,
+small {
+  color: var(--txt-muted);
+  font-size: 15px;
+}
+.access-box,
 .studio-access {
-  padding: 24px 0;
+  background: var(--soft);
+  border-radius: 24px;
+  overflow: hidden;
+  padding: var(--pad);
 }
-.studio-access button,
-.studio-access a {
-  margin: 6px 10px 6px 0;
+.gate {
+  display: grid;
+  grid-template-columns: 1fr 46%;
+  align-items: stretch;
+  padding: 0;
+}
+.gate > div {
+  align-self: center;
+  padding: clamp(24px, 4vw, 64px);
+}
+.gate img {
+  width: 100%;
+  height: 100%;
+  max-height: 420px;
+  min-height: 280px;
+  object-fit: cover;
+  object-position: right;
+}
+.gate h2 {
+  font: 700 clamp(22px, 2vw, 34px)/1.35 var(--font-heading-zh);
+  margin: 0;
+}
+.gate .btn-app {
+  margin: 6px 8px 0 0;
+}
+.admin-top .btn-app,
+.gate .btn-app {
+  max-width: 100%;
+  white-space: normal;
+}
+input:not([type='checkbox']),
+select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--bd);
+  padding: 9px 12px;
+  background: var(--bg-dark);
+  color: var(--txt);
+}
+:where(input, select, summary):focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .gate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gate img {
+    grid-row: 1;
+    min-height: 0;
+    height: clamp(140px, 44vw, 250px);
+  }
+  .admin-top p:last-child {
+    font-size: 14px;
+  }
+}
+
+.help-note {
+  font-size: 14px;
+  color: var(--txt-muted);
+}
+.help-note summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 8px 0;
 }
 .studio-version {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  margin-bottom: 20px;
-  font-size: 12px;
+  gap: 8px 14px;
+  font-size: 14px;
+  padding-block: 12px;
+  border-block: 1px solid var(--bd);
+  margin-bottom: 18px;
 }
-.studio-version a,
-.studio-access a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
+.studio-version strong,
+.studio-status,
+.studio-version span + span,
+.studio-cover p,
+.studio-remove {
   color: var(--pri);
 }
-.studio-source {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-  font-size: 12px;
+.studio-version span:first-of-type {
+  margin-right: auto;
 }
-.studio-breeder-mark {
-  color: var(--pri);
+.studio-status {
+  padding: 12px;
+  background: var(--tint);
+  border-radius: 14px;
 }
-.studio-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border-bottom: 1px solid var(--bd);
-  padding-bottom: 20px;
-}
-.studio-heading p,
-.studio-note {
-  font-size: 13px;
-  color: var(--txt-muted);
-  line-height: 1.7;
-}
-.studio-heading h1 {
-  margin: 8px 0;
-}
-.collection-studio button {
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-}
-.collection-studio button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.collection-studio .studio-save {
-  background: var(--pri-btn);
-  color: white;
-  border-color: var(--pri-btn);
-}
-.studio-species {
-  display: flex;
-  gap: 8px;
-  margin: 20px 0;
-}
-.studio-species button[aria-pressed='true'] {
-  border-color: var(--pri);
-  color: var(--pri);
+.studio-editor {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
 }
 .studio-layout {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: clamp(290px, 22vw, 370px) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
 }
 .studio-sidebar {
   min-width: 0;
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  background: var(--soft);
+  border-radius: 20px;
 }
-.collection-studio input:not([type='checkbox']) {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px;
-  background: var(--card-bg-solid);
-  border: 1px solid var(--bd);
-  color: var(--txt);
-  font: inherit;
-  font-size: 16px;
-}
+.studio-sidebar nav,
+.studio-selected,
 .studio-create label,
-.studio-selected label {
+.studio-mobile-select,
+.studio-selected > label {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  min-width: 0;
+}
+.studio-sidebar :is(input, select) {
+  font-size: 16px;
+}
+.studio-sidebar .btn-app,
+.studio-tools .btn-app,
+.studio-photo-card .btn-app {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+  padding-inline: 10px;
+}
+.studio-create label,
+.studio-mobile-select,
+.studio-selected > label {
+  font-weight: 650;
+  font-size: 15px;
+}
+.studio-create > div,
+.studio-species,
+.studio-editing-modes,
+.studio-order-mobile {
+  display: flex;
+  gap: 8px;
 }
 .studio-create > div {
-  display: flex;
-  gap: 6px;
-  margin: 8px 0 16px;
+  margin-top: 6px;
 }
-.studio-create > div button {
-  flex-shrink: 0;
-  white-space: nowrap;
+.studio-create button {
+  flex: none;
 }
-.studio-sidebar nav > button {
-  width: 100%;
-  text-align: left;
+.studio-species button,
+.studio-editing-modes button,
+.studio-order-mobile button {
+  flex: 1;
 }
 .studio-category-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px 44px;
-  margin-top: 6px;
+  gap: 4px;
 }
-.studio-category-row > button:first-child {
+.studio-sidebar nav .btn-app {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  justify-content: start;
   text-align: left;
-  overflow-wrap: anywhere;
+  border-radius: 12px;
 }
-.studio-sidebar [aria-current] {
+.studio-sidebar nav .studio-category-row button:not(:first-child) {
+  justify-content: center;
+  background: var(--bg-dark);
+}
+.studio-sidebar nav [aria-current='page'] {
   color: var(--pri);
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 5%, var(--card-bg-solid));
+  background: var(--tint);
+}
+.studio-category-row small {
+  margin-left: auto;
+  font-size: 13px;
 }
 .studio-selected {
-  border-block: 1px solid var(--bd);
-  padding: 16px 0;
-  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--bd);
 }
-.studio-selected button {
-  margin-top: 10px;
+.studio-gene-choices {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-.studio-cover p {
-  font-size: 13px;
+.studio-gene-choices label,
+.studio-membership {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.studio-gene-choices label {
+  min-height: 44px;
+}
+.studio-order-mobile,
+.studio-mobile-select {
+  display: none;
+}
+</style>
+<style scoped>
+.studio-inventory {
+  min-width: 0;
+}
+.selection {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  background: var(--soft);
+  border-radius: 20px;
+  padding: 16px;
+}
+.selection h2 {
+  margin: 0 0 6px;
+  font: 700 clamp(21px, 1.9vw, 34px)/1.4 var(--font-heading-zh);
+}
+.selection p,
+.studio-filter-note {
+  margin: 0;
+  color: var(--txt-muted);
+  font-size: 15px;
+}
+.selection .studio-cover {
+  display: grid;
+  grid-template-columns: 110px auto;
+  align-items: center;
+  gap: 4px 16px;
+  flex: none;
+  padding-right: var(--gap);
+  border-right: 1px solid var(--bd);
+}
+.studio-cover-image {
+  grid-area: 1/1/3/2;
 }
 .studio-cover-image,
 .studio-photo {
   aspect-ratio: 1;
   overflow: hidden;
-  background: var(--card-bg);
+  border-radius: 14px;
+  background: var(--bg-dark);
 }
 .studio-cover-image :deep(img),
 .studio-photo :deep(img),
+.studio-cover-image :deep(.article-image-fallback),
 .studio-photo :deep(.article-image-fallback) {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+}
+.studio-cover-image :deep(.article-image-fallback),
+.studio-photo :deep(.article-image-fallback) {
+  display: grid;
+  place-content: center;
+  font-size: 13px;
+}
+.studio-cover p {
+  align-self: end;
+  color: var(--pri);
+  font-weight: 650;
 }
 .studio-cover small {
-  display: block;
-  margin-top: 8px;
+  align-self: start;
 }
-.studio-inventory {
-  min-width: 0;
+.studio-editing-modes {
+  flex: none;
 }
-.studio-inventory header {
-  margin-bottom: 20px;
+.studio-editing-modes .btn-app {
+  white-space: nowrap;
 }
-.studio-inventory h2 {
-  font-size: 20px;
-  margin: 0 0 8px;
+.studio-inventory .studio-cover small {
+  overflow-wrap: anywhere;
+  max-width: 12ch;
 }
-.studio-inventory p {
-  color: var(--txt-muted);
-  font-size: 13px;
-  line-height: 1.7;
+.studio-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 10px;
+}
+.studio-tools input[type='search'] {
+  flex: 1 1 215px;
+}
+.studio-source,
+.studio-membership-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.studio-source select {
+  width: auto;
+  flex: 1;
+}
+.studio-filter-note {
+  margin-bottom: 14px;
+  font-size: 14px;
 }
 .studio-photo-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 18px 10px;
+  gap: 14px;
 }
 .studio-photo-card {
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 5px;
-  border: 1px solid transparent;
+  min-width: 0;
+  background: var(--soft);
+  border-radius: 18px;
+  padding: 7px;
+  gap: 4px;
+  position: relative;
 }
-.studio-photo-card.is-cover {
-  border-color: var(--pri);
+.studio-photo-card:is(.is-included, .is-cover) {
+  outline: 2px solid var(--pri);
+  outline-offset: -2px;
+  background: var(--tint);
+}
+.studio-photo-card strong,
+.studio-photo-card small {
+  padding-inline: 6px;
+  line-height: 1.5;
 }
 .studio-photo-card strong {
-  font-size: 13px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+  font-size: 16px;
+  margin-top: 6px;
 }
 .studio-photo-card small {
-  color: var(--txt-muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.studio-photo-card .studio-breeder-mark {
+  margin-bottom: 8px;
+}
+.studio-photo-card .btn-app,
+.studio-membership {
+  margin-top: auto;
+  width: 100%;
 }
 .studio-membership {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   justify-content: center;
   min-height: 52px;
-  padding: 10px 8px;
-  border: 1px solid var(--bd);
-  background: var(--card-bg-solid);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+  padding: 6px;
+  background: var(--bg-dark);
+  border-radius: 12px;
+  font-size: 15px;
 }
-.studio-membership input {
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  flex: 0 0 22px;
+.studio-membership input,
+.studio-gene-choices input {
+  width: 20px;
+  height: 20px;
+  flex: none;
   accent-color: var(--pri);
 }
 .studio-membership.is-member {
-  border-color: var(--pri);
   color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 8%, var(--card-bg-solid));
 }
-.studio-membership-filters,
-.studio-editing-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .studio-photo :deep(img) {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
+  .studio-photo-card:hover .studio-photo :deep(img) {
+    transform: scale(1.055);
+  }
 }
-.studio-membership-filters button[aria-pressed='true'],
-.studio-editing-modes button[aria-pressed='true'] {
-  color: var(--pri);
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 8%, var(--card-bg-solid));
+</style>
+<style scoped>
+@media (max-width: 1220px) {
+  .studio-photo-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
-.studio-filter-note {
-  margin: 10px 0 0;
-}
-.studio-photo-card button {
-  margin-top: auto;
-}
-.studio-status {
-  border-left: 2px solid var(--pri);
-  padding: 10px;
-  font-size: 13px;
-}
-.collection-studio :is(input, button, select):focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 2px;
-}
-@media (max-width: 1100px) {
+@media (max-width: 1050px) {
   .studio-photo-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .selection .studio-cover {
+    grid-template-columns: 90px;
+    gap: 2px;
+  }
+  .studio-cover-image {
+    grid-area: auto;
   }
 }
 @media (max-width: 900px) {
   .studio-layout {
-    grid-template-columns: 210px minmax(0, 1fr);
-    gap: 20px;
-  }
-  .studio-photo-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 639px) {
-  .studio-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .studio-cover {
-    display: none;
+  .studio-sidebar nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 235px;
+    overflow: auto;
   }
-  .studio-heading .studio-save {
-    width: 100%;
+  .studio-photo-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-</style>
-
-<style scoped>
-.collection-studio select {
-  min-width: 0;
-  max-width: 100%;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  border: 1px solid var(--bd);
-  font: inherit;
-  font-size: 16px;
-}
-.studio-selected > label + label {
-  margin-top: 14px;
-}
-.studio-gene-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding-top: 12px;
-}
-.studio-gene-choices label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 36px;
-}
-</style>
-
-<style scoped>
-.studio-mobile-select,
-.studio-order-mobile {
-  display: none;
+@media (max-width: 735px) {
+  .studio-photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .studio-version {
+    gap: 8px;
+  }
+  .studio-version .btn-app {
+    font-size: 14px;
+    padding-inline: 10px;
+    white-space: normal;
+    min-height: 44px;
+  }
 }
 @media (max-width: 639px) {
   .studio-sidebar nav {
@@ -961,21 +1279,54 @@ watch(
   }
   .studio-mobile-select {
     display: grid;
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  .studio-mobile-select select {
-    min-height: 44px;
-    padding: 8px;
-    border: 1px solid var(--bd);
-    background: var(--card-bg-solid);
-    color: var(--txt);
-    font: inherit;
   }
   .studio-order-mobile {
     display: flex;
-    gap: 8px;
-    margin-bottom: 14px;
+  }
+  .studio-sidebar {
+    padding: 14px;
+    gap: 10px;
+  }
+  .studio-photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .studio-photo-card strong {
+    font-size: 15px;
+  }
+  .studio-photo-card .btn-app {
+    font-size: 14px;
+  }
+  .studio-heading {
+    margin-bottom: 6px;
+  }
+  .studio-save {
+    width: 100%;
+  }
+  .studio-tools > * {
+    width: 100%;
+    min-width: 0;
+  }
+  .studio-membership-filters .btn-app {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    padding-inline: 4px;
+  }
+  .selection {
+    padding: 14px;
+  }
+  .selection p,
+  .studio-filter-note,
+  .studio-cover small {
+    font-size: 13px;
+  }
+  .selection .studio-cover {
+    grid-template-columns: 78px;
+    padding-right: 10px;
+  }
+  .selection h2 {
+    font-size: 18px;
   }
 }
 </style>

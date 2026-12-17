@@ -114,6 +114,7 @@ onBeforeUnmount(clearImageDeadline)
     <span>{{ src ? '圖片暫時無法顯示' : emptyText }}</span>
     <button
       v-if="src && retryable"
+      class="btn-app btn-app--secondary btn-app--sm"
       type="button"
       :aria-label="`重新載入${alt}圖片`"
       @click.prevent.stop="retryImage"
@@ -134,20 +135,5 @@ onBeforeUnmount(clearImageDeadline)
   color: var(--txt-muted);
   font-size: 0.8rem;
   text-align: center;
-}
-.article-image-fallback button {
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-@media (hover: none), (pointer: coarse) {
-  .article-image-fallback button {
-    min-height: 44px;
-  }
 }
 </style>

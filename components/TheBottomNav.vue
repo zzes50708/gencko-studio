@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MOBILE_NAV_ITEMS, getNavigationGroup, isNavigationLinkActive } from '~/utils/site-navigation'
-import { useVerticalSpring } from '~/composables/useVerticalSpring'
+import { useVerticalSpring, verticalDragPosition } from '~/composables/useVerticalSpring'
 import { useMainStore } from '~/stores/useMainStore'
 import { useMediaQuery } from '@vueuse/core'
 
@@ -45,8 +45,7 @@ const startDrag = (event) => {
 }
 const moveDrag = (event) => {
   if (drag?.id !== event.pointerId) return
-  const offset = drag.baseline + event.clientY - drag.y
-  if (!reduceMotion.value) gesture.track(offset < 0 ? offset * 0.2 : offset)
+  if (!reduceMotion.value) gesture.track(verticalDragPosition(drag.baseline, event.clientY - drag.y))
   drag.samples = drag.samples.filter(([time]) => event.timeStamp - time <= 100)
   drag.samples.push([event.timeStamp, event.clientY])
 }
@@ -56,8 +55,9 @@ const endDrag = (event, cancelled = false) => {
   const [time, y] = drag.samples.find(([time]) => event.timeStamp - time <= 100) ?? [event.timeStamp, event.clientY]
   const elapsed = event.timeStamp - time
   const velocity = !cancelled && elapsed > 0 ? (event.clientY - y) / elapsed : 0
+  const dragBaseline = drag.baseline
   drag = null
-  const dismiss = !cancelled && distance >= 24 && distance + velocity * 120 >= 96
+  const dismiss = !cancelled && distance >= 24 && dragBaseline + distance + velocity * 120 >= 96
   if (reduceMotion.value) {
     resetDrag()
     if (dismiss) void closeSheet()
@@ -68,6 +68,12 @@ const endDrag = (event, cancelled = false) => {
     })
   }
 }
+watch(reduceMotion, (reduce) => {
+  if (!reduce) return
+  if (drag) resetDrag()
+  else gesture.finish()
+})
+
 const navItems = MOBILE_NAV_ITEMS
 const sheetOpen = ref(false)
 const activeSheet = ref(null)
@@ -161,7 +167,7 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
           no-prefetch
           v-if="item.key === 'home'"
           :to="item.to"
-          class="nav-item"
+          class="nav-item ui-press"
           :class="{ active: isActive(item.key) }"
           :aria-current="isActive(item.key) ? 'page' : undefined"
         >
@@ -171,7 +177,7 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
           v-else
           :ref="(el) => setTriggerRef(item.key, el)"
           type="button"
-          class="nav-item nav-item-btn"
+          class="nav-item nav-item-btn ui-press"
           :class="{ active: isActive(item.key) }"
           :aria-expanded="sheetOpen && activeSheet === item.key"
           aria-controls="mobile-navigation-sheet"
@@ -189,7 +195,7 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
       <dialog
         ref="sheet"
         id="mobile-navigation-sheet"
-        class="navigation-dialog"
+        class="navigation-dialog ui-modal ui-drawer"
         :aria-label="currentItem ? currentItem.label + '導覽選單' : '導覽選單'"
         @cancel.prevent="closeSheet()"
         @click.self="closeSheet()"
@@ -204,20 +210,18 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
           ><div class="sheet-handle" /></div>
           <div class="sheet-header">
             <div class="sheet-title">{{ currentItem.label }}</div>
-            <button ref="closeButton" type="button" class="sheet-close" @click="closeSheet()">
+            <button ref="closeButton" type="button" class="sheet-close btn-app btn-app--ghost btn-app--sm" @click="closeSheet()">
               關閉
             </button>
           </div>
 
           <div class="sheet-body">
             <div v-if="activeSheet === 'more'" class="mobile-settings">
-              <button type="button" class="sheet-item" @click="store.toggleTheme">
-                {{ store.isDayMode ? '切換深色' : '切換亮色' }}
-              </button>
+              <ThemeSwitch :is-day-mode="store.isDayMode" @toggle="store.toggleTheme" />
               <button
                 v-if="store.canInstall"
                 type="button"
-                class="sheet-item"
+                class="sheet-item ui-press"
                 @click="store.installApp"
               >
                 安裝 App
@@ -236,7 +240,7 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
                   :key="link.to"
                   :to="link.to"
                   :aria-current="isNavigationLinkActive(route.path, link.to) ? 'page' : undefined"
-                  class="sheet-item"
+                  class="sheet-item ui-press"
                   @click.prevent="navigateFromSheet(link.to)"
                 >
                   {{ link.label }}
@@ -369,16 +373,6 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
     font-weight: 900;
   }
 
-  .sheet-close {
-    min-height: 44px;
-    padding: 7px 13px;
-    color: var(--txt);
-    font-weight: 800;
-    border: 1px solid var(--bd);
-    border-radius: 999px;
-    background: transparent;
-  }
-
   .sheet-body {
     display: grid;
     gap: 20px;
@@ -463,7 +457,6 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
     font-weight: 600;
   }
 
-  .sheet-close,
   .sheet-item {
     border-radius: 2px;
   }
@@ -514,9 +507,6 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
   border: 0;
   background: transparent;
 }
-.navigation-dialog::backdrop {
-  background: rgba(10, 12, 12, 0.62);
-}
 .navigation-dialog[open] {
   display: block;
 }
@@ -527,40 +517,4 @@ onUnmounted(() => window.removeEventListener('popstate', handlePopState))
   touch-action: none;
 }
 .sheet-drag-area .sheet-handle { margin: 0; }
-@supports (transition-behavior: allow-discrete) and (overlay: auto) {
-  .navigation-dialog {
-    transition: display var(--motion-duration-fast) allow-discrete,
-      overlay var(--motion-duration-fast) allow-discrete;
-  }
-  .navigation-dialog:not([open]) { pointer-events: none; }
-  .navigation-dialog::backdrop {
-    opacity: 0;
-    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
-  }
-  .navigation-dialog[open]::backdrop {
-    opacity: 1;
-    transition-duration: var(--motion-duration-ui);
-  }
-  .navigation-dialog > .sheet {
-    opacity: 0;
-    translate: 0 12px;
-    transition: opacity var(--motion-duration-fast) var(--motion-ease-out),
-      translate var(--motion-duration-fast) var(--motion-ease-out);
-  }
-  .navigation-dialog[open] > .sheet {
-    opacity: 1;
-    translate: none;
-    transition-duration: var(--motion-duration-ui);
-  }
-  @starting-style {
-    .navigation-dialog[open]::backdrop { opacity: 0; }
-    .navigation-dialog[open] > .sheet { opacity: 0; translate: 0 12px; }
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .navigation-dialog, .navigation-dialog::backdrop, .navigation-dialog > .sheet {
-    transition: none;
-  }
-  .navigation-dialog > .sheet { translate: none; }
-}
 </style>

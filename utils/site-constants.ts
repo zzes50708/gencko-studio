@@ -18,8 +18,6 @@ export const SITE_SLOGAN = 'Gencko 專業守宮選育：從新手飼養教學到
 export const SITE_FOUNDER = 'Gino'
 export const SITE_FOUNDING_YEAR = '2025'
 export const SITE_FOUNDING_LOCATION = '三重，台灣'
-export const STUDIO_EVIDENCE_ID = 'studio-evidence'
-export const STUDIO_EVIDENCE_PATH = `/about#${STUDIO_EVIDENCE_ID}`
 export const STARTER_SPECIES_ID = 'guide-species'
 export const STARTER_SPECIES_PATH = `/start-here#${STARTER_SPECIES_ID}`
 
@@ -45,7 +43,6 @@ export const ORG_AT_ID = `${SITE_URL}/#organization`
 // 全站 URL 路徑（避免硬編路徑被遺漏更新）
 export const ROUTES = {
   home: '/',
-  about: '/about',
   care: '/care',
   articles: '/articles',
   genes: '/genes',

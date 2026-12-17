@@ -127,7 +127,7 @@ for (const width of [390, 1440]) {
     await ready(page)
     if (width < 768) {
       await page.locator('.bottom-nav').getByRole('button', { name: /更多/ }).click()
-      await page.getByRole('button', { name: '切換深色', exact: true }).click()
+      await page.getByRole('switch', { name: '夜間模式', exact: true }).click()
       await page.getByRole('dialog').getByRole('button', { name: '關閉', exact: true }).click()
     } else await page.locator('.theme-toggle').click()
     await expect

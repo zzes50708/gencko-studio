@@ -49,9 +49,23 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
       holdBids: null,
       holdMeta: null
     }
-    page.on('dialog', async (d) => {
-      if (d.type() !== 'confirm') state.alerts.push(d.message())
-      await (d.type() === 'confirm' ? d.accept() : d.dismiss())
+    await page.exposeFunction('reviewDialog', (message, action) => {
+      if (action === '知道了') state.alerts.push(message)
+      else state.confirmation = message
+      return !state.cancel
+    })
+    await page.addInitScript(() => {
+      let handling = false
+      new MutationObserver(async () => {
+        const dialog = document.querySelector('dialog.brand-dialog[open]')
+        const button = dialog?.querySelector('.btn-app--primary')
+        if (!button || handling) return
+        handling = true
+        const accept = await window.reviewDialog(dialog.querySelector('p').textContent, button.textContent.trim())
+        handling = false
+        if (button.isConnected && dialog.open)
+          (accept ? button : dialog.querySelector('.btn-app--secondary')).click()
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
     })
     page.on('pageerror', (e) => state.errors.push(e.message))
     await context.route('**/rest/v1/**', async (r) => {
@@ -412,7 +426,7 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
         await t.page.getByLabel('出價金額', { exact: true }).fill('500.5')
         await t.page.locator('.btn-bid').click()
         assert.equal(t.state.posts, 0)
-        assert.match(t.state.alerts.at(-1), /正整數/)
+        await expect(t.page.locator('#bid-error')).toContainText('正整數')
         return { pass: true }
       } finally {
         await t.context.close()
@@ -433,9 +447,10 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
     await run('取消確認不送出也不留下待確認請求', async () => {
       const t = await create()
       try {
-        t.page.removeAllListeners('dialog')
-        t.page.on('dialog', (d) => d.dismiss())
+        t.state.cancel = true
         await t.page.locator('.btn-bid').click()
+        await expect.poll(() => t.state.confirmation).toContain('確認出價')
+        await expect(t.page.locator('.brand-dialog[open]')).toHaveCount(0)
         assert.equal(t.state.posts, 0)
         assert.equal(
           await t.page.evaluate(
@@ -490,7 +505,12 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
         }
         await t.page.locator('.btn-bid').click()
         await settle(t)
-        await t.page.reload({ waitUntil: 'domcontentloaded' })
+        const response = await t.page.reload({ waitUntil: 'domcontentloaded' })
+        // The server cannot see browser route fixtures. Retry a failed SSR read through the UI.
+        if (response?.status() === 503) {
+          await t.page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__)
+          await t.page.getByRole('button', { name: '重試', exact: true }).click()
+        }
         await t.page.getByRole('button', { name: 'LINE 登入', exact: true }).waitFor()
         await t.page.waitForFunction(
           () =>
@@ -735,13 +755,10 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
             return null
           }
         })
-        let confirmation = ''
-        t.page.on('dialog', (d) => {
-          if (d.type() === 'confirm') confirmation = d.message()
-        })
         const button = t.page.getByRole('button', { name: '詢問直購（NT$ 600）', exact: true })
         await button.click()
-        assert.ok(confirmation.includes('不會保留個體或結束競標'))
+        await expect.poll(() => t.state.confirmation).toContain('不會保留個體或結束競標')
+        await expect(t.page.locator('.brand-dialog[open]')).toHaveCount(0)
         assert.equal(t.state.posts, 0)
         const links = await t.page.evaluate(() => window.auditOpenedLinks)
         assert.equal(links.length, 1)

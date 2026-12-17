@@ -81,7 +81,7 @@ test('種群只有 hover 放大，圓圈加大且點擊不開預覽', async ({ p
   await lens.click()
   await expect(page.getByRole('dialog', { name: '圖片預覽' })).toHaveCount(0)
   await page.mouse.move(0, 0)
-  await expect(lens.locator('.photo-lens__overlay')).toHaveCount(0)
+  await expect(lens.locator('.photo-lens__overlay')).toBeHidden()
 })
 
 test('個體主圖只有 hover 放大，點擊不開預覽也沒有放大按鈕', async ({ page }) => {

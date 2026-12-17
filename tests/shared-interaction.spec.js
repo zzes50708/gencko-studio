@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { PURCHASE_RULES } from '../utils/customer-guidance'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const readIfPresent = (path) => {
@@ -24,12 +25,35 @@ const atroposCard = read('../components/AtroposCard.vue')
 const backgroundInteractiveGrid = read('../components/BackgroundInteractiveGrid.vue')
 const hotPickTiltCard = read('../components/HomeHotPickTiltCard.vue')
 const scenarioTiltCard = read('../components/HomeScenarioTiltCard.vue')
-const homeSource = read('../pages/home.vue')
+const common = read('../assets/css/style.css')
+// 只檢查同一個開頭標籤，避免誤配到其他按鈕的屬性。
+function controls(source, name, tag = 'button') {
+  const found = [...source.matchAll(/<(button|NuxtLink|a)\b(?:[^>"']|"[^"]*"|'[^']*')*>/g)]
+    .filter(
+      (m) =>
+        m[1] === tag &&
+        m[0]
+          .match(/\sclass="([^"]+)"/)?.[1]
+          .split(/\s+/)
+          .includes(name)
+    )
+    .map((m) => m[0])
+  expect(found.length, name).toBeGreaterThan(0)
+  if (tag === 'button') for (const el of found) expect(el).toContain('type="button"')
+  return found
+}
+function appControl(source, name, tag) {
+  for (const el of controls(source, name, tag))
+    expect(el).toMatch(/\sclass="[^"]*\bbtn-app(?:\s|")/)
+}
+function segments(source, state) {
+  expect(source).toContain('class="ui-segments"')
+  for (const el of controls(source, 'segment')) expect(el).toContain(':aria-pressed="' + state)
+}
+
 const heroLabPage = read('../components/HeroLabPage.vue')
 const heroDnaGecko = read('../components/HeroDnaGecko.vue')
 const dnaGeckoParticles = read('../components/DnaGeckoParticles.vue')
-const brandServiceScene = read('../components/BrandServiceScrollScene.vue')
-const mobileParticleField = read('../components/MobileParticleField.vue')
 const nextCta = read('../components/NextCta.vue')
 const startHere = read('../pages/start-here.vue')
 const nuxtConfig = read('../nuxt.config.ts')
@@ -98,26 +122,41 @@ describe('Phase 1 共用互動元件 contract', () => {
     }
   })
 
-  it('首頁熱門個體分成兩列簡潔跑馬燈且不顯示狀態標籤', () => {
-    expect(home).toContain("import HotPicksMarquee from '~/components/home/HotPicksMarquee.vue'")
-    expect(home).toContain('class="hot-marquee-mask home-product-marquee"')
-    expect(home).toContain('class="home-product-marquee__rows"')
-    expect(home).toContain('v-for="(row, rowIndex) in hotRows"')
-    expect(hotPicksMarquee).not.toContain('hot-stamp-sold')
-    expect(hotPicksMarquee).not.toContain('hot-stamp-auction')
+  it('共用樣式提供鍵盤焦點、44px 操作區、精準游標限定及減少動態', () => {
+    expect(nuxtConfig).toContain('~/assets/css/style.css')
+    expect(common).toContain('--control-min-height: 44px')
+    expect(common).toMatch(/\.btn-app\s*\{[^}]*min-height:\s*var\(--control-min-height\)/)
+    expect(common).toMatch(
+      /\.ui-segments > button\s*\{[^}]*min-height:\s*var\(--control-min-height\)/
+    )
+    expect(common).toMatch(/:focus-visible\s*\{\s*outline:\s*var\(--focus-ring\)/)
+    expect(common).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*html[^}]+}\s*\*,\s*\*::before,\s*\*::after\s*\{[^}]*animation-duration: 0.01ms !important[^}]*transition-duration: 0.01ms !important/
+    )
+    expect(common).toMatch(
+      /@media \(min-width: 768px\) and \(hover: hover\) and \(pointer: fine\)\s*\{[\s\S]*?@media \(prefers-reduced-motion: no-preference\)[\s\S]*?\.ui-card:is\([^{}]*:hover/
+    )
   })
 
-  it('選購與種群型錄維持直角商品卡，Footer 配色跟隨日夜主題', () => {
-    // 選購頁已改由 shopping-ux.spec.ts 驗證實際互動與布局。
-    for (const source of [breeders]) {
-      expect(source).toMatch(
-        /:deep\(\.photo-grid \.flip-card\),[\s\S]*?:deep\(\.photo-grid \.slim-body\)\s*\{[\s\S]*?border-radius:\s*0 !important/
-      )
-    }
+  it('服務首頁熱門精選自動翻頁，允許暫停及手動切換', () => {
+    expect(home).toContain('aria-roledescription="輪播"')
+    expect(home).toContain('@click="paused = !paused"')
+    for (const label of ['上一組個體', '下一組個體'])
+      expect(home).toContain('aria-label="' + label + '"')
+    expect(home).toMatch(
+      /watch\(\[autoPlay, spread\][^{}]*\{\s*if \(!active\) return\s*const timer = setTimeout\(\(\) => flip\(1\), 5000\)\s*cleanup\(\(\) => clearTimeout\(timer\)\)/
+    )
+    expect(controls(home, 'specimen', 'NuxtLink')[0]).toContain('no-prefetch')
+    expect(home).not.toMatch(/hot-stamp-(sold|auction)/)
+  })
+
+  it('種群型錄使用直角照片，Footer 配色跟隨日夜主題', () => {
+    expect(breeders).toMatch(/\.breeder-photo-card\s*\{[^}]*border-radius:\s*0;/)
+
     expect(footer).toMatch(/\.site-footer\s*\{[\s\S]*?background:\s*var\(--bg-dark\)/)
     expect(footer).toMatch(/\.site-footer\s*\{[\s\S]*?border-top:\s*1px solid var\(--bd\)/)
     expect(footer).toMatch(
-      /@media\s*\(max-width:\s*960px\)[\s\S]*?\.footer-inner\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/
+      /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.footer-inner\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/
     )
     expect(footer).toMatch(
       /@media\s*\(max-width:\s*640px\)[\s\S]*?\.footer-navigation\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/
@@ -151,26 +190,35 @@ describe('Phase 1 共用互動元件 contract', () => {
     )
   })
 
-  it('互動背景與 About 3D 同時要求桌機寬度及 fine pointer', () => {
+  it('互動背景要求桌機寬度及 fine pointer', () => {
     const desktopFinePointerQuery =
       "useMediaQuery('(min-width: 768px) and (hover: hover) and (pointer: fine)')"
     expect(backgroundInteractiveGrid).toContain(desktopFinePointerQuery)
-    expect(brandServiceScene).toContain(desktopFinePointerQuery)
   })
 
-  it('首頁熱門卡片手機不使用 3D 傾斜或常駐 will-change', () => {
-    expect(homeSource).toMatch(
-      /:deep\(\.hot-card-wrap\)\s*\{[\s\S]*?transform:\s*scale\(var\(--hot-card-scale,\s*0\.88\)\)\s*!important;[\s\S]*?will-change:\s*auto/
-    )
-    expect(homeSource).toMatch(
-      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?:deep\(\.hot-card-wrap\)\s*\{[\s\S]*?rotateY\(-26deg\)[\s\S]*?will-change:\s*transform/
-    )
+  it('精選在觸摸、聚焦、離開畫面、減少動態及手動暫停時停止', () => {
+    const condition = home.slice(home.indexOf('const autoPlay ='), home.indexOf('const upcoming ='))
+    for (const term of [
+      'total.value > 1',
+      '!reducedMotion.value',
+      '!paused.value',
+      'inView.value',
+      "visibility.value === 'visible'",
+      '!focused.value',
+      '!(canHover.value && hovering.value)',
+      '!touching.value',
+      '!isSwiping.value'
+    ])
+      expect(condition).toContain(term)
+    expect(home).toContain('@touchcancel.passive="touching = false"')
+    expect(home).not.toMatch(/rotate[XY]\(|will-change:\s*transform/)
   })
 
-  it('首頁最新文章顯示四篇並使用四欄桌機排版', () => {
-    expect(homeSource).toContain('articlesList.slice(0, 4)')
-    expect(homeSource).toMatch(
-      /\.article-grid\s*\{\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/
+  it('最新文章顯示四篇，桌機雙欄及手機單欄', () => {
+    expect(controls(home, 'story', 'NuxtLink')[0]).toContain('articlesList.slice(0, 4)')
+    expect(home).toMatch(/\.stories\s*\{[^}]*grid-template-columns:\s*1.08fr 1fr/)
+    expect(home).toMatch(
+      /@media \(max-width: 767px\)[\s\S]*?\.stories,\s*\.handoff\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/
     )
   })
 
@@ -179,8 +227,8 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(scenarioTiltCard).toContain(':focus-visible')
   })
 
-  it('Hero Lab 與品牌場景的共享入口不會預取 /home 或 /shop payload', () => {
-    for (const source of [heroLabPage, brandServiceScene]) {
+  it('Hero Lab 入口不會預取 /home 或 /shop payload', () => {
+    for (const source of [heroLabPage]) {
       const links = [...source.matchAll(/<NuxtLink\b[\s\S]*?>/g)].map((match) => match[0])
       expect(links.length).toBeGreaterThan(0)
       for (const link of links) expect(link).toContain('no-prefetch')
@@ -204,40 +252,37 @@ describe('Phase 1 共用互動元件 contract', () => {
 
   it('Health 互動按鈕明確避免送出，觸控端停用 hover 位移並支援 reduced-motion', () => {
     expect(health).toMatch(/<button\s+type="button"\s+class="h-entry-card/)
-    expect(health).toMatch(/<button[\s\S]*?type="button"[\s\S]*?class="h-q-next-btn"/)
-    expect(health).toContain('<button type="button" class="h-reset-btn"')
-    expect(health).toMatch(/<button[\s\S]*?type="button"[\s\S]*?class="h-submit-btn"/)
-    expect(health).toContain('<button type="button" class="h-copy-btn"')
+    for (const name of ['h-q-next-btn', 'h-reset-btn', 'h-submit-btn', 'h-copy-btn']) {
+      const button = [...health.matchAll(/<button\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/g)]
+        .map(([tag]) => tag)
+        .find((tag) => tag.includes('class="' + name + ' '))
+      expect(button, name).toContain('type="button"')
+    }
     expect(health).toContain('role="progressbar"')
     expect(health).toContain(':aria-valuenow="Math.round(progress)"')
     expect(health).toContain(':aria-pressed="isSelected(q.id, opt.id)"')
     expect(health).toContain('class="h-result" aria-live="polite"')
     expect(health).toMatch(
-      /@media\s*\(hover:\s*none\),\s*\(pointer:\s*coarse\),\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.h-entry-card:hover[\s\S]*?transform:\s*none[\s\S]*?\.h-q-opt:hover[\s\S]*?transform:\s*none/
+      /@media \(min-width: 768px\) and \(hover: hover\) and \(pointer: fine\) and \(prefers-reduced-motion: no-preference\)[\s\S]*?\.h-entry-card:hover/
     )
-    expect(health).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.h-entry-card,[\s\S]*?\.h-q-card,[\s\S]*?transition:\s*none/
-    )
+    expect(health).toMatch(/\.h-q-opt\s*\{[^}]*min-height: 60px/)
+    expect(health).not.toContain('.h-q-opt:hover')
   })
 
   it('Hospital 展開列與收藏操作具備鍵盤語意及觸控尺寸', () => {
-    expect(hospital).toContain('class="hosp-header-toggle"')
+    expect(hospital).toContain('class="hosp-header-toggle ui-press ui-compact"')
     expect(hospital).toContain(':aria-controls="`hosp-details-${h.id}`"')
     expect(hospital).toContain(':id="`hosp-details-${h.id}`"')
-    expect(hospital).toMatch(
-      /<button\s+type="button"[\s\S]*?class="fav-btn hosp-fav-btn"[\s\S]*?aria-label=/
+    expect(controls(hospital, 'hosp-header-toggle')[0]).toContain(
+      ':aria-expanded="isHospExpanded(h.id)"'
     )
-    expect(hospital).toMatch(
-      /\.hosp-header-toggle\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/
-    )
-    expect(hospital).toMatch(/\.hosp-fav-btn\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
-    expect(hospital).toMatch(
-      /\.hosp-fav-btn\.active\s*\{[\s\S]*?background:\s*rgba\(233, 30, 99, 0\.08\)[\s\S]*?color:\s*#e91e63/
-    )
-    expect(hospital).toMatch(/\.hosp-link\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
-    expect(hospital).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.hosp-details\s*\{[\s\S]*?animation:\s*none/
-    )
+    const favorite = controls(hospital, 'hosp-fav-btn')[0]
+    expect(favorite).toContain(':aria-pressed="hospWishlist.includes(h.id)"')
+    expect(favorite).toContain(':aria-label=')
+    expect(hospital).toMatch(/\.hosp-header-toggle\s*\{[^}]*min-height: 54px/)
+    expect(hospital).toMatch(/\.hosp-fav-btn\s*\{[^}]*width: 44px;[^}]*height: 44px/)
+    expect(hospital).toMatch(/\.hosp-fav-btn\.active\s*\{[^}]*color: var\(--pri\)/)
+    expect(hospital).toMatch(/\.hosp-link\s*\{[^}]*min-height: var\(--control-min-height\)/)
   })
 
   it('Auction 列表使用可鍵盤操作的 no-prefetch 連結卡片，並限制 hover 動畫於 fine pointer', () => {
@@ -245,23 +290,16 @@ describe('Phase 1 共用互動元件 contract', () => {
       /<NuxtLink[\s\S]*?no-prefetch[\s\S]*?:to="`\/auction\/\$\{item\.id\}`"[\s\S]*?class="auction-card(?:\s+[^\"]*)?"/
     )
     expect(auctionIndex).not.toMatch(/class="auction-card(?:\s+[^\"]*)?"\s+@click=/)
-    expect(auctionIndex).toMatch(
-      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.auction-card:hover/
-    )
-    expect(auctionIndex).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.auction-card\s*\{[\s\S]*?transition:\s*none/
-    )
+    expect(controls(auctionIndex, 'auction-card', 'NuxtLink')[0]).toContain('ui-card')
   })
 
   it('Auction 列表保留 mobile 掃讀脈絡、倒數語意與鍵盤 focus', () => {
-    expect(auctionIndex).toContain('class="auction-mobile-heading"')
-    expect(auctionIndex).toContain('class="auction-mobile-desc"')
+    expect(auctionIndex).toContain('<h1>線上競標</h1>')
+    expect(auctionIndex).toContain(':aria-pressed="phase === tab.id"')
+
     expect(auctionIndex).toMatch(/class="status-badge"[^>]*role="status"/)
     expect(auctionIndex).toMatch(/class="countdown"[^>]*role="timer"/)
-    expect(auctionIndex).toMatch(/\.auction-card:focus-visible\s*\{[\s\S]*?outline:/)
-    expect(auctionIndex).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.countdown\.ending-soon\s*\{[\s\S]*?animation:\s*none/
-    )
+    expect(auctionIndex).toContain('aria-label="競標剩餘時間"')
   })
 
   it('Auction 詳情操作具備明確 button type、44px 控制高度與觸控動畫降級', () => {
@@ -275,27 +313,21 @@ describe('Phase 1 共用互動元件 contract', () => {
       'btn-login-google',
       'btn-close-promo'
     ]) {
-      expect(auctionDetail).toMatch(
-        new RegExp(`<button[\\s\\S]*?type="button"[\\s\\S]*?class="[^"\\n]*${className}`)
-      )
+      appControl(auctionDetail, className)
     }
-    expect(auctionDetail).toMatch(/\.btn-bid\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
-    expect(auctionDetail).toMatch(
-      /@media\s*\(hover:\s*none\),\s*\(pointer:\s*coarse\),\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.btn-bid:hover[\s\S]*?transform:\s*none/
-    )
-    expect(auctionDetail).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.promo-modal-content\s*\{[\s\S]*?animation:\s*none/
-    )
+    appControl(auctionDetail, 'btn-login-line')
   })
 
   it('Auction 詳情圖片與宣傳 Modal 具備可鍵盤操作的 focus contract', () => {
     expect(auctionDetail).toMatch(
       /<button\s+type="button"[\s\S]*?class="main-img"[\s\S]*?aria-label=/
     )
-    expect(auctionDetail).toMatch(/\.main-img:focus-visible\s*\{[\s\S]*?outline:/)
+    expect(controls(auctionDetail, 'main-img')[0]).toContain('aria-label=')
     expect(auctionDetail).toMatch(/<dialog\b[^>]*aria-labelledby="promo-dialog-title"/)
     expect(auctionDetail).toContain('@cancel.prevent="closePromo"')
-    expect(auctionDetail).toContain("useHistoryModal('auction-promo')")
+    expect(auctionDetail).toContain(
+      "useHistoryModal('auction-promo', () => Boolean(generatedImage.value))"
+    )
     expect(auctionDetail).toContain('promoTriggerEl')
   })
 
@@ -334,31 +366,22 @@ describe('Phase 1 共用互動元件 contract', () => {
     )
   })
 
-  it('Breeders 物種與性別篩選具備共用觸控高度及 reduced-motion', () => {
-    expect(breeders).toMatch(/\.tab\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
-    expect(breeders).toMatch(/\.g-btn\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
-    expect(breeders).toMatch(
-      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.g-btn:hover/
-    )
-    expect(breeders).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.tab,[\s\S]*?\.g-btn\s*\{[\s\S]*?transition:\s*none/
-    )
+  it('Breeders 物種與基因篩選具備共用觸控高度及 reduced-motion', () => {
+    segments(breeders, 'breederSp === sp')
+    appControl(breeders, 'btn-app--toggle')
+    expect(breeders).toContain(':aria-pressed="selectedGene === gene"')
   })
 
-  it('Breeders 使用純圖片型錄，物種 tabs 具備狀態語意與響應式欄數', () => {
-    expect(breeders).toMatch(
-      /<button\s+type="button"\s+class="tab"[\s\S]*?:aria-pressed="breederSp === '豹紋守宮'"/
-    )
-    expect(breeders).toMatch(
-      /<button\s+type="button"\s+class="tab"[\s\S]*?:aria-pressed="breederSp === '肥尾守宮'"/
-    )
-    expect(breeders).toContain('class="breeders-mobile-heading"')
+  it('Breeders 物種與基因篩選搭配響應式照片型錄', () => {
+    expect(breeders).toContain("v-for=\"sp in ['豹紋守宮', '肥尾守宮']\"")
+    expect(breeders).toContain('<h1>核心種群</h1>')
+
     expect(breeders).not.toContain('<ShopFlipCard')
     expect(breeders).not.toContain('`/product/${i.ID}`')
     expect(breeders).toContain('class="breeder-photo-card"')
-    expect(breeders).toContain('class="breeder-morph"')
-    expect(breeders).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
-    expect(breeders).toContain('grid-template-columns: repeat(3, minmax(0, 1fr)) !important')
+    expect(breeders).toContain('class="breeder-caption"')
+    for (const cols of [2, 3, 4, 5])
+      expect(breeders).toContain('grid-template-columns: repeat(' + cols + ', minmax(0, 1fr))')
   })
 
   it('Product 詳情照片不再導向證書，操作按鈕明確避免送出', () => {
@@ -382,7 +405,7 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(productDetail).toMatch(
       /<button[\s\S]*?type="button"[\s\S]*?class="[^"\n]*\bbtn-wishlist\b[^"\n]*"[\s\S]*?:aria-pressed="isWishlisted"/
     )
-    expect(productDetail).toMatch(/:is\(a, button, summary\):focus-visible\s*\{[\s\S]*?outline:/)
+    appControl(productDetail, 'btn-wishlist')
   })
 
   it('Product 宣傳圖卡 Modal 具備 dialog 語意與 focus 還原', () => {
@@ -396,65 +419,41 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(compare).toMatch(
       /<button[\s\S]*?type="button"[\s\S]*?class="[^"\n]*\bremove-btn\b[^"\n]*"[\s\S]*?aria-label=/
     )
-    for (const className of ['clear-all-btn', 'remove-btn', 'btn-action']) {
-      expect(compare).toMatch(
-        new RegExp(`\\.${className}\\s*\\{[\\s\\S]*?min-height:\\s*var\\(--control-min-height\\)`)
-      )
-    }
-    expect(compare).toMatch(
-      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.btn-action:hover/
-    )
-    expect(compare).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.btn-action[\s\S]*?transition:\s*none/
-    )
+    appControl(compare, 'clear-all-btn')
+    appControl(compare, 'remove-btn')
+    appControl(compare, 'btn-action', 'NuxtLink')
   })
 
   it('Identity PDF 操作保留原生按鈕、觸控尺寸與焦點', () => {
     expect(identity).toMatch(
-      /<button[\s\S]*?type="button"[\s\S]*?class="act-btn"[\s\S]*?aria-label="儲存個體證書為 PDF"/
+      /<button[\s\S]*?type="button"[\s\S]*?class="act-btn btn-app btn-app--secondary"[\s\S]*?aria-label="儲存個體證書為 PDF"/
     )
-    expect(identity).toMatch(/\.act-btn\s*\{[\s\S]*?min-height:\s*44px/)
-    expect(identity).toContain('.act-btn:focus-visible')
+    appControl(identity, 'act-btn')
+
     expect(identity).toContain('window.print()')
   })
 
   it('Articles 列表篩選使用原生 button、狀態屬性與共用觸控尺寸', () => {
     expect(articlesIndex).not.toContain('role="button"')
-    expect(articlesIndex).toMatch(
-      /<button\s+v-for="cat in categoryOptions"[\s\S]*?type="button"[\s\S]*?class="nav-chip"[\s\S]*?:aria-pressed=/
-    )
+    for (const [name, state] of [
+      ['nav-chip', 'artCat === cat.value'],
+      ['q-tag', 'searchQuery === t']
+    ]) {
+      appControl(articlesIndex, name)
+      expect(controls(articlesIndex, name)[0]).toContain(':aria-pressed="' + state + '"')
+    }
     expect(articlesIndex).toMatch(
       /const categoryOptions = computed\([\s\S]*?new Set\([\s\S]*?article\.Category[\s\S]*?options\.push/
     )
-    expect(articlesIndex).toMatch(
-      /@media\s*\(max-width:\s*539px\)\s*\{[\s\S]*?\.article-group-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/
-    )
-    expect(articlesIndex).toMatch(
-      /<button\s+v-for="t in popularTags"[\s\S]*?type="button"[\s\S]*?class="q-tag"[\s\S]*?:aria-pressed=/
-    )
-    expect(articlesIndex).toMatch(
-      /\.clear-btn\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/
-    )
-    expect(articlesIndex).toMatch(
-      /\.nav-chip\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/
-    )
-    expect(articlesIndex).toMatch(/\.q-tag\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
-    expect(articlesIndex).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.nav-chip,[\s\S]*?\.q-tag/
-    )
+    expect(articlesIndex).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
   })
 
-  it('Genes 列表分段與基因卡片具備狀態、44px 尺寸及 fine-pointer hover 降級', () => {
-    expect(genesIndex).toMatch(/<button\s+type="button"\s+class="segment"[\s\S]*?:aria-pressed=/)
-    expect(genesIndex).toMatch(/\.segment\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/)
+  it('Genes 列表分段具備狀態，基因卡片連結編碼並限制 hover', () => {
+    segments(genesIndex, 'geneSpecies === ')
+    expect(controls(genesIndex, 'gene-btn-item', 'NuxtLink')[0]).toContain('ui-card')
+    expect(genesIndex).toContain(':to="`/genes/${encodeURIComponent(g)}`"')
     expect(genesIndex).toMatch(
-      /\.gene-btn-item\s*\{[\s\S]*?min-height:\s*var\(--control-min-height\)/
-    )
-    expect(genesIndex).toMatch(
-      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.gene-btn-item:hover/
-    )
-    expect(genesIndex).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.gene-btn-item[\s\S]*?transition:\s*none/
+      /@media \(min-width: 768px\) and \(hover: hover\) and \(pointer: fine\)\s*\{[^{}]*\.gene-btn-item:hover/
     )
   })
 
@@ -466,109 +465,83 @@ describe('Phase 1 共用互動元件 contract', () => {
     expect(genesDetail).toContain('geneData.value?.Name === geneName.value')
     expect(genesDetail).toMatch(/const isHydrated = ref\(false\)/)
     expect(genesDetail).toContain('v-if="isHydrated && pending"')
-    expect(genesDetail).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.loader[\s\S]*?animation:\s*none/
-    )
+    expect(genesDetail).toContain('class="loader"')
+
     expect(genesDetail).not.toContain('查完詞條，接著模擬配對')
     expect(genesDetail).toContain('<span class="warn-text">{{ geneWarningText }}</span>')
-    expect(genesDetail).toMatch(
-      /\.warn-box\s*\{[\s\S]*?max-width:\s*100%[\s\S]*?grid-template-columns:\s*auto minmax\(0,\s*1fr\)[\s\S]*?overflow:\s*hidden/
-    )
-    expect(genesDetail).toMatch(
-      /\.warn-text\s*\{[\s\S]*?white-space:\s*pre-line[\s\S]*?overflow-wrap:\s*anywhere/
-    )
+    expect(genesDetail).toMatch(/\.folio\s*\{[^}]*overflow-wrap: anywhere/)
+    expect(genesDetail).toMatch(/\.warn-text\s*\{[^}]*white-space: pre-line/)
   })
 
-  it('新手三步使用共用按鈕樣式並提供錨點焦點', () => {
+  it('新手三步使用共用按鈕連往評估、照護及醫院', () => {
     expect(startHere).toContain('aria-label="飼養準備三步"')
     expect(startHere).toContain('<ContentPreparationChecklist />')
     expect(startHere + starterSpecies).not.toMatch(/<details|<summary|href="#|:href="`#/)
-    expect(startHere).toMatch(/\.starter-step:focus-visible\s*\{[\s\S]*?outline:/)
+    for (const to of ['/qs', '/care', '/health', '/hospital'])
+      expect(
+        controls(startHere, 'btn-app', 'NuxtLink').some((el) => el.includes('to="' + to + '"'))
+      ).toBe(true)
   })
 
   it('舊物種頁固定轉到比較錨點，照護提示沿用品牌連結', () => {
-    expect(nuxtConfig).toContain("'/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } }")
-    expect(nuxtConfig).toContain("'/why-gencko': { redirect: { to: STUDIO_EVIDENCE_PATH, statusCode: 301 } }")
-    for (const page of ['guide', 'why-gencko', 'stories']) {
+    expect(nuxtConfig).toContain(
+      "'/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } }"
+    )
+    expect(nuxtConfig).toContain(
+      "'/why-gencko': { redirect: { to: '/buying-guide', statusCode: 301 } }"
+    )
+    for (const page of ['guide', 'why-gencko', 'stories', 'about']) {
       expect(readIfPresent(`../pages/${page}.vue`)).toBe('')
     }
-    expect(care).toContain(':to="STARTER_SPECIES_PATH" class="btn-app btn-app--text"')
+    expect(
+      controls(care, 'btn-app--text', 'NuxtLink').some((el) =>
+        el.includes(':to="STARTER_SPECIES_PATH"')
+      )
+    ).toBe(true)
   })
 
   it('內容直接呈現，保留原有文章章節列與 FAQ 問答操作', () => {
     for (const page of [buyingGuide, care, qs, genesDetail, articlesDetail]) {
-      expect(page).not.toMatch(/<details\b|<summary\b|href="#/)
+      expect(page).not.toMatch(/<details\b|<summary\b/)
     }
+    const policy = read('../components/content/PurchasePolicy.vue')
+    expect(buyingGuide).toContain('<ContentPurchasePolicy')
+    expect(policy).toContain('v-for="rule in PURCHASE_RULES" :id="rule.id"')
+    const targets = [...buyingGuide.matchAll(/href="#([^"]+)"/g)].map((m) => m[1])
+    expect(new Set(targets)).toEqual(new Set(['reservation', 'delivery', 'unboxing']))
+    for (const id of targets)
+      expect(PURCHASE_RULES.filter((rule) => rule.id === id)).toHaveLength(1)
+
     expect(articlesDetail).toContain('aria-label="文章章節"')
     expect(articlesDetail).not.toContain('reader-chapter-shortcuts')
     expect(faq).toContain('aria-expanded')
-  })
-
-  it('About 場景在手機不 mount 高耗能 canvas，Observer 僅使用 touch', () => {
-    expect(brandServiceScene).toMatch(
-      /<TresCanvas\s+v-if="isDesktop"[\s\S]*?<\/TresCanvas>[\s\S]*?stage-mobile-fallback/
-    )
-    expect(brandServiceScene).toMatch(
-      /<MatrixGeneRain\s+v-if="isDesktop && geneFxActive"[\s\S]*?:enabled="geneFxActive"/
-    )
-    expect(brandServiceScene).toContain("type: isDesktop.value ? 'wheel,pointer' : 'touch'")
-  })
-
-  it('About mobile fallback 顯示輕量 CSS 粒子，不依賴 Canvas 或滑鼠事件', () => {
-    expect(brandServiceScene).toMatch(
-      /<div v-else class="stage-mobile-fallback"[\s\S]*?<MobileParticleField\s*\/>/
-    )
-    expect(mobileParticleField).toMatch(/v-for=/)
-    expect(mobileParticleField).toContain('mobile-particle-field')
-    expect(mobileParticleField).toContain('pointer-events: none')
-    expect(mobileParticleField).toContain('@keyframes mobile-particle-float')
-    expect(mobileParticleField).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?animation:\s*none/
-    )
-    expect(mobileParticleField).not.toMatch(/mousemove|mouseenter|mouseleave|requestAnimationFrame/)
   })
 
   it('Care 所有按鈕明確避免送出，主要錨點與文章控制具備 44px 及動效降級', () => {
     const buttons = [...care.matchAll(/<button\b[\s\S]*?>/g)].map((match) => match[0])
     expect(buttons.length).toBeGreaterThan(0)
     for (const button of buttons) expect(button).toContain('type="button"')
-    for (const className of ['care-stat-card', 'care-anchor-btn', 'care-chip', 'care-toggle-btn']) {
-      expect(care).toMatch(
-        new RegExp(`\\.${className}\\s*\\{[\\s\\S]*?min-height:\\s*var\\(--control-min-height\\)`)
-      )
-    }
-    expect(care).toContain('.care-stat-card:focus-visible')
-    expect(care).toContain('outline: 3px solid var(--pri)')
+    segments(care, 'selectedSpecies === key')
+    appControl(care, 'care-chip')
     expect(care).not.toContain('showSpeciesCompare')
     expect(care).not.toContain('class="care-faq-list"')
-    expect(care).toMatch(
-      /@media\s*\(min-width:\s*768px\)\s*and\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.care-stat-card:hover/
-    )
-    expect(care).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.care-stat-card,[\s\S]*?\.care-chip/
-    )
   })
 
   it('QS 問卷與結果控制明確避免送出，具備 44px、focus、fine-pointer hover 與 reduced-motion', () => {
     const buttons = [...qs.matchAll(/<button\b[\s\S]*?>/g)].map((match) => match[0])
     expect(buttons.length).toBeGreaterThan(0)
     for (const button of buttons) expect(button).toContain('type="button"')
-    for (const className of ['qs-option-btn', 'qs-nav-btn', 'qs-reset-btn']) {
-      expect(qs).toMatch(
-        new RegExp(`\\.${className}\\s*\\{[\\s\\S]*?min-height:\\s*var\\(--control-min-height\\)`)
-      )
-    }
-    expect(qs).toMatch(
-      /\.(qs-option-btn|qs-nav-btn|qs-reset-btn):focus-visible\s*\{[\s\S]*?outline:/
-    )
+    appControl(qs, 'qs-nav-btn')
+    appControl(qs, 'qs-reset-btn')
+    expect(qs).toMatch(/\.qs-option-btn\s*\{[^}]*min-height: 64px/)
+
     expect(qs).toMatch(/<button[^>]+class="btn-app btn-app--text"[^>]*>\s*修改這題/)
-    expect(qs).toMatch(/<NuxtLink[^>]+class="btn-app btn-app--primary"[^>]*>\s*\{\{ nextAction.text/)
+    expect(qs).toMatch(
+      /<NuxtLink[^>]+class="btn-app btn-app--primary"[^>]*>\s*\{\{ nextAction.text/
+    )
     expect(qs).toContain(':aria-pressed="selectedOptionId === opt.id"')
     expect(qs).toMatch(
-      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*?\.qs-option-btn:hover/
-    )
-    expect(qs).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.qs-option-btn,[\s\S]*?\.qs-reset-btn/
+      /@media \(min-width: 768px\) and \(hover: hover\) and \(pointer: fine\)\s*\{[^{}]*\.qs-option-btn:hover/
     )
   })
 

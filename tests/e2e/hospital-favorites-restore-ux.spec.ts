@@ -78,7 +78,9 @@ test('新增收藏在整頁重新載入後仍保留', async ({ page }) => {
 test('全形關鍵字可搜尋半形院名與門牌', async ({ page }) => {
   await openHospital(page)
   await page
-    .getByRole('searchbox', { name: '搜尋醫院名稱或地址', exact: true })
+    .getByRole('combobox', { name: '在地圖搜尋醫院或地標', exact: true })
     .fill('ＡＢＣ １００')
+  await expect(page.locator('#hospital-search-suggestions option')).toHaveAttribute('value', 'ABC 動物醫院')
+  await page.getByRole('button', { name: '搜尋', exact: true }).click()
   await expect(page.locator('.hosp-card')).toHaveCount(1)
 })
