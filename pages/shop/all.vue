@@ -177,7 +177,16 @@ const itemListSchema = computed(() => {
     store.inventoryLoaded,
     Boolean(store.dataError)
   )
-  return catalogSchema(forSaleItems || [], catalogSpecies.value, hideCatalogPrice.value)
+  // 清單只引用詳情頁的商品識別碼，避免重複嵌入整份價格與交易資訊。
+  const list = catalogSchema(forSaleItems || [], catalogSpecies.value, hideCatalogPrice.value)
+  if (!list) return undefined
+  return {
+    ...list,
+    itemListElement: list.itemListElement.map(({ item, ...entry }) => ({
+      ...entry,
+      item: { '@id': item['@id'] }
+    }))
+  }
 })
 
 const shopBreadcrumbLd = getBreadcrumb(getBreadcrumbForPath('/shop/all'))
@@ -321,18 +330,8 @@ const catalogOptions = (filters) => ({
   onlyHistory: showOnlyHistory.value,
   auctions: store.auctionList || []
 })
-const inventoryForDisplay = computed(
-  () =>
-    selectCatalogSnapshot(
-      ssrForSale.value,
-      Boolean(ssrCatalogError.value),
-      store.inv,
-      store.inventoryLoaded,
-      Boolean(store.dataError)
-    ) || []
-)
 const allMatches = computed(() =>
-  filterShopItems(inventoryForDisplay.value, catalogOptions(fil.value)).filter((item) =>
+  filterShopItems(store.inv || [], catalogOptions(fil.value)).filter((item) =>
     matchesShopCategory(item, sp.value, catalogGroup.value, published.document.value.groups)
   )
 )
@@ -349,7 +348,7 @@ useEmptySearchAnalytics(
 const morphOptions = computed(() => {
   const counts = new Map()
   // 清單依目前物種與上架狀態產生，不受已選品系或其他條件縮限。
-  for (const item of filterShopItems(inventoryForDisplay.value, {
+  for (const item of filterShopItems(store.inv || [], {
     species: catalogSpecies.value,
     filters: { ...createShopFilters(), stock: fil.value.stock, sold: fil.value.sold }
   })) {

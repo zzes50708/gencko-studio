@@ -35,11 +35,37 @@ test('手機停用 JavaScript 仍可前往首頁，型錄骨架照片保持正�
     await page.goto('/shop/all', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.sk-card--catalog')).toHaveCount(8)
     await expect(page.locator('.catalog-sidebar')).not.toHaveAttribute('open')
-    const box = await page.locator('.sk-card--catalog .sk-img').first().boundingBox()
-    expect(Math.abs(box!.width - box!.height)).toBeLessThan(1)
+    await expect(page.locator('.sk-card--catalog').first()).toBeHidden()
+    await expect(page.locator('noscript a[href^="/product/"]').first()).toBeVisible()
   } finally {
     await context.close()
   }
+
+  // 啟用腳本且庫存仍在讀取時，檢查實際顯示的載入骨架。
+  await page.setViewportSize({ width: 390, height: 844 })
+  let resume!: () => void
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await page.route(
+    '**/rest/v1/*animals**',
+    async (route) => {
+      await pending
+      await route.fallback()
+    },
+    { times: 1 }
+  )
+  try {
+    await page.goto('/shop/all', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.sk-card--catalog')).toHaveCount(8)
+    const photo = page.locator('.sk-card--catalog .sk-img').first()
+    await expect(photo).toBeVisible()
+    const box = await photo.boundingBox()
+    expect(Math.abs(box!.width - box!.height)).toBeLessThan(1)
+  } finally {
+    resume()
+  }
+  await expect(page.locator('.catalog-card-photo img')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/shop/all', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.catalog-sidebar')).toHaveAttribute('open')

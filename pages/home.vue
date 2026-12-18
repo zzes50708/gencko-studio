@@ -47,12 +47,16 @@ const [featured] = await Promise.all([
         ImageURL: row.image_url
       }))
     },
-    { timeout: 2500 }
+    { lazy: true, timeout: 2500 }
   ),
-  useAsyncData('published-articles-ready', async () => {
-    await store.loadArticles()
-    return true
-  })
+  useAsyncData(
+    'published-articles-ready',
+    async () => {
+      await store.loadArticles()
+      return true
+    },
+    { lazy: true }
+  )
 ])
 
 useHead({
