@@ -2,6 +2,7 @@
 import EditionSurface from '~/components/home/EditionSurface.vue'
 // 原本首頁內容已搬到 /home（保留舊首頁供導覽使用）
 import {
+  useInterval,
   useMediaQuery,
   useSwipe,
   useDocumentVisibility,
@@ -17,16 +18,42 @@ import HomeBrandBridge from '~/components/home/HomeBrandBridge.vue'
 import HomeToolShowcase from '~/components/home/HomeToolShowcase.vue'
 import { auctionState } from '~/utils/auction-presentation'
 import { recentArticles } from '~/utils/recent-articles'
-import { getWebPage, GECKO_TAXONS } from '~/utils/seo-schemas'
+import { getBreadcrumb, getBreadcrumbForPath, getWebPage, GECKO_TAXONS } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { seoDate } from '~/utils/seo-head'
 
 const store = useMainStore()
 // 與文章列表共用已公開摘要及載入狀態，SSR 即提供可閱讀、可點擊的文章。
-await useAsyncData('published-articles-ready', async () => {
-  await store.loadArticles()
-  return true
-})
+const client = useSupabaseClient()
+const [featured] = await Promise.all([
+  useAsyncData(
+    'home-featured',
+    async (_, { signal }) => {
+      if (store.inventoryLoaded) return []
+      const { data, error } = await client
+        .from('site_public_animals')
+        .select('id,species,morph,image_url,created_at')
+        .eq('is_hot', true)
+        .eq('status', 'ForSale')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .limit(40)
+        .abortSignal(signal)
+      if (error) throw error
+      return data.map((row) => ({
+        ID: row.id,
+        Species: row.species,
+        Morph: row.morph,
+        ImageURL: row.image_url
+      }))
+    },
+    { timeout: 2500 }
+  ),
+  useAsyncData('published-articles-ready', async () => {
+    await store.loadArticles()
+    return true
+  })
+])
 
 useHead({
   title: 'GENCKO專業守宮選育工作室｜豹紋、肥尾守宮選購與新手飼養輔助',
@@ -54,11 +81,19 @@ useHead({
 
 // 透過 Pinia Store 取得資料
 const loading = computed(() => store.loading)
-const hotList = computed(() => store.hotList)
+const hotList = computed(() =>
+  store.inventoryLoaded
+    ? store.hotList.filter((item) => item.Status === 'ForSale')
+    : featured.data.value || []
+)
 const articlesList = computed(() => recentArticles(store.articlesList))
 const publishedArticles = computed(() => articlesList.value.filter((a) => a.Status === 'Published'))
 useHead(() => ({
   script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: serializeJsonLd(getBreadcrumb(getBreadcrumbForPath('/home')))
+    },
     {
       key: 'home-page-schema',
       type: 'application/ld+json',
@@ -89,8 +124,11 @@ useHead(() => ({
   ]
 }))
 const auctionList = computed(() => store.auctionList)
+const auctionTick = useInterval(1000)
+
 const hasActiveAuction = computed(() => {
   if (!auctionList.value || auctionList.value.length === 0) return false
+  void auctionTick.value
   return auctionList.value.some((a) => auctionState(a, store.auctionNow()).status === 'active')
 })
 
@@ -178,6 +216,7 @@ watch(gallery, () => {
 </script>
 <template>
   <EditionSurface class="studio-edition">
+    <StockUpdate />
     <StudioCover :has-active-auction="hasActiveAuction" />
     <section class="collection" aria-roledescription="輪播" aria-labelledby="hot-picks-title">
       <header class="chapter">
@@ -219,9 +258,19 @@ watch(gallery, () => {
             </svg>
           </button>
         </div>
-        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--text">查看商店 <span aria-hidden="true">↗</span></NuxtLink>
+        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--text">
+          查看商店
+          <span aria-hidden="true">↗</span>
+        </NuxtLink>
       </header>
-      <div v-if="loading && !hotList.length" role="status" class="wait">正在載入精選個體…</div>
+      <div
+        v-if="!store.inventoryLoaded && !store.dataError && !hotList.length"
+        role="status"
+        class="exhibit"
+        aria-label="正在載入精選個體"
+      >
+        <div v-for="n in perPage" :key="n" class="specimen placeholder" aria-hidden="true"></div>
+      </div>
       <div v-else-if="store.dataError" role="alert" class="wait">
         熱門個體暫時無法載入。
         <button
@@ -255,6 +304,7 @@ watch(gallery, () => {
             >
               <ArticleImage
                 class="plate"
+                :fetchpriority="index === 0 ? 'high' : 'auto'"
                 :src="photoUrl(item, index)"
                 :sizes="photoSizes"
                 :alt="item.Morph || item.Species || '守宮'"
@@ -326,7 +376,9 @@ watch(gallery, () => {
           <div>
             <div class="meta">
               <strong>{{ article.Category }}</strong>
-              <time>{{ fmtDate(article.PublishDate) }}</time>
+              <time :datetime="seoDate(article.PublishDate)">
+                {{ fmtDate(article.PublishDate) }}
+              </time>
               <b v-if="article.Status === 'Draft'">草稿預覽</b>
             </div>
             <h3>{{ article.Title }}</h3>
@@ -357,6 +409,9 @@ watch(gallery, () => {
         <span aria-hidden="true">↗</span>
       </NuxtLink>
     </section>
+    <NuxtLink no-prefetch class="btn-app btn-app--text" to="/merch">
+      工作室服務・設備配置預覽（規劃中） ↗
+    </NuxtLink>
   </EditionSurface>
 </template>
 <style scoped>
@@ -472,6 +527,10 @@ watch(gallery, () => {
     opacity: 0;
     transform: translateX(calc(var(--direction) * -8%)) scale(0.982);
   }
+}
+.placeholder {
+  aspect-ratio: 4 / 5;
+  background: color-mix(in srgb, var(--txt) 6%, transparent);
 }
 .wait {
   padding: 32px 0;

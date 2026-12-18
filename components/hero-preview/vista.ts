@@ -26,7 +26,7 @@ export function createVista(compact: boolean) {
         prev = end
       }
     }
-    const rows = compact ? 22 : 45
+    const rows = 45
     if (scene === 0) {
       // 峽谷兩側由遠而近的起伏等高線
       for (let i = 0; i < rows; i++) {
@@ -50,7 +50,7 @@ export function createVista(compact: boolean) {
     }
     if (scene === 1) {
       // 分子結構與鍵結
-      for (let i = 0; i < (compact ? 34 : 96); i++) {
+      for (let i = 0; i < 96; i++) {
         const x = rand() * 4.7 - 2.35,
           y = rand() * 2.7 - 1.35,
           z = rand(),
@@ -113,7 +113,7 @@ export function createVista(compact: boolean) {
         )
         if (d) for (const sign of [-1, 1]) branch(...end, a + sign * (0.26 + rand() * 0.49), d - 1)
       }
-      for (const sign of [-1, 1]) branch(0, -0.1, 0, sign === 1 ? 0.13 : PI - 0.13, compact ? 5 : 6)
+      for (const sign of [-1, 1]) branch(0, -0.1, 0, sign === 1 ? 0.13 : PI - 0.13, 6)
       for (let i = 0; i < 13; i++) {
         const r = 0.76 + 0.046 * i
         trace(

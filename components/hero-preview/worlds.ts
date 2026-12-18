@@ -92,7 +92,7 @@ function pairing(compact: boolean) {
   slab(5.02, 5.78, 0.09, 0.24, metal('#1c0c07', 0.48))
   // 封裝兩側的金屬接腳、差分走線和移動訊號。
   const paths: T.Vector3[][] = []
-  const n = compact ? 16 : 24
+  const n = 24
   const pins = new T.InstancedMesh(new T.BoxGeometry(0.49, 0.085, 0.095), bronze, n * 2)
   const pulse = new T.InstancedMesh(
     new T.BoxGeometry(0.105, 0.032, 0.034),

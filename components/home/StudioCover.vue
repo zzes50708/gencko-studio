@@ -18,8 +18,8 @@ defineProps({ hasActiveAuction: Boolean })
       </h1>
       <p>認識豹紋守宮與肥尾守宮的品系差異，依照飼養環境與照護需求挑選個體。</p>
       <div class="studio-actions" aria-label="首頁主要入口">
-        <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--primary btn-app--md">
-          選購個體
+        <NuxtLink no-prefetch to="/shop/all" class="btn-app btn-app--primary btn-app--md">
+          瀏覽在售守宮
           <svg
             aria-hidden="true"
             width="16"
@@ -34,8 +34,12 @@ defineProps({ hasActiveAuction: Boolean })
             <path d="M4 12h15m-6-6 6 6-6 6" />
           </svg>
         </NuxtLink>
-        <NuxtLink no-prefetch to="/merch" class="btn-app btn-app--secondary btn-app--md">
-          設備配置預覽（規劃中）
+        <NuxtLink
+          no-prefetch
+          :to="hasActiveAuction ? '/auction' : '/start-here'"
+          class="btn-app btn-app--secondary btn-app--md"
+        >
+          {{ hasActiveAuction ? '查看本期競標' : '第一次養守宮' }}
         </NuxtLink>
       </div>
     </div>

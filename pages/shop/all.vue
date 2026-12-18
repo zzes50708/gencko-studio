@@ -14,7 +14,7 @@ import { GENES_DB } from '~/utils/genes-db'
 import { getCleanUrl } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ORG_AT_ID } from '~/utils/site-constants'
-import { catalogFallbackHtml } from '~/utils/catalog-fallback'
+import { catalogFallbackHtml, catalogSchema } from '~/utils/catalog-fallback'
 import { selectCatalogSnapshot } from '~/utils/catalog-availability'
 import { readWithAnimalGallery } from '~/utils/animal-gallery.mjs'
 import { publicAnimalPrice } from '~/utils/featured-animal'
@@ -88,7 +88,7 @@ const route = useRoute()
 const router = useRouter()
 const supabase = useSupabaseClient()
 
-// SSR：抓取在售個體（給 schema 用，UI 仍使用 store.inv）
+// 首屏沿用公開清單，取得最新庫存後立即切換。
 const { data: ssrForSale, error: ssrCatalogError } = await useAsyncData(
   'shop-forsale-seo-v1',
   async () => {
@@ -129,13 +129,15 @@ const sharedCategory = computed(() => isSharedShopCategory(catalogGroup.value))
 const catalogSpecies = computed(() => (sharedCategory.value ? ['豹紋守宮', '肥尾守宮'] : sp.value))
 const catalogGeneCategories = computed(() => getShopGeneCategories(catalogSpecies.value, GENES_DB))
 const catalogSpeciesLabel = computed(() => (sharedCategory.value ? '豹紋守宮・肥尾守宮' : sp.value))
+const hideCatalogPrice = useCatalogPriceVisibility()
 const catalogFallback = computed(() =>
   catalogFallbackHtml(
     (ssrForSale.value || []).filter((item) =>
       matchesShopCategory(item, sp.value, catalogGroup.value, published.document.value.groups)
     ),
     catalogSpecies.value,
-    !ssrCatalogError.value
+    !ssrCatalogError.value,
+    hideCatalogPrice.value
   )
 )
 const categoryMenu = computed(() =>
@@ -175,26 +177,7 @@ const itemListSchema = computed(() => {
     store.inventoryLoaded,
     Boolean(store.dataError)
   )
-  if (!forSaleItems?.length) return null
-  return {
-    '@type': 'ItemList',
-    '@id': `${shopUrl}#list`,
-    name: `${catalogSpeciesLabel.value} 在售個體列表`,
-    description: `Gencko Breeding Studio 目前在售的 ${catalogSpeciesLabel.value} 個體（${forSaleItems.length} 隻）`,
-    url: shopUrl,
-    numberOfItems: forSaleItems.length,
-    // The collection indexes product URLs; full Product metadata belongs to each detail page.
-    itemListElement: forSaleItems.map((item, idx) => {
-      const productUrl = `https://www.genckobreeding.com/product/${encodeURIComponent(item.ID)}`
-      return {
-        '@type': 'ListItem',
-        position: idx + 1,
-        name: item.Morph,
-        url: productUrl,
-        item: { '@id': `${productUrl}#product` }
-      }
-    })
-  }
+  return catalogSchema(forSaleItems || [], catalogSpecies.value, hideCatalogPrice.value)
 })
 
 const shopBreadcrumbLd = getBreadcrumb(getBreadcrumbForPath('/shop/all'))
@@ -210,7 +193,7 @@ const shopWebPageLd = computed(() => ({
   primaryImageOfPage: { '@type': 'ImageObject', url: shopImg },
   speakable: {
     '@type': 'SpeakableSpecification',
-    cssSelector: ['.shop-intro__title']
+    cssSelector: ['h1']
   },
   publisher: { '@id': ORG_AT_ID },
   about: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO],
@@ -224,7 +207,7 @@ useHead({
     {
       name: 'description',
       content:
-        'Gencko Studio 線上選購，提供優質豹紋守宮與肥尾守宮，可依基因品系、性別、價格篩選。每隻個體均有健康保證，支援私訊購買。'
+        'Gencko Studio 線上選購，提供優質豹紋守宮與肥尾守宮，可依基因品系、性別、價格篩選。開啟個體頁即可查看照片與供應狀態。'
     },
     {
       name: 'keywords',
@@ -234,7 +217,8 @@ useHead({
     { property: 'og:title', content: '線上選購守宮｜豹紋與肥尾守宮 | Gencko Breeding Studio' },
     {
       property: 'og:description',
-      content: '線上選購豹紋守宮與肥尾守宮，可依基因品系、性別、價格篩選，每隻個體均有健康保證。'
+      content:
+        '線上選購豹紋守宮與肥尾守宮，可依基因品系、性別、價格篩選，以個體頁的最新供應狀態為準。'
     },
     { property: 'og:image', content: shopImg },
     { property: 'og:image:alt', content: 'Gencko 守宮線上選購 豹紋守宮與肥尾守宮在售個體' },
@@ -245,7 +229,8 @@ useHead({
     { name: 'twitter:title', content: '線上選購守宮｜豹紋與肥尾守宮 | Gencko Breeding Studio' },
     {
       name: 'twitter:description',
-      content: '線上選購豹紋守宮與肥尾守宮，可依基因品系、性別、價格篩選，每隻個體均有健康保證。'
+      content:
+        '線上選購豹紋守宮與肥尾守宮，可依基因品系、性別、價格篩選，以個體頁的最新供應狀態為準。'
     },
     { name: 'twitter:image', content: shopImg }
   ],
@@ -336,8 +321,18 @@ const catalogOptions = (filters) => ({
   onlyHistory: showOnlyHistory.value,
   auctions: store.auctionList || []
 })
+const inventoryForDisplay = computed(
+  () =>
+    selectCatalogSnapshot(
+      ssrForSale.value,
+      Boolean(ssrCatalogError.value),
+      store.inv,
+      store.inventoryLoaded,
+      Boolean(store.dataError)
+    ) || []
+)
 const allMatches = computed(() =>
-  filterShopItems(store.inv || [], catalogOptions(fil.value)).filter((item) =>
+  filterShopItems(inventoryForDisplay.value, catalogOptions(fil.value)).filter((item) =>
     matchesShopCategory(item, sp.value, catalogGroup.value, published.document.value.groups)
   )
 )
@@ -354,7 +349,7 @@ useEmptySearchAnalytics(
 const morphOptions = computed(() => {
   const counts = new Map()
   // 清單依目前物種與上架狀態產生，不受已選品系或其他條件縮限。
-  for (const item of filterShopItems(store.inv || [], {
+  for (const item of filterShopItems(inventoryForDisplay.value, {
     species: catalogSpecies.value,
     filters: { ...createShopFilters(), stock: fil.value.stock, sold: fil.value.sold }
   })) {
@@ -364,6 +359,7 @@ const morphOptions = computed(() => {
   return [...counts].sort(([a], [b]) => a.localeCompare(b, 'zh-Hant'))
 })
 const selectMorph = (morph) => {
+  track('filter_apply', { surface: 'shop' })
   kw.value = ''
   fil.value = { ...fil.value, morph }
   editingFilters.value = cloneShopFilters(fil.value)
@@ -439,6 +435,7 @@ const removeCondition = (condition) => {
 const updateFilters = (next) => {
   editingFilters.value = next
   if (!showMobileFilter.value && !getPriceRangeError(next)) {
+    track('filter_apply', { surface: 'shop' })
     fil.value = cloneShopFilters(next)
     store.displayLimit = 20
   }
@@ -465,6 +462,7 @@ async function closeFilterAndSyncQuery() {
 }
 const applyMobileFilters = () => {
   if (priceError.value || !showMobileFilter.value) return
+  track('filter_apply', { surface: 'shop' })
   fil.value = cloneShopFilters(editingFilters.value)
   void closeFilterAndSyncQuery()
   store.displayLimit = 20
@@ -591,6 +589,7 @@ const showFavorites = () => {
       :style="{ '--selection-dock-height': `${selectionDockHeight}px` }"
       @focusin="revealCardFocus"
     >
+      <StockUpdate />
       <header class="market-head">
         <div>
           <nav class="catalog-breadcrumb" aria-label="商城導覽">
@@ -602,6 +601,14 @@ const showFavorites = () => {
           <h1>{{ SHOP_CATEGORY_LABELS[catalogGroup] || activeCategory?.label || '全部個體' }}</h1>
         </div>
         <div class="market-species">
+          <NuxtLink
+            no-prefetch
+            to="/shop/finder"
+            class="btn-app btn-app--text btn-app--sm"
+            aria-label="幫我挑選與到貨提醒"
+          >
+            幫我挑選
+          </NuxtLink>
           <span v-if="sharedCategory" class="catalog-shared-species">豹紋守宮・肥尾守宮</span>
           <div v-else class="ui-segments" :style="{ '--selected': sp === '豹紋守宮' ? 0 : 1 }">
             <button
@@ -650,7 +657,7 @@ const showFavorites = () => {
                       ? '全部個體'
                       : SHOP_CATEGORY_LABELS[category.id] || category.label
                   }}
-                  <small>{{ category.count }} 隻</small>
+                  <small>{{ store.inventoryLoaded ? category.count + ' 隻' : '—' }}</small>
                 </span>
               </button>
             </nav>
@@ -790,7 +797,7 @@ const showFavorites = () => {
             </div>
             <div class="catalog-summary" aria-live="polite">
               <span>{{ catalogSpeciesLabel }}</span>
-              <span>
+              <span v-if="store.inventoryLoaded">
                 共 {{ allMatches.length }} 隻
                 <span v-if="shopList.length < allMatches.length">
                   ，已顯示 {{ shopList.length }} 隻
@@ -817,9 +824,7 @@ const showFavorites = () => {
                 {{ largePhotos ? '標準圖' : '大圖' }}
               </button>
             </div>
-            <p class="note">
-              守宮發色會隨狀態改變，線上照片無法隨時更新。購買前歡迎私訊索取最新影片。
-            </p>
+            <p class="note">發色隨狀態改變，購買前可私訊索取近況影片。</p>
             <noscript v-if="catalogFallback" v-html="catalogFallback" />
             <div
               v-if="
@@ -850,6 +855,7 @@ const showFavorites = () => {
                 class="catalog-specimen"
                 :item="item"
                 :index="index"
+                :hide-price="hideCatalogPrice"
                 :show-species="sharedCategory"
                 :is-wishlisted="store.wishlist.includes(item.ID)"
                 :is-compared="store.compareList.includes(item.ID)"
@@ -878,8 +884,13 @@ const showFavorites = () => {
             </button>
           </section>
           <footer class="end">
+            <NuxtLink no-prefetch to="/shop/finder" class="btn-app btn-app--secondary">
+              幫我挑選・到貨提醒
+            </NuxtLink>
             <div>
-              <small>GENCKO　 /　 {{ shopList.length }} OF {{ allMatches.length }}</small>
+              <small v-if="store.inventoryLoaded">
+                GENCKO　 /　 {{ shopList.length }} OF {{ allMatches.length }}
+              </small>
               <h2>選好個體後，下一步呢？</h2>
               <p>最多可加入三隻守宮一起比較，也可以先收藏，稍後再回來看。</p>
             </div>
@@ -1624,10 +1635,26 @@ a:focus-visible {
   }
 }
 @media (max-width: 767px) {
+  .market-species {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .market-species .ui-segments {
+    order: -1;
+  }
+  .market-head > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
   .market-head {
     align-items: flex-start;
     flex-direction: column;
-    gap: 14px;
+    gap: 4px;
     margin-bottom: 6px;
   }
   .catalog-page {
@@ -1642,6 +1669,10 @@ a:focus-visible {
     display: none;
   }
   .inventory-controls {
+    position: sticky;
+    top: var(--site-header-height, 0px);
+    z-index: 5;
+    background: var(--card-bg-solid);
     margin-top: 0;
     padding: 10px;
     gap: 8px;

@@ -35,9 +35,12 @@ export const useMainStore = defineStore('main', () => {
   }
   const auctionNow = () =>
     import.meta.client ? auctionClockNow(auctionClockAnchor, performance.now()) : Date.now()
+  let lastClockSync = -Infinity
   async function syncAuctionClock() {
     if (!import.meta.client) return
     const sentAt = performance.now()
+    // 初次訂閱成功會立即補查，沿用剛取得的校時樣本，仍重讀場次。
+    if (sentAt - lastClockSync < 2000) return
     try {
       const result = await $fetch('/api/server-time', {
         retry: 0,
@@ -45,7 +48,10 @@ export const useMainStore = defineStore('main', () => {
         cache: 'no-store'
       })
       const sample = sampleAuctionClock(result.serverTime, sentAt, performance.now())
-      if (sample) auctionClockAnchor = sample
+      if (sample) {
+        auctionClockAnchor = sample
+        lastClockSync = performance.now()
+      }
     } catch {
       // 無法連線時沿用最近一次伺服器時間，避免退回裝置時鐘。
     }
@@ -181,7 +187,12 @@ export const useMainStore = defineStore('main', () => {
         // site_settings 為選用表；不存在／出錯時靜默維持非展場模式
         withRetry(
           (signal) =>
-            supabase.from('site_settings').select('*').limit(1).abortSignal(signal).maybeSingle(),
+            supabase
+              .from('site_settings')
+              .select('exhibition_enabled,exhibition_start,exhibition_end,exhibition_note')
+              .limit(1)
+              .abortSignal(signal)
+              .maybeSingle(),
           {
             label: 'site_settings',
             retries: 0,

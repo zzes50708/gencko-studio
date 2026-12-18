@@ -8,10 +8,16 @@ import { seoDate } from '~/utils/seo-head'
 type SitemapImage = { loc: string }
 type SitemapUrl = {
   loc: string
+  _encoded?: boolean
   changefreq?: string
   priority?: number
   lastmod?: string
   images?: SitemapImage[]
+}
+
+// 動態識別碼必須先以單一路徑片段編碼，再告知 sitemap 模組不要重複編碼百分號。
+function detailUrl(section: 'product' | 'articles' | 'genes' | 'auction', id: string) {
+  return { loc: `/${section}/${encodeURIComponent(id)}`, _encoded: true }
 }
 
 // 把 DB 的 image_url 包成 sitemap images 陣列；空值回傳 undefined
@@ -40,7 +46,7 @@ export default defineEventHandler(async (event) => {
       if (p.status !== 'Trash' && p.status !== 'SelfKeep') {
         const images = toImages(p.image_url)
         urls.push({
-          loc: `/product/${encodeURIComponent(p.id)}`,
+          ...detailUrl('product', p.id),
           changefreq: 'weekly',
           priority: p.status === 'ForSale' ? 0.8 : 0.4,
           ...(images ? { images } : {})
@@ -65,7 +71,7 @@ export default defineEventHandler(async (event) => {
     articles.forEach((a) => {
       const images = toImages(a.image_url)
       urls.push({
-        loc: `/articles/${encodeURIComponent(a.id)}`,
+        ...detailUrl('articles', a.id),
         changefreq: 'monthly',
         priority: 0.7,
         lastmod: seoDate(a.updated_at) || seoDate(a.publish_date),
@@ -89,7 +95,7 @@ export default defineEventHandler(async (event) => {
     genes.forEach((g) => {
       const images = toImages(g.image_url)
       urls.push({
-        loc: `/genes/${encodeURIComponent(g.name)}`,
+        ...detailUrl('genes', g.name),
         changefreq: 'monthly',
         priority: 0.7,
         ...(images ? { images } : {})
@@ -116,7 +122,7 @@ export default defineEventHandler(async (event) => {
       const first = Array.isArray(a.images) ? a.images[0] : null
       const images = toImages(first)
       urls.push({
-        loc: `/auction/${encodeURIComponent(a.id)}`,
+        ...detailUrl('auction', a.id),
         changefreq: 'hourly',
         priority: 0.8,
         ...(images ? { images } : {})

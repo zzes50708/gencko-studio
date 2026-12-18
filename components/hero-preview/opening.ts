@@ -3,6 +3,30 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { disposeScene, disposeMaterials } from './gallery'
 
+import packed from './packed.json'
+
+async function openingData(signal: AbortSignal) {
+  if (typeof DecompressionStream !== 'undefined') {
+    try {
+      const response = await fetch('/models/' + packed.file, { signal })
+      if (!response.ok || !response.body) throw new Error('模型壓縮檔無法使用')
+      const data = await new Response(
+        response.body.pipeThrough(new DecompressionStream('gzip'))
+      ).arrayBuffer()
+      const vertices = new Uint16Array(data, packed.offset, packed.vertices)
+      const faces = new Uint32Array(data, packed.offset + packed.vertices * 2, packed.indices)
+      for (let i = 4; i < vertices.length; i++) vertices[i] = vertices[i]! + vertices[i - 4]!
+      for (let i = 1; i < faces.length; i++) faces[i] = faces[i]! + faces[i - 1]!
+      return data
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+  }
+  const response = await fetch(GECKO_ASSET, { signal })
+  if (!response.ok) throw new Error('無法載入守宮模型')
+  return response.arrayBuffer()
+}
+
 const GECKO_ASSET = '/models/gecko-tripo.glb'
 
 const SCALE = 7
@@ -140,7 +164,7 @@ outgoingLight = clamp(outgoingLight,vec3(0.),vec3(16.));
   return skin
 }
 
-export function createOpening(compact: boolean) {
+export function createOpening() {
   const group = new THREE.Group()
 
   const animal = new THREE.Group()
@@ -176,11 +200,8 @@ export function createOpening(compact: boolean) {
   }
 
   async function load(signal: AbortSignal) {
-    const response = await fetch(compact ? '/models/gecko-tripo-mobile.glb' : GECKO_ASSET, {
-      signal
-    })
-    if (!response.ok) throw new Error('Unable to load preview gecko')
-    const data = await response.arrayBuffer()
+    const data = await openingData(signal)
+    if (signal.aborted) return
     const { scene: model } = await new GLTFLoader().parseAsync(data, '/models/')
     if (signal.aborted) {
       disposeScene(model)

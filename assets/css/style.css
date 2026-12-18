@@ -117,7 +117,8 @@ html.day-mode {
       interpolate-size: allow-keywords;
       block-size: 0;
       overflow: clip;
-      transition: block-size var(--motion-duration-fast) var(--motion-ease-out),
+      transition:
+        block-size var(--motion-duration-fast) var(--motion-ease-out),
         content-visibility var(--motion-duration-fast) allow-discrete;
     }
     details[data-disclosure]:not([data-instant])[open]::details-content {
@@ -134,7 +135,7 @@ html.day-mode {
     grid-template-rows var(--motion-duration-fast) var(--motion-ease-out),
     visibility 0s linear var(--motion-duration-fast);
 }
-.ui-disclosure[data-expanded="true"] {
+.ui-disclosure[data-expanded='true'] {
   grid-template-rows: 1fr;
   visibility: visible;
   transition-duration: var(--motion-duration-ui), 0s;
@@ -196,7 +197,27 @@ html.day-mode {
 }
 @supports (transition-timing-function: linear(0, 1)) {
   :root {
-    --ui-spring: linear(0, 0.0905, 0.2821, 0.4925, 0.678, 0.8213, 0.9206, 0.9823, 1.0154, 1.0292, 1.0313, 1.0272, 1.0208, 1.0143, 1.0088, 1.0047, 1.0019, 1.0002, 1);
+    --ui-spring: linear(
+      0,
+      0.0905,
+      0.2821,
+      0.4925,
+      0.678,
+      0.8213,
+      0.9206,
+      0.9823,
+      1.0154,
+      1.0292,
+      1.0313,
+      1.0272,
+      1.0208,
+      1.0143,
+      1.0088,
+      1.0047,
+      1.0019,
+      1.0002,
+      1
+    );
   }
 }
 
@@ -260,7 +281,9 @@ html.day-mode {
   color: #fff;
   border-color: color-mix(in srgb, var(--pri-btn) 82%, black);
   background-image: var(--ui-gloss);
-  box-shadow: var(--ui-rim), 0 2px 3px rgb(56 18 0 / 18%),
+  box-shadow:
+    var(--ui-rim),
+    0 2px 3px rgb(56 18 0 / 18%),
     0 6px 15px -4px color-mix(in srgb, var(--pri-btn) 44%, transparent);
 }
 .btn-app--secondary,
@@ -269,7 +292,9 @@ html.day-mode {
   background-color: color-mix(in srgb, var(--btn-secondary-bg) 82%, transparent);
   background-image: linear-gradient(rgb(255 255 255 / 7%), transparent);
   border-color: color-mix(in srgb, var(--txt) 14%, transparent);
-  box-shadow: inset 0 1px rgb(255 255 255 / 18%), 0 2px 5px rgb(0 0 0 / 7%);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 18%),
+    0 2px 5px rgb(0 0 0 / 7%);
 }
 .btn-app--text {
   padding-inline: 5px;
@@ -327,7 +352,6 @@ html.day-mode {
     scale: none;
   }
 }
-
 
 ::-webkit-scrollbar {
   width: 8px;
@@ -392,8 +416,8 @@ html.day-mode body::before {
   html.theme-changing,
   html.theme-changing :where(.sticky-nav, .bottom-nav, .sheet, .shop-modal),
   html.theme-changing dialog::backdrop {
-    transition-property: color, background-color, border-color, outline-color, text-decoration-color,
-      fill, stroke !important;
+    transition-property:
+      color, background-color, border-color, outline-color, text-decoration-color, fill, stroke !important;
     transition-duration: var(--motion-duration-ui) !important;
     transition-timing-function: var(--motion-ease-out) !important;
     transition-delay: 0ms !important;
@@ -2896,23 +2920,48 @@ html.day-mode .g-count {
   }
 }
 
-
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .btn-app:is(.btn-app--secondary, .btn-app--ghost, .btn-app--icon):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"], [data-active="true"]):hover {
+  .btn-app:is(.btn-app--secondary, .btn-app--ghost, .btn-app--icon):not(
+      :disabled,
+      [aria-disabled='true'],
+      [aria-busy='true'],
+      [aria-pressed='true'],
+      [data-active='true']
+    ):hover {
     background-color: color-mix(in srgb, var(--btn-secondary-bg) 91%, var(--txt));
   }
   @media (prefers-reduced-motion: no-preference) {
-    .btn-app:not(:disabled, [aria-disabled="true"], [aria-busy="true"], :active, .btn-app--text):hover {
+    .btn-app:not(
+        :disabled,
+        [aria-disabled='true'],
+        [aria-busy='true'],
+        :active,
+        .btn-app--text
+      ):hover {
       translate: 0 -2px;
     }
-    .btn-app--primary:not(:disabled, [aria-disabled="true"], [aria-busy="true"], :active):hover {
-      box-shadow: var(--ui-rim), 0 3px 5px rgb(56 18 0 / 14%), 0 10px 22px -5px color-mix(in srgb, var(--pri-btn) 48%, transparent);
+    .btn-app--primary:not(:disabled, [aria-disabled='true'], [aria-busy='true'], :active):hover {
+      box-shadow:
+        var(--ui-rim),
+        0 3px 5px rgb(56 18 0 / 14%),
+        0 10px 22px -5px color-mix(in srgb, var(--pri-btn) 48%, transparent);
     }
-    .ui-card:is(a, article, div, button):not([aria-disabled="true"], :disabled, [aria-busy="true"]) {
-      transition: scale var(--ui-settle) var(--ui-spring), translate var(--motion-duration-ui) var(--motion-ease-out),
-        box-shadow var(--motion-duration-ui) var(--motion-ease-out), background-color var(--motion-duration-fast) var(--motion-ease-out);
+    .ui-card:is(a, article, div, button):not(
+        [aria-disabled='true'],
+        :disabled,
+        [aria-busy='true']
+      ) {
+      transition:
+        scale var(--ui-settle) var(--ui-spring),
+        translate var(--motion-duration-ui) var(--motion-ease-out),
+        box-shadow var(--motion-duration-ui) var(--motion-ease-out),
+        background-color var(--motion-duration-fast) var(--motion-ease-out);
     }
-    .ui-card:is(a, article, div, button):not([aria-disabled="true"], :disabled, [aria-busy="true"]):hover:not(:active) {
+    .ui-card:is(a, article, div, button):not(
+        [aria-disabled='true'],
+        :disabled,
+        [aria-busy='true']
+      ):hover:not(:active) {
       translate: 0 -4px;
       scale: 1.014;
       box-shadow: var(--ui-float);
@@ -2936,7 +2985,9 @@ html.day-mode .g-count {
   width: calc((100% - 6px) / var(--segments, 2));
   border-radius: inherit;
   background: linear-gradient(rgb(255 255 255 / 12%), transparent), var(--card-bg-solid);
-  box-shadow: var(--ui-rim), 0 1px 5px rgb(0 0 0 / 18%);
+  box-shadow:
+    var(--ui-rim),
+    0 1px 5px rgb(0 0 0 / 18%);
   transform: translateX(calc(var(--selected, 0) * 100%));
   z-index: -1;
 }
@@ -2950,9 +3001,14 @@ html.day-mode .g-count {
   padding: 0 clamp(6px, 2vw, 16px);
   border-radius: inherit;
 }
-.ui-segments > button[aria-pressed="true"] { color: var(--txt); font-weight: 650; }
+.ui-segments > button[aria-pressed='true'] {
+  color: var(--txt);
+  font-weight: 650;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .ui-segments::before { transition: transform var(--ui-settle) var(--ui-spring); }
+  .ui-segments::before {
+    transition: transform var(--ui-settle) var(--ui-spring);
+  }
 }
 .ui-popover {
   border: 1px solid color-mix(in srgb, var(--txt) 13%, transparent);
@@ -2961,7 +3017,8 @@ html.day-mode .g-count {
   background: var(--card-bg-solid);
 }
 @supports (backdrop-filter: blur(1px)) {
-  body:not(:has(canvas, iframe, .leaflet-container, .maplibregl-map, .mapboxgl-map)) .ui-popover[data-glass="true"] {
+  body:not(:has(canvas, iframe, .leaflet-container, .maplibregl-map, .mapboxgl-map))
+    .ui-popover[data-glass='true'] {
     background: color-mix(in srgb, var(--card-bg-solid) 84%, transparent);
     backdrop-filter: saturate(145%) blur(18px);
   }
@@ -2979,7 +3036,9 @@ html.day-mode .g-count {
     padding-block: 10px 24px;
     scrollbar-width: none;
   }
-  .ui-rail:active { cursor: grabbing; }
+  .ui-rail:active {
+    cursor: grabbing;
+  }
   .ui-rail > .ui-card {
     flex: 0 0 min(78%, 340px);
     min-width: 0;
@@ -2988,20 +3047,34 @@ html.day-mode .g-count {
 
 @media (prefers-reduced-motion: no-preference) {
   .ui-press:is(button, a),
-  .ui-press.ui-compact:is(button, a):not(:disabled, [aria-busy="true"], [aria-disabled="true"]) {
-    transition: scale var(--ui-settle) var(--ui-spring), background-color var(--motion-duration-fast) var(--motion-ease-out),
+  .ui-press.ui-compact:is(button, a):not(:disabled, [aria-busy='true'], [aria-disabled='true']) {
+    transition:
+      scale var(--ui-settle) var(--ui-spring),
+      background-color var(--motion-duration-fast) var(--motion-ease-out),
       border-color var(--motion-duration-fast) var(--motion-ease-out),
       color var(--motion-duration-fast) var(--motion-ease-out);
   }
-  .ui-press:is(button, a):not(:disabled, [aria-disabled="true"], [aria-busy="true"]):active {
-    scale: .96;
+  .ui-press:is(button, a):not(:disabled, [aria-disabled='true'], [aria-busy='true']):active {
+    scale: 0.96;
     transition-duration: 0s;
   }
 }
 
 /* Keep dense rows in place and preserve the selected state. */
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .ui-press.ui-compact:hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"], [aria-selected="true"], [aria-current], .active, .selected, .is-active, .is-selected, [data-active="true"]) {
+  .ui-press.ui-compact:hover:not(
+      :disabled,
+      [aria-disabled='true'],
+      [aria-busy='true'],
+      [aria-pressed='true'],
+      [aria-selected='true'],
+      [aria-current],
+      .active,
+      .selected,
+      .is-active,
+      .is-selected,
+      [data-active='true']
+    ) {
     background-color: color-mix(in srgb, var(--pri) 9%, transparent);
   }
 }
@@ -3025,15 +3098,28 @@ html.day-mode {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.theme-changing) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea, .ui-field-group) {
-    transition: border-color var(--motion-duration-fast) var(--motion-ease-out),
+  html:not(.theme-changing)
+    :is(
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+      select,
+      textarea,
+      .ui-field-group
+    ) {
+    transition:
+      border-color var(--motion-duration-fast) var(--motion-ease-out),
       box-shadow var(--motion-duration-fast) var(--motion-ease-out);
   }
 }
-:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea):focus:not(.ui-field-group > *),
+:is(
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+    select,
+    textarea
+  ):focus:not(.ui-field-group > *),
 .ui-field-group:has(> input:focus) {
   border-color: var(--pri) !important;
-  box-shadow: 0 0 0 3px var(--ui-focus-halo), inset 0 0 0 1px var(--pri) !important;
+  box-shadow:
+    0 0 0 3px var(--ui-focus-halo),
+    inset 0 0 0 1px var(--pri) !important;
   outline: 2px solid var(--pri) !important;
   outline-offset: -1px;
 }
@@ -3041,21 +3127,22 @@ html.day-mode {
   outline: none !important;
   box-shadow: none !important;
 }
-:is(input, select, textarea)[aria-invalid="true"]:not(.ui-field-group > *),
-.ui-field-group:has(> input[aria-invalid="true"]) {
+:is(input, select, textarea)[aria-invalid='true']:not(.ui-field-group > *),
+.ui-field-group:has(> input[aria-invalid='true']) {
   border-color: var(--pri) !important;
   outline: 1px solid var(--pri) !important;
   outline-offset: 0;
 }
 @media (forced-colors: active) {
-  :is(input, select, textarea):focus, .ui-field-group:has(> input:focus) {
+  :is(input, select, textarea):focus,
+  .ui-field-group:has(> input:focus) {
     outline: 2px solid Highlight !important;
   }
 }
 
 /* Keep the press on the control. Only the glyph springs on selection. */
 @media (forced-colors: none) {
-  input.ui-check[type="checkbox"] {
+  input.ui-check[type='checkbox'] {
     appearance: none;
     display: inline-grid;
     place-content: center;
@@ -3069,25 +3156,33 @@ html.day-mode {
     background: var(--card-bg-solid);
     cursor: pointer;
   }
-  input.ui-check[type="checkbox"]:checked {
+  input.ui-check[type='checkbox']:checked {
     border-color: var(--pri-btn);
     background: var(--ui-gloss), var(--pri-btn);
     box-shadow: var(--ui-rim);
   }
-  input.ui-check[type="checkbox"]::before {
-    content: "";
+  input.ui-check[type='checkbox']::before {
+    content: '';
     width: 11px;
     height: 9px;
     clip-path: polygon(0 47%, 13% 32%, 38% 59%, 86% 0, 100% 14%, 39% 94%);
     background: white;
     opacity: 0;
   }
-  input.ui-check[type="checkbox"]:checked::before { opacity: 1; }
-  input.ui-check:disabled { opacity: .55; cursor: not-allowed; }
-  input.ui-check[type="checkbox"]:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  input.ui-check[type='checkbox']:checked::before {
+    opacity: 1;
+  }
+  input.ui-check:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  input.ui-check[type='checkbox']:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
 }
 
-.ui-choice.ui-press:is([aria-pressed="true"], :active):not(:disabled),
+.ui-choice.ui-press:is([aria-pressed='true'], :active):not(:disabled),
 .ui-choice.ui-press.selected,
 .ui-choice.is-checked,
 .ui-choice.is-cover,
@@ -3098,37 +3193,59 @@ html.day-mode {
   background-color: color-mix(in srgb, var(--pri) 9%, var(--card-bg-solid));
   box-shadow: inset 0 0 0 1px var(--pri);
 }
-.ui-choice.is-included, .ui-choice[role="button"][aria-pressed="true"] {
+.ui-choice.is-included,
+.ui-choice[role='button'][aria-pressed='true'] {
   background-color: color-mix(in srgb, var(--pri) 6%, var(--card-bg-solid));
   box-shadow: inset 3px 0 var(--pri);
 }
 .ui-choice.ui-press:active .ui-tick,
-.ui-choice[aria-pressed="true"] .ui-tick {
+.ui-choice[aria-pressed='true'] .ui-tick {
   background-color: var(--pri-btn);
   border-color: var(--pri-btn);
   color: white;
 }
-.ui-tick > * { opacity: 0; }
-.ui-choice:is([aria-pressed="true"], :active) .ui-tick > * { opacity: 1; }
+.ui-tick > * {
+  opacity: 0;
+}
+.ui-choice:is([aria-pressed='true'], :active) .ui-tick > * {
+  opacity: 1;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .ui-check::before, .ui-tick > *, .ui-tick-path {
+  .ui-check::before,
+  .ui-tick > *,
+  .ui-tick-path {
     transform-box: fill-box;
     transform-origin: center;
-    scale: .88;
-    transition: scale var(--ui-settle) var(--ui-spring),
+    scale: 0.88;
+    transition:
+      scale var(--ui-settle) var(--ui-spring),
       opacity var(--motion-duration-fast) var(--motion-ease-out),
       stroke-dashoffset var(--motion-duration-fast) var(--motion-ease-out);
   }
   .ui-check:checked::before,
-  .ui-choice:is([aria-pressed="true"], :active) .ui-tick > *,
-  .ui-choice.is-checked .ui-tick-path { scale: 1; }
-  .ui-choice:not(.ui-press, .btn-app, [role="button"]), input.ui-check[type="checkbox"], .ui-tick {
-    transition: border-color var(--motion-duration-fast) var(--motion-ease-out),
+  .ui-choice:is([aria-pressed='true'], :active) .ui-tick > *,
+  .ui-choice.is-checked .ui-tick-path {
+    scale: 1;
+  }
+  .ui-choice:not(.ui-press, .btn-app, [role='button']),
+  input.ui-check[type='checkbox'],
+  .ui-tick {
+    transition:
+      border-color var(--motion-duration-fast) var(--motion-ease-out),
       background-color var(--motion-duration-fast) var(--motion-ease-out),
       box-shadow var(--motion-duration-fast) var(--motion-ease-out);
   }
-  .ui-refresh { animation: ui-content-in var(--motion-duration-fast) var(--motion-ease-out); }
-  @keyframes ui-content-in { from { opacity: .65; } to { opacity: 1; } }
+  .ui-refresh {
+    animation: ui-content-in var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  @keyframes ui-content-in {
+    from {
+      opacity: 0.65;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 /* Native top layer owns the scrim. Only its opacity changes. */
@@ -3143,7 +3260,16 @@ html.day-mode dialog.ui-modal::backdrop {
   background: rgb(0 0 0 / 44%);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  body:not(:has(canvas, iframe, .leaflet-container, .maplibregl-map, .mapboxgl-map, dialog[open] ~ dialog[open]))
+  body:not(
+      :has(
+        canvas,
+        iframe,
+        .leaflet-container,
+        .maplibregl-map,
+        .mapboxgl-map,
+        dialog[open] ~ dialog[open]
+      )
+    )
     dialog.ui-modal[data-glass]::backdrop {
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
@@ -3154,15 +3280,19 @@ html.day-mode dialog.ui-modal::backdrop {
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (transition-behavior: allow-discrete) and (overlay: auto) {
-    dialog.ui-modal, dialog.ui-modal::backdrop {
+    dialog.ui-modal,
+    dialog.ui-modal::backdrop {
       opacity: 0;
-      transition: opacity var(--motion-duration-fast) var(--motion-ease-out),
+      transition:
+        opacity var(--motion-duration-fast) var(--motion-ease-out),
         display var(--motion-duration-fast) allow-discrete,
         overlay var(--motion-duration-fast) allow-discrete;
     }
-    dialog.ui-modal::backdrop { pointer-events: none; }
+    dialog.ui-modal::backdrop {
+      pointer-events: none;
+    }
     dialog.ui-modal.ui-panel {
-      scale: .97;
+      scale: 0.97;
       transition-property: opacity, display, overlay, scale;
       transition-behavior: normal, allow-discrete, allow-discrete, normal;
       transition-timing-function: var(--motion-ease-out);
@@ -3171,7 +3301,8 @@ html.day-mode dialog.ui-modal::backdrop {
       translate: 0 12px;
       transition: translate var(--motion-duration-fast) var(--motion-ease-out);
     }
-    dialog.ui-modal[open], dialog.ui-modal[open]::backdrop {
+    dialog.ui-modal[open],
+    dialog.ui-modal[open]::backdrop {
       opacity: 1;
       pointer-events: auto;
       transition-duration: var(--motion-duration-ui);
@@ -3185,17 +3316,28 @@ html.day-mode dialog.ui-modal::backdrop {
       transition-duration: var(--motion-duration-ui);
     }
     @starting-style {
-      dialog.ui-modal[open], dialog.ui-modal[open]::backdrop { opacity: 0; }
-      dialog.ui-modal.ui-panel[open] { scale: .97; }
-      dialog.ui-modal.ui-drawer[open] > :first-child { translate: 0 12px; }
+      dialog.ui-modal[open],
+      dialog.ui-modal[open]::backdrop {
+        opacity: 0;
+      }
+      dialog.ui-modal.ui-panel[open] {
+        scale: 0.97;
+      }
+      dialog.ui-modal.ui-drawer[open] > :first-child {
+        translate: 0 12px;
+      }
     }
     dialog.ui-modal.shop-modal--keyboard,
     dialog.ui-modal.shop-modal--keyboard::backdrop,
-    dialog.ui-modal.ui-drawer.shop-modal--keyboard > :first-child { transition: none; }
+    dialog.ui-modal.ui-drawer.shop-modal--keyboard > :first-child {
+      transition: none;
+    }
   }
 }
 
-.ui-number { font-variant-numeric: tabular-nums; }
+.ui-number {
+  font-variant-numeric: tabular-nums;
+}
 
 /* Keep fixed navigation and floating controls off live rendering surfaces. */
 body:has(canvas, .leaflet-container, .maplibregl-map, .mapboxgl-map)
@@ -3205,9 +3347,36 @@ body:has(canvas, .leaflet-container, .maplibregl-map, .mapboxgl-map)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast, .toast path, .ui-number, .qs-progress-fill, .qs-dim-fill,
-  .h-progress-fill, .preparation-meter > span, dialog.brand-dialog, dialog.brand-dialog::backdrop {
+  .toast,
+  .toast path,
+  .ui-number,
+  .qs-progress-fill,
+  .qs-dim-fill,
+  .h-progress-fill,
+  .preparation-meter > span,
+  dialog.brand-dialog,
+  dialog.brand-dialog::backdrop {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* 停用腳本時只提供能直接操作的清單。 */
+@media (scripting: none) {
+  #main-content
+    .catalog-page
+    :is(.catalog-toolbar, .catalog-summary, .catalog-sidebar, .market-species, .photo-grid, .end) {
+    display: none !important;
+  }
+  noscript a {
+    color: var(--txt);
+    text-decoration: underline;
+    text-decoration-color: var(--pri);
+    text-underline-offset: 0.22em;
+  }
+  noscript li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

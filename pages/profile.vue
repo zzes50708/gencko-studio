@@ -264,8 +264,12 @@ const getMapLink = (h) => {
       <div>
         <p class="desk-label">GENCKO　/　MEMBER DESK</p>
         <h1>我的專區</h1>
+        <NuxtLink no-prefetch class="btn-app btn-app--text" to="/profile-care">飼養紀錄 ↗</NuxtLink>
+        <NuxtLink no-prefetch class="btn-app btn-app--text" to="/shop/finder">到貨提醒 ↗</NuxtLink>
       </div>
-      <NuxtLink no-prefetch class="btn-app btn-app--secondary" to="/certificates">查詢個體證書 ↗</NuxtLink>
+      <NuxtLink no-prefetch class="btn-app btn-app--secondary" to="/certificates">
+        查詢個體證書 ↗
+      </NuxtLink>
     </header>
     <div class="desk-layout">
       <aside class="account">
@@ -871,7 +875,8 @@ const getMapLink = (h) => {
       </section>
     </div>
     <nav class="desk-links" aria-label="常用工具">
-      <NuxtLink no-prefetch
+      <NuxtLink
+        no-prefetch
         v-for="entry in [
           { name: '個體比較', to: '/compare', label: 'COMPARE' },
           { name: '健康評估', to: '/health', label: 'HEALTH' },

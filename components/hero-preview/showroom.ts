@@ -116,7 +116,7 @@ export function specimenFrame(card: T.Group, map: T.Texture, i: number) {
   card.add(ridge)
 }
 export function mirror(deck: T.Group, compact: boolean) {
-  const size = compact ? 224 : 384
+  const size = 384
   const glass = new Reflector(new T.CircleGeometry(3.88, 128), {
     textureWidth: size,
     textureHeight: size,

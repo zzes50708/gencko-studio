@@ -4,6 +4,17 @@ import { SHOP_CATEGORY_LABELS } from '~/utils/shop-category-labels'
 import { useMainStore } from '~/stores/useMainStore'
 import { buildShopCategories } from '~/utils/shop-categories'
 import { getCleanUrl } from '~/utils/image'
+import { absUrl } from '~/utils/site-constants'
+import {
+  getBreadcrumb,
+  getBreadcrumbForPath,
+  getSocialMeta,
+  getWebPage,
+  GECKO_TAXONS
+} from '~/utils/seo-schemas'
+import { serializeJsonLd } from '~/utils/structured-data'
+import { catalogFallbackHtml, catalogSchema } from '~/utils/catalog-fallback'
+import { publicAnimalPrice } from '~/utils/featured-animal'
 const store = useMainStore()
 const published = await useShopCollections()
 const client = useSupabaseClient()
@@ -18,7 +29,7 @@ const {
 } = await useAsyncData('shop-entry-inventory', async () => {
   const { data, error } = await client
     .from('site_public_animals')
-    .select('id,species,morph,genes,image_url,status,tags')
+    .select('id,species,morph,genes,image_url,status,tags,listing_price')
     .in('status', ['ForSale', 'Reserved', 'Auction', 'Sold', 'SelfKeep'])
   if (error) throw error
   return (data || []).map((item) => ({
@@ -28,10 +39,20 @@ const {
     Genes: item.genes,
     Tags: item.tags,
     ImageURL: item.image_url,
+    ListingPrice: item.status === 'ForSale' ? publicAnimalPrice(item) : null,
     Status: item.status
   }))
 })
 const inventory = computed(() => (store.inventoryLoaded ? store.inv : initialItems.value || []))
+const hideCatalogPrice = useCatalogPriceVisibility()
+const catalogFallback = computed(() =>
+  catalogFallbackHtml(
+    (initialItems.value || []).filter((item) => item.Status === 'ForSale'),
+    speciesNames,
+    !error.value,
+    hideCatalogPrice.value
+  )
+)
 const categories = computed(() =>
   buildShopCategories(
     inventory.value,
@@ -54,17 +75,31 @@ onMounted(() => {
   onlyHistory.value = false
   store.displayLimit = 20
 })
-useHead({
-  title: '依品系選購守宮｜Gencko Studio',
+const title = '豹紋守宮與肥尾守宮選購｜依品系看照片與價格'
+const description =
+  '依物種與品系瀏覽守宮實拍照片，查看個體編號、基因、價格及目前供應狀態。選好個體後，可用編號向工作室確認近況與交付方式。'
+const url = absUrl('/shop')
+useHead(() => ({
+  title,
   meta: [
-    {
-      name: 'description',
-      content:
-        '從實際個體照片探索豹紋守宮與肥尾守宮品系，依分類瀏覽現有個體，查看照片、價格與完整資料。'
-    }
+    { name: 'description', content: description },
+    ...getSocialMeta({ title, description, url })
   ],
-  link: [{ rel: 'canonical', href: 'https://www.genckobreeding.com/shop' }]
-})
+  link: [{ rel: 'canonical', href: url }],
+  script: [
+    {
+      ...getWebPage({
+        type: 'CollectionPage',
+        url,
+        name: title,
+        about: GECKO_TAXONS,
+        mainEntity: catalogSchema(inventory.value, speciesNames, hideCatalogPrice.value)
+      }),
+      description
+    },
+    getBreadcrumb(getBreadcrumbForPath('/shop'))
+  ].map((item) => ({ type: 'application/ld+json', innerHTML: serializeJsonLd(item) }))
+}))
 </script>
 <template>
   <div
@@ -84,6 +119,7 @@ useHead({
         <span aria-hidden="true">↗</span>
       </NuxtLink>
     </header>
+    <noscript v-if="catalogFallback" v-html="catalogFallback" />
     <p v-if="published.error.value" role="alert" class="collection-empty">
       分類設定暫時無法更新。
       <button class="btn-app btn-app--secondary" type="button" @click="published.refresh()">

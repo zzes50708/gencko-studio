@@ -263,6 +263,11 @@ export default defineNuxtConfig({
   sitemap: {
     sources: ['/api/_sitemap-urls'],
     exclude: [
+      '/calc',
+      '/prototypes/**',
+      '/hero-lab-preview',
+      '/profile-care',
+      '/shop/finder',
       '/guide',
       '/why-gencko',
       /^\/merch\/.+/,
@@ -342,7 +347,11 @@ export default defineNuxtConfig({
       // produce relative imports that resolve outside the project in the dev server.
       inline: [
         (id: string) => id.replaceAll('\\', '/').startsWith(localUtilsDir),
-        'sanitize-html', 'htmlparser2', 'unhead', '@unhead/vue', 'hookable'
+        'sanitize-html',
+        'htmlparser2',
+        'unhead',
+        '@unhead/vue',
+        'hookable'
       ]
     },
     prerender: {
@@ -355,6 +364,9 @@ export default defineNuxtConfig({
   // Supabase / wsrv.nl 圖床 / GitHub Raw / jsDelivr）。
   // 保留必要內嵌相容性並禁止 eval；較嚴格內嵌政策先以 Report-Only 驗證。
   routeRules: {
+    '/profile-care': {
+      headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' }
+    },
     '/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } },
     '/why-gencko': { redirect: { to: '/buying-guide', statusCode: 301 } },
     '/shop/curate': {
@@ -462,24 +474,7 @@ export default defineNuxtConfig({
           rel: 'apple-touch-icon',
           href: '/pwa/apple-touch-icon.png'
         },
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        // LCP 優化：Google Fonts 改非阻擋載入（media=print → onload 切回 all）
-        // 大幅縮減 render-blocking 時間（原本 5.2s）；字型載入完前用系統 fallback
-        // #4 LCP 優化：移除 Inter 字型（全站零實際 font-family 使用，全靠 Noto Sans TC 渲染）
-        // 省約 5 個 woff2 + ~25 KB CSS
-        // #5 字型精簡：移除 Noto Sans TC weight 300（全站僅 6 處使用，瀏覽器從 400 合成肉眼無感）
-        {
-          rel: 'preload',
-          as: 'style',
-          href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700&family=Black+Ops+One&display=swap'
-        },
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700&family=Black+Ops+One&display=swap',
-          media: 'print',
-          onload: "this.media='all'"
-        }
+        { rel: 'stylesheet', href: '/fonts/site.css' }
       ],
       script: [
         // GA4 已移到 plugins/ga-deferred.client.ts 延遲到 requestIdleCallback 後載入

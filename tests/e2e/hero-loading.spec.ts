@@ -1,3 +1,4 @@
+import packed from '../../components/hero-preview/packed.json'
 import { test, expect } from './fixtures/public-test'
 
 for (const { width, touch } of [
@@ -19,7 +20,9 @@ for (const { width, touch } of [
     }) => {
       test.setTimeout(90000)
       let resumeScripts!: () => void
-      const pendingScripts = new Promise<void>((resolve) => { resumeScripts = resolve })
+      const pendingScripts = new Promise<void>((resolve) => {
+        resumeScripts = resolve
+      })
       await page.route('**/*', async (route) => {
         if (route.request().resourceType() === 'script') await pendingScripts
         await route.fallback()
@@ -46,9 +49,11 @@ for (const { width, touch } of [
       if (touch) {
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
         await expect
-          .poll(() => canvas.evaluate((element: HTMLCanvasElement) =>
-            Math.abs(element.width - element.clientWidth * Math.min(devicePixelRatio, 1.6))
-          ))
+          .poll(() =>
+            canvas.evaluate((element: HTMLCanvasElement) =>
+              Math.abs(element.width - element.clientWidth * Math.min(devicePixelRatio, 1.6))
+            )
+          )
           .toBeLessThanOrEqual(1)
       }
     })
@@ -56,10 +61,10 @@ for (const { width, touch } of [
 }
 
 for (const { model, width, touch } of [
-  { model: 'gecko-tripo.glb', width: 1440, touch: false },
-  { model: 'gecko-tripo-mobile.glb', width: 390, touch: true }
+  { model: packed.file, width: 1440, touch: false },
+  { model: packed.file, width: 390, touch: true }
 ]) {
-  test.describe(model, () => {
+  test.describe(model + width, () => {
     test.use({
       viewport: { width, height: 900 },
       isMobile: touch,
@@ -88,7 +93,7 @@ for (const { model, width, touch } of [
 
       try {
         await page.goto('/')
-        await expect.poll(() => intercepted, {timeout:30000}).toBe(true)
+        await expect.poll(() => intercepted, { timeout: 30000 }).toBe(true)
         await expect(page.locator('.scene-status')).toHaveText('正在準備 3D 品牌動畫。')
         expect(failed).toBe(false)
         await page.getByRole('link', { name: '前往首頁', exact: true }).click()
@@ -103,7 +108,10 @@ for (const { model, width, touch } of [
 }
 
 for (const width of [390, 1024]) {
-  test(`${width}px 觸控裝置減少動態效果時保留品牌導覽，且不載入 Three.js`, async ({ browser, baseURL }) => {
+  test(`${width}px 觸控裝置減少動態效果時保留品牌導覽，且不載入 Three.js`, async ({
+    browser,
+    baseURL
+  }) => {
     const context = await browser.newContext({
       baseURL,
       viewport: { width, height: 900 },
@@ -199,7 +207,7 @@ test('桌面 3D 延遲載入後仍可用鍵盤切換旅程並離頁清理', asyn
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('.screen.ready canvas')).toBeVisible({timeout:60000})
+  await expect(page.locator('.screen.ready canvas')).toBeVisible({ timeout: 60000 })
   const title = page.locator('.caption h2')
   await expect(title).toHaveText('GENCKO')
   await page.keyboard.press('End')

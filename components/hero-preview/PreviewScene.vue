@@ -26,11 +26,11 @@ const emit = defineEmits<{
 const { scene, camera, renderer } = useTresContext()
 const { onBeforeRender, start, stop } = useLoop()
 const abort = new AbortController()
-const animal = createOpening(props.compact)
+const animal = createOpening()
 // 每一幕只在可見範圍內累積時間，避免兩次繪製加速演示。
 const elapsed = new Float64Array(last + 1)
 const { particles, time, transit } = createDust()
-particles.geometry.setDrawRange(0, props.compact ? 450 : 1400)
+particles.geometry.setDrawRange(0, 1400)
 const world = new T.Group()
 const atmosphere = createAtmosphere(props.compact)
 const bed = sampleBed()
@@ -126,16 +126,7 @@ onMounted(async () => {
     try {
       pipeline ??= studio(gl, root, view)
       if (presented) monitor(now)
-      pipeline.draw(
-        view,
-        props.compact,
-        props.runtime.quality,
-        range + 0.48 * rack,
-        rack,
-        shutter,
-        p,
-        prepare
-      )
+      pipeline.draw(view, props.runtime.quality, range + 0.48 * rack, rack, shutter, p, prepare)
       if (!presented) {
         presented = true
         emit('ready')
@@ -339,8 +330,11 @@ function prepare(adjacent: boolean) {
   }
   bed.root.visible = chapter === 0
   if (bed.root.visible) bed.update(t)
-  view.fov = 39
-  view.updateProjectionMatrix()
+  // 取景偏移會在下方直接寫入矩陣，視角固定時沿用 Tres 的尺寸更新。
+  if (view.fov !== 39) {
+    view.fov = 39
+    view.updateProjectionMatrix()
+  }
   view.projectionMatrix.elements[8] =
     -T.MathUtils.lerp(
       macro ? 0.57 : 0.4,

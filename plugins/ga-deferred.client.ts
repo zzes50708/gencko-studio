@@ -68,6 +68,9 @@ export default defineNuxtPlugin((app) => {
     }
     if (lastPath !== current.page_path) {
       lastPath = current.page_path
+      const id = lastPath.match(/^\/product\/([a-zA-Z0-9_-]+)$/)?.[1]
+      if (id) track('view_item', { item_id: id, surface: 'product' })
+      if (lastPath === '/shop/all') track('view_item_list', { surface: 'shop' })
       send('page_view', { ...current, page_title: document.title, page_referrer: '' })
     }
     if (!loaded) {
@@ -78,8 +81,12 @@ export default defineNuxtPlugin((app) => {
   const click = (event: Event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null
     const href = link?.getAttribute('href') || ''
-    if (/^https:\/\/(?:line\.me|lin\.ee)\//.test(href)) track('inquiry_click')
-    else if (/^\/[a-z/-]*$/.test(href)) track('navigation_click', { destination: href })
+    const id = href.match(/^\/product\/([a-zA-Z0-9_-]+)(?:[?#]|$)/)?.[1]
+    if (id) track('select_item', { item_id: id })
+    else if (/^https:\/\/(?:line\.me|lin\.ee)\//.test(href)) {
+      const item = location.pathname.match(/^\/product\/([a-zA-Z0-9_-]+)$/)?.[1]
+      track('inquiry_click', item ? { item_id: item, surface: 'product' } : {})
+    } else if (/^\/[a-z/-]*$/.test(href)) track('navigation_click', { destination: href })
   }
   app.hook('app:mounted', () => {
     mounted = true

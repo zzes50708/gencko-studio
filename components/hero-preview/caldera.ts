@@ -5,7 +5,7 @@ export function caldera(compact: boolean, texture: T.Texture) {
   const root = new T.Group()
   const group = new T.Group()
   root.add(group)
-  const geometry = new T.PlaneGeometry(46, 19, compact ? 166 : 310, compact ? 65 : 116)
+  const geometry = new T.PlaneGeometry(46, 19, 310, 116)
   const pos = geometry.getAttribute('position')
   const noise = (x: number, y: number) => {
     const a = Math.sin(137.47 * x + 71.33 * y) * 13713.73

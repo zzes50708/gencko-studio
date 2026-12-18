@@ -58,7 +58,7 @@ export function createAtmosphere(compact: boolean) {
   haze.renderOrder = 100
   root.add(haze)
   const points: number[] = []
-  const count = compact ? 34 : 58
+  const count = 58
   for (let j = 0; j < count; j++)
     for (let k = 0; k < 96; k++) {
       points.push(k / 96, j / count, 0, (k + 1) / 96, j / count, 0)

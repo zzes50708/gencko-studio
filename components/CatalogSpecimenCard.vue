@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useIntersectionObserver } from '@vueuse/core'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl } from '~/utils/image'
 import { formatAnimalPreviewSex } from '~/utils/incubation-sex'
@@ -13,10 +14,23 @@ const props = defineProps({
   compareDisabled: Boolean,
   hasAuction: Boolean,
   showSpecies: Boolean,
+  hidePrice: Boolean,
   onToggleWishlist: { type: Function, required: true },
   onToggleCompare: { type: Function, required: true }
 })
 const store = useMainStore()
+const card = ref(null)
+const track = useAnalytics()
+// 同一張卡在本次掛載期間只記一次曝光，避免來回滑動重複計數。
+const { stop } = useIntersectionObserver(
+  card,
+  ([entry]) => {
+    if (!entry?.isIntersecting || entry.intersectionRatio < 0.5) return
+    track('item_impression', { item_id: props.item.ID, surface: 'shop' })
+    stop()
+  },
+  { threshold: 0.5 }
+)
 const photos = computed(() => animalGallery(props.item.ImageURL, props.item.Images))
 const photoIndex = ref(0)
 const activePhoto = computed(() => photos.value[photoIndex.value] || photos.value[0])
@@ -41,6 +55,7 @@ const status = computed(
 )
 const price = computed(() => {
   if (isFeaturedAnimal(props.item)) return FEATURED_ANIMAL_PRICE_TEXT
+  if (props.hidePrice && !store.isExhibitionMode) return '售價請向官方確認'
   if (store.isExhibitionMode && props.item.Status !== 'Sold') return store.exhibitionNote
   if (props.item.Status === 'Auction' && props.hasAuction) return '查看競標'
   const amount = props.item.ListingPrice
@@ -50,7 +65,7 @@ const price = computed(() => {
 })
 </script>
 <template>
-  <article class="catalog-card ui-card">
+  <article ref="card" class="catalog-card ui-card">
     <div class="catalog-card-media">
       <NuxtLink
         no-prefetch
@@ -91,6 +106,7 @@ const price = computed(() => {
       <NuxtLink no-prefetch :to="`/product/${item.ID}`" class="catalog-card-name">
         <h2>{{ item.Morph }}</h2>
       </NuxtLink>
+      <p class="catalog-card-price">{{ price }}</p>
       <p class="catalog-card-meta">
         <span v-if="showSpecies">{{ item.Species }}</span>
         <span class="catalog-card-id">{{ item.ID }}</span>
@@ -102,7 +118,6 @@ const price = computed(() => {
       </div>
     </div>
     <div class="catalog-card-footer">
-      <p class="catalog-card-price">{{ price }}</p>
       <div class="catalog-card-actions">
         <button
           type="button"
@@ -215,7 +230,7 @@ h2 {
   gap: 6px;
 }
 .catalog-card-meta {
-  order: -1;
+  order: 0;
   color: var(--txt-muted);
   font-size: 13px;
   margin: 0;

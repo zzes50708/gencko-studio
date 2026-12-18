@@ -1,4 +1,4 @@
-import { SITE_URL } from './site-constants'
+import { DEFAULT_OG_IMAGE, SITE_URL } from './site-constants'
 
 interface SeoTag {
   tag: string
@@ -15,7 +15,12 @@ export function completeSeoTags(tags: SeoTag[], path: string) {
     )
   const value = (name: string) => findMeta(name)?.props.content
   const appendMeta = (name: string, content: string | undefined) => {
-    if (!content || findMeta(name)) return
+    if (!content) return
+    const existing = findMeta(name)
+    if (existing) {
+      if (!existing.props.content) existing.props.content = content
+      return
+    }
     tags.push({
       tag: 'meta',
       // 與 Unhead 原生 meta 使用相同識別，SSR 水合與換頁才會更新原標記。
@@ -32,6 +37,7 @@ export function completeSeoTags(tags: SeoTag[], path: string) {
   if (!canonical)
     tags.push({ tag: 'link', _d: 'canonical', props: { rel: 'canonical', href: url } })
   appendMeta('og:title', tags.find((tag) => tag.tag === 'title')?.textContent)
+  appendMeta('og:image', DEFAULT_OG_IMAGE)
   appendMeta('og:image:alt', value('og:title'))
   appendMeta('og:description', value('description'))
   appendMeta('og:url', url)
@@ -41,7 +47,7 @@ export function completeSeoTags(tags: SeoTag[], path: string) {
   appendMeta('twitter:image:alt', value('og:image:alt') || value('og:title'))
   appendMeta(
     'robots',
-    /^(?:\/shop\/curate|\/profile|\/compare|\/auction-management|\/line-login-return|\/identity)(?:\/|$)/.test(
+    /^(?:\/shop\/curate|\/profile(?:-care)?|\/compare|\/auction-management|\/line-login-return|\/identity|\/hero-lab(?:-preview)?|\/prototypes)(?:\/|$)/.test(
       path
     )
       ? 'noindex, nofollow'

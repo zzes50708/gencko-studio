@@ -166,7 +166,6 @@ export function studio(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera
     },
     draw(
       view: THREE.PerspectiveCamera,
-      compact: boolean,
       quality: number,
       distance: number,
       rack: number,
@@ -176,11 +175,7 @@ export function studio(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera
     ) {
       renderer.getSize(size)
       const scale =
-        quality *
-        Math.min(
-          renderer.getPixelRatio(),
-          Math.sqrt((compact ? 570000 : 2100000) / (size.x * size.y))
-        )
+        quality * Math.min(renderer.getPixelRatio(), Math.sqrt(2100000 / (size.x * size.y)))
       const w = Math.max(1, Math.round(size.x * scale)),
         h = Math.max(1, Math.round(size.y * scale))
       if (width !== w || height !== h) {
@@ -210,7 +205,7 @@ export function studio(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera
       focus.uniforms.sceneDepth!.value = composer.readBuffer.depthTexture
       focus.uniforms.aspect!.value = w / h
       focus.uniforms.lens!.value.set(view.near, view.far, distance, rack)
-      bloom.strength = compact ? 0.2 : 0.225
+      bloom.strength = 0.225
       // 只縮小轉場中重疊的第一幕，沿用原緩衝區，避免逐幀重新配置顯存。
       const sourceBuffer = composer.readBuffer
       const ratio = shutter > 0 ? Math.min(1, Math.sqrt(1140000 / (w * h))) : 1

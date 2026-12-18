@@ -1,7 +1,7 @@
 import { SITE_URL } from './site-constants'
 
 const privateRoute =
-  /^\/(?:shop\/curate|api|profile|auction-management|line-login-return|identity)(?:\/|$)/
+  /^\/(?:shop\/curate|api|profile|profile-care|auction-management|line-login-return|identity)(?:\/|$)/
 /** 僅正式公開路徑，不傳查詢字詞、授權碼、雜湊或會員資料。 */
 export function analyticsPage(href: string) {
   try {
@@ -16,6 +16,11 @@ export function analyticsPage(href: string) {
 }
 const events = new Set([
   'navigation_click',
+  'filter_apply',
+  'view_item',
+  'select_item',
+  'item_impression',
+  'view_item_list',
   'inquiry_click',
   'search_no_results',
   'login_success',

@@ -3,7 +3,7 @@ import * as T from 'three'
 // 兩條親代鏈由相反方向讀入。每個鹼基只更新著色器時間，不逐幀搬動實例。
 export function strands(compact: boolean) {
   const root = new T.Group()
-  const n = compact ? 76 : 134
+  const n = 134
   const clock = { value: 0 }
   const spine = new T.MeshStandardMaterial({ metalness: 0.71, roughness: 0.26 })
   const glass = new T.MeshStandardMaterial({ metalness: 0.38, roughness: 0.26 })

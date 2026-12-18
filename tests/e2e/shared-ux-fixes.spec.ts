@@ -66,8 +66,8 @@ test('手機導覽隔離背景，返回先關閉，第二次才退頁', async ({
   })
   const page = await context.newPage()
   await page.goto('/home')
-  await page.getByRole('link', { name: '選購個體', exact: true }).tap()
-  await expect(page).toHaveURL(/\/shop$/)
+  await page.getByRole('link', { name: '瀏覽在售守宮', exact: true }).tap()
+  await expect(page).toHaveURL(/\/shop\/all/)
   await page.waitForFunction(
     () =>
       !!(

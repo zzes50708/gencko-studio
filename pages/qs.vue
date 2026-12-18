@@ -725,6 +725,14 @@ onBeforeUnmount(() => {
         <NuxtLink no-prefetch :to="nextAction.href" class="btn-app btn-app--primary">
           {{ nextAction.text }} →
         </NuxtLink>
+        <NuxtLink
+          v-if="!warnings.length && ['S', 'A'].includes(result.grade)"
+          no-prefetch
+          to="/shop/finder?beginner=1"
+          class="btn-app btn-app--secondary"
+        >
+          依預算看新手推薦個體
+        </NuxtLink>
       </section>
 
       <!-- 總分摘要 -->

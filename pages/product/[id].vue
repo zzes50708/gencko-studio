@@ -11,7 +11,9 @@ import { useHead, useLazyAsyncData, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { getCleanUrl, getImageSrcset, getDirectImageUrl, tryImageOrigin } from '~/utils/image'
 import { serializeJsonLd } from '~/utils/structured-data'
-import { seoPrice } from '~/utils/seo-head'
+import { productSearchState } from '~/utils/product-search'
+import { getBrand, getOrgRef } from '~/utils/seo-schemas'
+import { absUrl } from '~/utils/site-constants'
 import { formatAnimalSex, formatAnimalPreviewSex, getAnimalSexTone } from '~/utils/incubation-sex'
 import { getAnimalInquiryLink, getAnimalInquiryText } from '~/utils/animal-inquiry'
 import { auctionState } from '~/utils/auction-presentation'
@@ -158,24 +160,6 @@ const productModules = computed(() => {
   }
 })
 
-// 將 status 對應到 schema.org 標準 ItemAvailability
-const statusToAvailability = (status) => {
-  switch (status) {
-    case 'ForSale':
-      return 'https://schema.org/InStock'
-    case 'Auction':
-      return 'https://schema.org/LimitedAvailability'
-    case 'Reserved':
-      return 'https://schema.org/OutOfStock'
-    case 'Sold':
-      return 'https://schema.org/SoldOut'
-    case 'SelfKeep':
-      return 'https://schema.org/Discontinued'
-    default:
-      return 'https://schema.org/SoldOut'
-  }
-}
-
 // 物種對應 productCategory（Google product taxonomy 沒有「守宮」分類，用通用爬蟲分類）
 const speciesToCategory = (species) => {
   if (!species) return '寵物 > 爬蟲 > 守宮'
@@ -186,13 +170,21 @@ const siteData = computed(() => {
   if (currentProduct.value) {
     const p = currentProduct.value
     const sexSym = p.GenderType === '公' ? '♂' : p.GenderType === '母' ? '♀' : ''
-    const title = `${p.Morph}${sexSym}`.trim()
+    const listing = productSearchState(p, store.isExhibitionMode)
+    const title = [p.Species, `${p.Morph}${sexSym}`, p.ID].filter(Boolean).join('｜')
     const geneStr = (p.Genes || []).join('、')
-    const price = seoPrice(p.ListingPrice)
-    const desc = `${p.Morph}（${formatAnimalSex(p, { fallback: '性別未定' })}），${p.Birthday ? `生日${p.Birthday}。` : ''}${price ? `售價NT$${price}。` : '售價請向官方確認。'}查看個體照片與資料，購買、交付及售後安排請依官網購買規定並向 Gencko 官方 LINE 確認。`
-    const img = getCleanUrl(p.ImageURL)
-    const url = `https://www.genckobreeding.com/product/${p.ID}`
-    const identityUrl = `https://www.genckobreeding.com/identity/${p.ID}`
+    const { price } = listing
+    const desc = `${p.Species || '守宮'} ${p.ID}｜${p.Morph}（${formatAnimalSex(p, { fallback: '性別未定' })}）。${listing.summary}${p.Birthday ? `孵化日 ${p.Birthday}。` : ''}${geneStr ? `基因組合：${geneStr}。` : ''}`
+    const images = [
+      ...new Set(
+        animalGallery(p.ImageURL, p.Images)
+          .map((source) => getCleanUrl(source, 1200))
+          .filter(Boolean)
+          .map((src) => (src.startsWith('/') ? absUrl(src) : src))
+      )
+    ]
+    const img = images[0]
+    const url = absUrl('/product/' + encodeURIComponent(p.ID))
 
     // 動態組裝 additionalProperty
     const addProp = []
@@ -210,24 +202,13 @@ const siteData = computed(() => {
       '@type': 'Product',
       '@id': `${url}#product`,
       name: `${p.Morph}${geneStr ? `（${geneStr}）` : ''} ${sexSym} - ${p.ID}`.trim(),
-      image: img ? [img] : [],
+      ...(images.length ? { image: images } : {}),
       description: desc,
       sku: p.ID,
       productID: p.ID,
-      mpn: p.ID,
       category: speciesToCategory(p.Species),
-      brand: {
-        '@type': 'Brand',
-        name: 'Gencko Breeding Studio',
-        alternateName: ['Gencko Studio']
-      },
-      manufacturer: {
-        '@type': 'Organization',
-        name: 'Gencko Breeding Studio',
-        url: 'https://www.genckobreeding.com'
-      },
+      brand: getBrand(),
       ...(addProp.length ? { additionalProperty: addProp } : {}),
-      subjectOf: { '@type': 'WebPage', '@id': identityUrl, name: '電子身分證' },
       ...(price
         ? {
             offers: {
@@ -236,17 +217,10 @@ const siteData = computed(() => {
               url: url,
               priceCurrency: 'TWD',
               price,
-              availability: statusToAvailability(p.Status),
-              itemCondition: 'https://schema.org/NewCondition',
+              availability: 'https://schema.org/InStock',
               businessFunction: 'http://purl.org/goodrelations/v1#Sell',
               areaServed: { '@type': 'Country', name: 'Taiwan' },
-              seller: {
-                '@type': 'Organization',
-                name: 'Gencko Breeding Studio',
-                alternateName: ['Gencko Studio'],
-                url: 'https://www.genckobreeding.com',
-                logo: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png'
-              }
+              seller: getOrgRef()
             }
           }
         : {})
@@ -265,7 +239,7 @@ const siteData = computed(() => {
       mainEntity: product,
       speakable: {
         '@type': 'SpeakableSpecification',
-        cssSelector: ['.prod-title', '.prod-guarantee']
+        cssSelector: ['.prod-title', '.record-facts']
       }
     }
 
@@ -291,6 +265,7 @@ const siteData = computed(() => {
 
     return {
       title,
+      listing,
       desc,
       img,
       url,
@@ -310,6 +285,20 @@ const siteData = computed(() => {
   }
 })
 
+useHead(() => {
+  const price = siteData.value.listing?.price
+  return {
+    meta: price
+      ? [
+          { property: 'product:price:amount', content: String(price) },
+          { property: 'product:price:currency', content: 'TWD' },
+          { name: 'twitter:label1', content: '價格' },
+          { name: 'twitter:data1', content: `NT$ ${price}` }
+        ]
+      : []
+  }
+})
+
 useHead({
   title: computed(() => siteData.value.title),
   meta: [
@@ -321,48 +310,20 @@ useHead({
     { property: 'og:image:alt', content: computed(() => `${siteData.value.title} - 守宮個體照片`) },
     { property: 'og:url', content: computed(() => siteData.value.url) },
     { property: 'og:type', content: 'product' },
-    // Product-specific OG（Facebook Catalog / Pinterest Rich Pin）
-    {
-      property: 'product:price:amount',
-      content: computed(() => String(currentProduct.value?.ListingPrice || ''))
-    },
-    { property: 'product:price:currency', content: 'TWD' },
     {
       property: 'product:availability',
       content: computed(() =>
         currentProduct.value?.Status === 'ForSale' ? 'in stock' : 'out of stock'
       )
     },
-    { property: 'product:condition', content: 'new' },
     { property: 'product:brand', content: 'Gencko Breeding Studio' },
     // Twitter Card
     { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: computed(() => siteData.value.title) },
     { name: 'twitter:description', content: computed(() => siteData.value.desc) },
     { name: 'twitter:image', content: computed(() => siteData.value.img) },
-    { name: 'twitter:label1', content: '價格' },
-    {
-      name: 'twitter:data1',
-      content: computed(() =>
-        currentProduct.value?.ListingPrice ? `NT$ ${currentProduct.value.ListingPrice}` : ''
-      )
-    },
     { name: 'twitter:label2', content: '狀態' },
-    {
-      name: 'twitter:data2',
-      content: computed(() => {
-        const s = currentProduct.value?.Status
-        return s === 'ForSale'
-          ? '在售'
-          : s === 'Auction'
-            ? '競標中'
-            : s === 'Reserved'
-              ? '已預訂'
-              : s === 'Sold'
-                ? '已售出'
-                : ''
-      })
-    }
+    { name: 'twitter:data2', content: computed(() => siteData.value.listing?.status) }
   ],
   link: [{ rel: 'canonical', href: computed(() => siteData.value.url) }],
   script: computed(() => siteData.value.script)
@@ -983,6 +944,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
             </div>
           </div>
         </div>
+        <StudioRecords v-if="currentProduct" :item="currentProduct" />
         <aside
           v-if="productModules.transaction.status === 'ForSale'"
           class="specimen-purchase-summary"

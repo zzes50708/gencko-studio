@@ -41,7 +41,7 @@ export function genome(root: T.Group, compact: boolean) {
       const curve = new T.CatmullRomCurve3(
         Array.from({ length: 121 }, (_, i) => at(i / 6 - 10, j, k))
       )
-      const tube = new T.TubeGeometry(curve, compact ? 144 : 240, k === 0 ? 0.088 : 0.023, 6, false)
+      const tube = new T.TubeGeometry(curve, 240, k === 0 ? 0.088 : 0.023, 6, false)
       const color = new T.Color(j ? '#ff5b11' : '#ffd69a').multiplyScalar(k === 0 ? 1.7 : 0.52)
       const rgb = new Float32Array(tube.attributes.position.count * 3)
       for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i)

@@ -4,7 +4,7 @@ import * as T from 'three'
 export function relief(shapes: T.Shape[], compact: boolean) {
   const positions: number[] = []
   const colors: number[] = []
-  const step = compact ? 0.085 : 0.059
+  const step = 0.059
   for (const shape of shapes) {
     const paths = [shape, ...shape.holes].map((p) => p.getPoints())
     const bounds = new T.Box2().setFromPoints(paths[0]!)
