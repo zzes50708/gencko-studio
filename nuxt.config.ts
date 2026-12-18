@@ -82,6 +82,22 @@ export default defineNuxtConfig({
     '@nuxtjs/robots',
     '@nuxt/image',
     '@vite-pwa/nuxt',
+    // 保留既有版型的元件名稱，對應新版 @vite-pwa/nuxt 的安裝清單元件。
+    function registerPwaManifestAlias(_options, nuxt) {
+      nuxt.hook('components:extend', (components) => {
+        const manifest = components.find((component) => component.pascalName === 'NuxtPwaManifest')
+        if (
+          manifest &&
+          !components.some((component) => component.pascalName === 'VitePwaManifest')
+        ) {
+          components.push({
+            ...manifest,
+            pascalName: 'VitePwaManifest',
+            kebabName: 'vite-pwa-manifest'
+          })
+        }
+      })
+    },
     '@tresjs/nuxt'
   ],
 
