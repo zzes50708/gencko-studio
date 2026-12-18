@@ -1,5 +1,7 @@
-import packed from '../../components/hero-preview/packed.json'
+import { readFileSync } from 'node:fs'
 import { test, expect } from './fixtures/public-test'
+
+const packed = JSON.parse(readFileSync('components/hero-preview/packed.json', 'utf8'))
 
 for (const { width, touch } of [
   { width: 390, touch: true },
