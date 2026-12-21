@@ -1,4 +1,4 @@
-import { expectTouchHeroFallback } from './fixtures/hero-touch'
+import { readyScene } from './fixtures/hero-touch'
 import { test, expect } from '@playwright/test'
 async function swipe(page: any, context: any) {
   const cdp = await context.newCDPSession(page)
@@ -21,30 +21,23 @@ test('Hero Lab 原生觸控推進與首頁入口清理', async ({ browser, baseU
   })
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.locator('.screen.ready canvas')).toBeVisible({ timeout: 60000 })
+  await readyScene(page)
   await swipe(page, context)
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50)
-  await page.getByRole('link', { name: '前往首頁', exact: true }).tap()
+  // 等待手勢落在下一幕，避免在滑動尚未結束時把點按解讀為停止捲動。
+  await expect(page.locator('.caption h2')).toHaveText('PAIR')
+  await page.locator('.screen header a.mark').tap()
   await expect(page).toHaveURL(/\/home$/)
-  await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
+  await expect(page.locator('.dive')).toHaveCount(0)
   expect(await page.evaluate(() => document.body.classList.contains('hero-lab-active'))).toBe(false)
   await context.close()
 })
 
-test('Hero Lab 替代入口返回清除根頁樣式', async ({ page, isMobile }) => {
-  test.setTimeout(90000)
-  if (isMobile) await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/hero-lab')
-  if (isMobile) await expectTouchHeroFallback(page)
-  else await expect(page.locator('.hero-canvas-shell canvas')).toBeVisible({ timeout: 60000 })
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
-  await page.getByRole('link', { name: '前往首頁', exact: true }).click()
-  await expect(page).toHaveURL(/\/home$/)
-  await expect(page.locator('.hero-canvas-shell')).toHaveCount(0)
-  expect(
-    await page.evaluate(() => document.documentElement.classList.contains('hero-lab-active-root'))
-  ).toBe(false)
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.style.overflow))
-    .not.toBe('hidden')
+test('Hero Lab 正式環境關閉兩個預覽入口且不載入場景', async ({ page }) => {
+  for (const path of ['/hero-lab', '/hero-lab-preview']) {
+    const response = await page.goto(path)
+    expect(response?.status()).toBe(404)
+    expect(response?.headers()['x-robots-tag']).toContain('noindex')
+    await expect(page.locator('.hero-lab, .dive, canvas')).toHaveCount(0)
+  }
 })

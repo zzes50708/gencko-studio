@@ -1,3 +1,4 @@
+import { readyScene, leaveScene } from './fixtures/hero-touch'
 import { readFileSync } from 'node:fs'
 import { test, expect } from './fixtures/public-test'
 
@@ -78,6 +79,18 @@ for (const { model, width, touch } of [
     test('離開旅程會取消尚未完成的開場模型請求', async ({ page }) => {
       test.setTimeout(90000)
       const modelPath = `/models/${model}`
+      // 保留真實 fetch 及其 signal，僅在瀏覽器網路層暫停模型。
+      await page.addInitScript((path: string) => {
+        const original = window.fetch
+        window.fetch = function (input, init) {
+          if (String(input).includes(path) && init?.signal) {
+            const root = document.documentElement
+            root.dataset.modelState = 'loading'
+            init.signal.addEventListener('abort', () => { root.dataset.modelState = 'aborted' }, { once: true })
+          }
+          return original.call(window, input, init)
+        }
+      }, modelPath)
       let intercepted = false
       let failed = false
       let release!: () => void
@@ -97,9 +110,11 @@ for (const { model, width, touch } of [
         await page.goto('/')
         await expect.poll(() => intercepted, { timeout: 30000 }).toBe(true)
         await expect(page.locator('.scene-status')).toHaveText('正在準備 3D 品牌動畫。')
+        await expect(page.locator('html')).toHaveAttribute('data-model-state', 'loading')
         expect(failed).toBe(false)
         await page.getByRole('link', { name: '前往首頁', exact: true }).click()
         await expect(page).toHaveURL(/\/home$/)
+        await expect(page.locator('html')).toHaveAttribute('data-model-state', 'aborted')
         await expect.poll(() => failed).toBe(true)
         await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
       } finally {
@@ -240,4 +255,32 @@ test('桌面 3D 延遲載入後仍可用鍵盤切換旅程並離頁清理', asyn
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('桌面 3D 鍵盤切換、返回與離場清理', async ({ page }) => {
+  test.setTimeout(150000)
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (/WebGLProgram|VALIDATE_STATUS|shader error|hydration.*mismatch/i.test(m.text())) errors.push(m.text()) })
+  await page.goto('/')
+  await readyScene(page)
+  for (const [key, title] of [['End','SELECT'], ['Home','GENCKO'], ['ArrowDown','PAIR'], ['PageDown','CARE'], ['PageUp','PAIR']] as const) {
+    await page.keyboard.press(key)
+    await expect(page.locator('.caption h2')).toHaveText(title)
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
+    await expect(page.locator('.caption h2')).toHaveText(title)
+  }
+  await leaveScene(page)
+  expect(errors).toEqual([])
+})
+
+test('沒有 JavaScript 仍可從品牌入口前往首頁', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false })
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.locator('.screen a.mark').click()
+    await expect(page).toHaveURL(/\/home$/)
+    await expect(page.locator('h1')).toBeVisible()
+  } finally { await context.close() }
 })

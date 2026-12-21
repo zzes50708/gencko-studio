@@ -185,8 +185,10 @@ for (const width of [390, 768]) {
     await hydrated(page)
     await expect(page.locator('canvas')).toHaveCount(0)
     await expect(page.getByRole('link', { name: '前往首頁', exact: true })).toBeInViewport()
-    await page.goto('/hero-lab')
-    await hydrated(page)
+    for (const path of ['/hero-lab', '/hero-lab-preview']) {
+      expect((await page.goto(path))?.status()).toBe(404)
+      await expect(page.locator('.dive, .hero-lab, canvas')).toHaveCount(0)
+    }
     await expect(page.locator('canvas')).toHaveCount(0)
     await context.close()
   })

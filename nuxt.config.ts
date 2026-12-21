@@ -37,8 +37,20 @@ export default defineNuxtConfig({
   hooks: {
     'pages:extend'(pages) {
       if (process.env.NODE_ENV === 'development') return
-      const previewIndex = pages.findIndex((page) => page.path === '/hero-lab-preview')
-      if (previewIndex !== -1) pages.splice(previewIndex, 1)
+      for (let i = pages.length - 1; i >= 0; i--) {
+        if (['/hero-lab', '/hero-lab-preview'].includes(pages[i]!.path)) pages.splice(i, 1)
+      }
+    },
+    'build:manifest'(manifest) {
+      // 只移除預取提示。首頁檢查 WebGL 和動態偏好後仍立即載入完整場景。
+      const deferred = new Set([
+        'components/hero-preview/PreviewCanvas.vue',
+        'components/care/HabitatViewport.client.vue',
+        'components/cabinet/CabinetWorkspace.vue'
+      ])
+      for (const chunk of Object.values(manifest)) {
+        if (chunk.dynamicImports) chunk.dynamicImports = chunk.dynamicImports.filter(id => !deferred.has(id))
+      }
     }
   },
   // 測試截圖、追蹤與獨立建置不是網站原始碼，避免寫入時觸發整頁重載。
@@ -54,6 +66,36 @@ export default defineNuxtConfig({
   },
 
   // 修正 dev 模式 Vite 無法解析 `#app-manifest`（避免全站掉樣式/只剩文字）
+  // 開發時先整理兩套場景的相依，避免首次切換預覽時 Vite 重建快取、中斷非同步元件。
+  $development: {
+    vite: {
+      optimizeDeps: {
+        include: [
+          '@vue/devtools-core',
+          'web-vitals',
+          'three',
+          'three/addons/geometries/RoundedBoxGeometry.js',
+          'three/addons/loaders/GLTFLoader.js',
+          'three/addons/objects/Reflector.js',
+          'three/addons/postprocessing/EffectComposer.js',
+          'three/addons/postprocessing/OutputPass.js',
+          'three/addons/postprocessing/RenderPass.js',
+          'three/addons/postprocessing/ShaderPass.js',
+          'three/addons/postprocessing/UnrealBloomPass.js',
+          'three/addons/utils/BufferGeometryUtils.js',
+          '@tresjs/post-processing',
+          'three/examples/jsm/environments/RoomEnvironment.js',
+          'three/examples/jsm/geometries/ConvexGeometry.js',
+          'three/examples/jsm/geometries/TextGeometry.js',
+          'three/examples/jsm/lines/LineMaterial.js',
+          'three/examples/jsm/lines/LineSegments2.js',
+          'three/examples/jsm/lines/LineSegmentsGeometry.js',
+          'three/examples/jsm/loaders/FontLoader.js',
+          'three/examples/jsm/loaders/GLTFLoader.js'
+        ]
+      }
+    }
+  },
   vite: {
     // Separate the dependency cache for each isolated dev/build session.
     cacheDir: resolve(projectDir, buildDir, 'vite-cache'),

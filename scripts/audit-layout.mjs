@@ -8,7 +8,7 @@ const publicSnapshot = process.env.GENCKO_PUBLIC_SNAPSHOT
   : null
 
 const base = process.env.AUDIT_URL || 'http://127.0.0.1:3001'
-const routes = ['/', '/home', '/shop', '/shop/all', '/shop/curate', '/articles', '/articles/ART-007', '/genes', '/genes/' + encodeURIComponent('檸檬霜'), '/breeders', '/care', '/start-here', '/start-here#guide-species', '/health', '/qs', '/faq', '/calculator', '/calc', '/hospital', '/buying-guide', '/merch', '/merch/1', '/certificates', '/compare', '/profile', '/auction', '/auction-management', '/line-login-return', '/hero-lab']
+const routes = ['/', '/home', '/shop', '/shop/all', '/shop/curate', '/articles', '/articles/ART-007', '/genes', '/genes/' + encodeURIComponent('檸檬霜'), '/breeders', '/care', '/start-here', '/start-here#guide-species', '/health', '/qs', '/faq', '/calculator', '/calc', '/hospital', '/buying-guide', '/merch', '/merch/1', '/certificates', '/compare', '/profile', '/auction', '/auction-management', '/line-login-return']
 // 動態頁挑選目前仍公開的實際個體，避免只驗證空白／錯誤頁。
 const sitemap = await fetch(new URL('/api/_sitemap-urls', base), { signal: AbortSignal.timeout(20000) })
 if (!sitemap.ok) throw new Error('無法取得公開頁面清單，停止版面驗證。')
@@ -17,12 +17,18 @@ const product = links.find((row) => row.loc?.startsWith('/product/'))?.loc
 if (product) routes.push(product, product.replace('/product/', '/identity/'))
 const auction = links.find((row) => row.loc?.startsWith('/auction/'))?.loc
 if (auction) routes.push(auction)
+// 實驗頁不得混入正式可瀏覽清單，仍須逐一驗證 HTTP 與索引政策。
+for (const path of ['/hero-lab', '/hero-lab-preview']) {
+  const response = await fetch(base + path, { redirect: 'manual' })
+  if (response.status !== 404 || !response.headers.get('x-robots-tag')?.includes('noindex'))
+    throw new Error(path + ' 應回傳 404 且禁止索引')
+}
 const widths = process.env.AUDIT_WIDTHS?.split(',').map(Number) || [375, 430, 1440, 1920]
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL === 'chrome' ? 'chrome' : undefined, args: ['--enable-unsafe-swiftshader'] })
 const jobs = widths.flatMap((width) => routes.map((path) => ({ width, path })))
 // Full-screen WebGL journeys monopolize software GPU runners. Scan them
 // sequentially after the other pages so they cannot disrupt screenshot capture.
-const heavyJobs = jobs.filter(({ width, path }) => width >= 768 && ['/', '/hero-lab'].includes(path))
+const heavyJobs = jobs.filter(({ width, path }) => width >= 768 && path === '/')
 let currentJobs = jobs.filter((job) => !heavyJobs.includes(job))
 const results = []
 let cursor = 0
