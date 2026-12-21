@@ -111,7 +111,7 @@ const auctionWebPageLd = computed(() => ({
   primaryImageOfPage: { '@type': 'ImageObject', url: auctionImg },
   speakable: {
     '@type': 'SpeakableSpecification',
-    cssSelector: ['.page-title', '.morph-name']
+    cssSelector: ['h1', '#auction-guide h2']
   },
   publisher: auctionSeller,
   about: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO],

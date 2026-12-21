@@ -229,8 +229,12 @@ const clearPendingBid = (
   try {
     // 同一會員可能有舊版 email 與新版會員編號暫存，確認後必須一起清除。
     const aliases = owners.includes(intent?.owner) ? owners : []
-    for (const owner of new Set([intent?.owner, ...aliases].filter(Boolean)))
-      sessionStorage.removeItem(`auction-bid-request:${auctionId}:${encodeURIComponent(owner)}`)
+    for (const owner of new Set([intent?.owner, ...aliases].filter(Boolean))) {
+      const key = `auction-bid-request:${auctionId}:${encodeURIComponent(owner)}`
+      // 離頁後舊回執仍可能抵達，不能刪除同帳號在新頁面建立的另一筆請求。
+      const saved = restoreBidIntent(sessionStorage.getItem(key), auctionId, owners)
+      if (!saved || saved.requestId === intent.requestId) sessionStorage.removeItem(key)
+    }
   } catch {
     /* 不影響本頁狀態清理。 */
   }
@@ -414,22 +418,11 @@ let clockAnchor = {
 const now = ref(clockAnchor.epoch)
 const confirmedForReminder = ref(0)
 const remindersEnabled = ref(false)
-watch(
-  () => memberOwnerKeys(store.currentUser).join('|'),
-  () => {
-    confirmedForReminder.value = 0
-  }
-)
-const reminderText = computed(() =>
-  remindersEnabled.value && !metadataError.value
-    ? auctionReminder(
-        currentAuction.value,
-        now.value,
-        confirmedForReminder.value,
-        bidsReady.value && !bidsError.value ? Number(highestBidAmount.value) : 0
-      )
-    : ''
-)
+watch(() => memberOwnerKeys(store.currentUser).join('|'), () => { confirmedForReminder.value = 0 })
+const reminderText = computed(() => remindersEnabled.value && !metadataError.value
+  ? auctionReminder(currentAuction.value, now.value, confirmedForReminder.value,
+      bidsReady.value && !bidsError.value ? Number(highestBidAmount.value) : 0)
+  : '')
 const clockReady = ref(serverEpoch.value !== null)
 let clockBusy = false
 const syncClock = async () => {
@@ -1006,11 +999,7 @@ function onBidInput() {
       </template>
       守宮競標｜Gencko Breeding Studio
     </h1>
-    <TheBackButton
-      v-if="pending || (currentAuction && !auctionLoadError)"
-      fallback="/auction"
-      text="返回列表"
-    />
+    <TheBackButton v-if="pending || (currentAuction && !auctionLoadError)" fallback="/auction" text="返回列表" />
 
     <div v-if="pending" class="loading-state">
       <div class="loader"></div>
@@ -1141,17 +1130,12 @@ function onBidInput() {
             重試
           </button>
         </p>
-        <div v-if="['active', 'scheduled'].includes(getAuctionStatus(currentAuction).status)">
-          <label style="min-height: 44px; display: flex; align-items: center; gap: 8px">
-            <input v-model="remindersEnabled" type="checkbox" />
-            本頁開標與結標前 10 分鐘提醒
+        <div v-if="['active','scheduled'].includes(getAuctionStatus(currentAuction).status)">
+          <label style="min-height:44px;display:flex;align-items:center;gap:8px">
+            <input v-model="remindersEnabled" type="checkbox" /> 本頁開標與結標前 10 分鐘提醒
           </label>
-          <small v-if="remindersEnabled">
-            請保持此頁開啟。本頁成功出價後，若有更高出價也會提醒。
-          </small>
-          <p role="status" aria-live="polite">
-            <strong>{{ reminderText }}</strong>
-          </p>
+          <small v-if="remindersEnabled">請保持此頁開啟。本頁成功出價後，若有更高出價也會提醒。</small>
+          <p role="status" aria-live="polite"><strong>{{ reminderText }}</strong></p>
         </div>
         <div class="quote">
           <div class="price-dashboard">
