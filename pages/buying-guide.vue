@@ -1,23 +1,42 @@
 <script setup lang="ts">
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
-import { PURCHASE_POLICY, PURCHASE_RULES } from '~/utils/customer-guidance'
+import { PURCHASE_POLICY, PURCHASE_RULES, purchaseRuleHref } from '~/utils/customer-guidance'
+import { absUrl } from '~/utils/site-constants'
+import { guideArticle, getBreadcrumb, getBreadcrumbForPath, getSocialMeta, getWebPage } from '~/utils/seo-schemas'
+import { serializeJsonLd } from '~/utils/structured-data'
 
 const store = useMainStore()
-const pageUrl = 'https://www.genckobreeding.com/buying-guide'
+const pageUrl = absUrl('/buying-guide')
+const title = '購買流程｜從挑選到帶回家，會經過這幾步'
+const summary = '向 GENCKO 購買守宮，先記下商城的個體 ID，透過官方 LINE 確認近況與售價，再約定付款方式、宅配或面交時間。'
+const description = summary
+const steps = [
+  { title: '挑選個體', done: '查看品系與個體紀錄，記下想詢問的編號。' },
+  { title: '附個體 ID 向官方 LINE 確認', done: '詢問目前能否購買，索取近期照片與進食紀錄。' },
+  { title: '安排付款與交接', done: '確認付款方式、交付日期與收件安排。' },
+]
+const guide = getWebPage({
+  url: pageUrl,
+  name: title,
+  mainEntity: guideArticle(pageUrl, '買守宮，流程長這樣', summary, steps),
+  hasPart: PURCHASE_RULES.map(rule => ({
+    '@type': 'WebPageElement',
+    '@id': absUrl(purchaseRuleHref(rule.id)),
+    name: rule.situation,
+    text: `${rule.action} ${rule.condition}`
+  }))
+})
 
 useHead({
-  title: '購買流程｜從挑選到帶回家，會經過這幾步',
+  title,
   meta: [
-    {
-      name: 'description',
-      content: '找喜歡的守宮、私訊問清楚、準備環境和到家適應，購買守宮的流程一頁看懂。'
-    },
-    { property: 'og:title', content: '購買流程｜從挑選到帶回家，會經過這幾步' },
-    { property: 'og:description', content: '流程一項一項看，要做什麼一目了然。' },
-    { property: 'og:url', content: pageUrl }
+    { name: 'description', content: description },
+    ...getSocialMeta({ title, description: '流程一項一項看，要做什麼一目了然。', url: pageUrl })
   ],
-  link: [{ rel: 'canonical', href: pageUrl }]
+  link: [{ rel: 'canonical', href: pageUrl }],
+  script: [{ ...guide, description }, getBreadcrumb(getBreadcrumbForPath('/buying-guide'))]
+    .map(item => ({ type: 'application/ld+json', innerHTML: serializeJsonLd(item) }))
 })
 </script>
 
@@ -27,7 +46,7 @@ useHead({
       <div>
         <p class="label">GENCKO　/　購買指南</p>
         <h1 class="page-title">買守宮，流程長這樣</h1>
-        <p>在商城記下個體 ID，向工作室確認近況，再約定交接時間。</p>
+        <p>{{ summary }}</p>
         <div class="terms">
           <a class="btn-app btn-app--secondary btn-app--sm" href="#reservation">
             訂金 {{ PURCHASE_POLICY.depositPercent }}% · 保留
@@ -59,13 +78,13 @@ useHead({
     </aside>
     <ol class="order-flow" aria-label="購買流程步驟">
       <li id="purchase-step-01" tabindex="-1">
-        <h2>挑選個體</h2>
-        <p>查看品系與個體紀錄，記下想詢問的編號。</p>
+        <h2>{{ steps[0].title }}</h2>
+        <p>{{ steps[0].done }}</p>
         <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--text">查看可選個體 →</NuxtLink>
       </li>
       <li id="purchase-step-02" tabindex="-1">
-        <h2>附個體 ID 向官方 LINE 確認</h2>
-        <p>詢問目前能否購買，索取近期照片與進食紀錄。</p>
+        <h2>{{ steps[1].title }}</h2>
+        <p>{{ steps[1].done }}</p>
         <a
           :href="store.lineLink"
           target="_blank"
@@ -76,8 +95,8 @@ useHead({
         </a>
       </li>
       <li id="purchase-step-03" tabindex="-1">
-        <h2>安排付款與交接</h2>
-        <p>確認付款方式、交付日期與收件安排。</p>
+        <h2>{{ steps[2].title }}</h2>
+        <p>{{ steps[2].done }}</p>
         <a class="btn-app btn-app--text" href="#delivery">查看交付方式 ↓</a>
       </li>
     </ol>

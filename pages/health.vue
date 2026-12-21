@@ -46,7 +46,6 @@ const hHowToLd = {
   name: '如何使用 Gencko 守宮健康評估系統',
   description: '三種情境：緊急快篩、完整健康檢查、購入評估。依當下狀況選擇對應模式即可。',
   image: hImg,
-  totalTime: 'PT3M',
   step: [
     {
       '@type': 'HowToStep',

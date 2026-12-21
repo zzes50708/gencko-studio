@@ -7,7 +7,8 @@ import {
   SITE_URL,
   SITE_NAME,
   SITE_DESCRIPTION,
-  SITE_SLOGAN,
+  SOCIAL_SAME_AS,
+  BRAND_LOGO_URL,
   WEBSITE_AT_ID,
   ORG_AT_ID,
   STARTER_SPECIES_PATH
@@ -15,6 +16,11 @@ import {
 import { serializeJsonLd } from './utils/structured-data'
 import { tresProductionDevtools } from './utils/tres-production-devtools.mjs'
 import { threeRendererLifetime } from './utils/three-renderer-lifetime.mjs'
+const crawlRestrictions = [
+  '/api/auth/', '/api/auctions/', '/api/cron/', '/api/telemetry',
+  '/api/hospital-place-search', '/auction-management', '/shop/curate'
+]
+const privatePage = { headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' } }
 const offlineRevision = createHash('sha256')
   .update(readFileSync(fileURLToPath(new URL('./public/offline.html', import.meta.url))))
   .digest('hex')
@@ -306,8 +312,9 @@ export default defineNuxtConfig({
     }
   },
 
+  ssr: true,
   site: {
-    url: 'https://www.genckobreeding.com',
+    url: SITE_URL,
     name: 'Gencko Studio'
   },
 
@@ -317,8 +324,6 @@ export default defineNuxtConfig({
       '/calc',
       '/prototypes/**',
       '/hero-lab-preview',
-      '/profile-care',
-      '/shop/finder',
       '/guide',
       '/why-gencko',
       /^\/merch\/.+/,
@@ -327,6 +332,8 @@ export default defineNuxtConfig({
       '/hero-lab',
       '/compare',
       '/profile',
+      '/profile-care',
+      '/shop/finder',
       '/auction-management',
       '/line-login-return',
       '/identity/**'
@@ -334,34 +341,27 @@ export default defineNuxtConfig({
   },
 
   robots: {
-    sitemap: 'https://www.genckobreeding.com/sitemap.xml',
+    // 由路由設定私人頁標頭，避免模組以通用 index 覆蓋 noindex。
+    header: false,
+    sitemap: `${SITE_URL}/sitemap.xml`,
     groups: [
-      // 一般搜尋引擎（Google / Bing 等）
       {
         userAgent: ['*'],
-        allow: ['/']
+        allow: ['/'],
+        disallow: crawlRestrictions
       },
-      // AI 搜尋 / 即時聯網爬蟲（使用者透過 ChatGPT / Perplexity / Claude 等查詢時會即時抓取）
-      // ✅ 允許 — 讓 AI 回答「台灣哪裡有賣豹紋守宮」時能引用本站
       {
         userAgent: [
-          'OAI-SearchBot', // ChatGPT Search index
-          'ChatGPT-User', // ChatGPT browsing on user request
-          'PerplexityBot', // Perplexity search index
-          'Perplexity-User', // Perplexity on user request
-          'Claude-SearchBot', // Claude 搜尋索引
-          'Claude-User' // Claude 使用者要求讀取
+          'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User',
+          'Claude-SearchBot', 'Claude-User', 'ClaudeBot', 'Google-Extended'
         ],
-        allow: ['/']
+        allow: ['/'],
+        disallow: crawlRestrictions
       },
-      // AI 模型訓練爬蟲（用於訓練下一代模型，非即時檢索）
-      // ❌ 預設 Disallow — 使用者本次僅指定允許「搜尋 / 聯網」類；如要參與模型訓練可改 allow
+      // 其他原本拒絕的訓練爬蟲保持原設定。
       {
-        // Google-Extended 同時涵蓋部分訓練與 grounding；不影響 Google Search AI 摘要。
         userAgent: [
           'GPTBot',
-          'ClaudeBot',
-          'Google-Extended',
           'Applebot-Extended',
           'CCBot',
           'anthropic-ai',
@@ -413,7 +413,8 @@ export default defineNuxtConfig({
     },
     prerender: {
       concurrency: process.platform === 'win32' ? 1 : undefined,
-      routes: ['/faq', '/qs', '/compare', '/calculator']
+      // FAQ 依 question、category 與 q 輸出實際內容，不能共用同一份靜態 HTML。
+      routes: ['/qs', '/compare', '/calculator']
     }
   },
 
@@ -421,9 +422,15 @@ export default defineNuxtConfig({
   // Supabase / wsrv.nl 圖床 / GitHub Raw / jsDelivr）。
   // 保留必要內嵌相容性並禁止 eval；較嚴格內嵌政策先以 Report-Only 驗證。
   routeRules: {
-    '/profile-care': {
-      headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' }
-    },
+    '/api/**': { headers: { 'X-Robots-Tag': 'noindex' } },
+    '/auction-management': privatePage,
+    '/profile': privatePage,
+    '/profile-care': privatePage,
+    '/compare': { headers: { 'X-Robots-Tag': 'noindex, follow' } },
+    '/identity/**': privatePage,
+    '/hero-lab': privatePage,
+    '/hero-lab-preview': privatePage,
+    '/prototypes/**': privatePage,
     '/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } },
     '/why-gencko': { redirect: { to: '/buying-guide', statusCode: 301 } },
     '/shop/curate': {
@@ -543,83 +550,12 @@ export default defineNuxtConfig({
             '@context': 'https://schema.org',
             '@type': 'Organization',
             '@id': ORG_AT_ID,
-            name: 'Gencko Breeding Studio',
-            alternateName: ['Gencko Studio'],
-            url: 'https://www.genckobreeding.com',
-            logo: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+            name: SITE_NAME,
+            alternateName: ['Gencko Studio', 'GENCKO'],
+            url: SITE_URL,
+            logo: BRAND_LOGO_URL,
             description: SITE_DESCRIPTION,
-            slogan: SITE_SLOGAN,
-            foundingDate: '2025',
-            foundingLocation: { '@type': 'Place', name: '三重，台灣' },
-            founder: { '@type': 'Person', name: 'Gino' },
-            areaServed: { '@type': 'Country', name: 'Taiwan' },
-            knowsAbout: [
-              '豹紋守宮（Leopard Gecko）',
-              '肥尾守宮（African Fat-Tail Gecko）',
-              '爬蟲繁育',
-              '守宮基因選育',
-              '守宮品系',
-              '守宮新手飼養',
-              'Eublepharis macularius',
-              'Hemitheconyx caudicinctus'
-            ],
-            hasOfferCatalog: {
-              '@type': 'OfferCatalog',
-              name: 'Gencko 服務目錄',
-              itemListElement: [
-                {
-                  '@type': 'Offer',
-                  name: '守宮個體選購',
-                  url: 'https://www.genckobreeding.com/shop'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '基因計算機',
-                  url: 'https://www.genckobreeding.com/calculator'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '守宮基因圖鑑',
-                  url: 'https://www.genckobreeding.com/genes'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '新手飼養教學',
-                  url: 'https://www.genckobreeding.com/care'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '飼養知識專欄',
-                  url: 'https://www.genckobreeding.com/articles'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '線上競標',
-                  url: 'https://www.genckobreeding.com/auction'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '健康評估',
-                  url: 'https://www.genckobreeding.com/health'
-                },
-                { '@type': 'Offer', name: '飼養前評估', url: 'https://www.genckobreeding.com/qs' },
-                {
-                  '@type': 'Offer',
-                  name: '特寵醫院查詢',
-                  url: 'https://www.genckobreeding.com/hospital'
-                }
-              ]
-            },
-            sameAs: [
-              'https://www.instagram.com/gencko_breeding',
-              'https://www.facebook.com/profile.php?id=61579393505049',
-              'https://line.me/R/ti/p/@219abdzn'
-            ],
-            contactPoint: {
-              '@type': 'ContactPoint',
-              contactType: 'customer service',
-              availableLanguage: ['Chinese', 'zh-TW']
-            }
+            sameAs: SOCIAL_SAME_AS
           })
         },
         {

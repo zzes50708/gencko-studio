@@ -54,7 +54,7 @@ test('未執行 JavaScript 的首頁已有四篇文章，並可開啟文章', as
   try {
     const page = await context.newPage()
     await page.goto('/home')
-    const cards = page.locator('.article-card')
+    const cards = page.locator('.stories a[href^="/articles/"]')
     await expect(cards).toHaveCount(4)
     const dates = await cards.locator('time').allTextContents()
     const numeric = dates.map((date) => Date.parse(date.trim())).filter(Number.isFinite)
@@ -66,7 +66,7 @@ test('未執行 JavaScript 的首頁已有四篇文章，並可開啟文章', as
     expect(schema.itemListElement.map((item: any) => item.item.headline)).toEqual(
       (await cards.locator('h3').allTextContents()).map((title) => title.trim())
     )
-    await cards.first().locator('a').click()
+    await cards.first().click()
     await expect(page).toHaveURL(/\/articles\//)
     await expect(page.locator('h1')).not.toContainText('不存在')
   } finally {
@@ -78,15 +78,16 @@ test('首頁文章預載不重複讀取，並且正常水合', async ({ page }) 
   const articleRequests: string[] = []
   const warnings: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('/rest/v1/articles')) articleRequests.push(request.url())
+    if (/\/rest\/v1\/(?:site_public_)?articles\?/.test(request.url())) articleRequests.push(request.url())
   })
   page.on('console', (message) => {
     if (/hydration.*mismatch/i.test(message.text())) warnings.push(message.text())
   })
   await page.goto('/home')
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
-  await expect(page.locator('.article-card')).toHaveCount(4)
-  await expect(page.locator('.article-card').first().locator('a')).toBeVisible()
+  const cards = page.locator('.stories a[href^="/articles/"]')
+  await expect(cards).toHaveCount(4)
+  await expect(cards.first()).toBeVisible()
   expect(articleRequests).toEqual([])
   expect(warnings).toEqual([])
 })

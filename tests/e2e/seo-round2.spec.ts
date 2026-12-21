@@ -82,8 +82,11 @@ test('正常選購不顯示備用目錄，也不產生水合警告', async ({ pa
     if (/hydration.*mismatch/i.test(message.text())) hydrationErrors.push(message.text())
   })
   await page.goto('/shop')
-  await expect(page.locator('.flip-card').first()).toBeVisible()
-  await expect(page.locator('.shop-catalog-stage > noscript')).toBeHidden()
+  await expect(page.locator('.collection-grid a[href^="/shop/all"]').first()).toBeVisible()
+  const fallback = page.locator('.collection-entry > noscript')
+  await expect(fallback).toHaveCount(1)
+  await expect(fallback).toBeHidden()
+  await expect(page.getByRole('region', { name: '未啟用 JavaScript 的在售個體' })).toHaveCount(0)
   expect(hydrationErrors).toEqual([])
 })
 
@@ -96,6 +99,8 @@ test('宣告的可朗讀區塊對應實際 HTML', async ({ browser }) => {
     const page = await context.newPage()
     for (const path of [
       '/calculator',
+      '/care',
+      '/auction',
       '/hospital',
       '/qs',
       '/genes',

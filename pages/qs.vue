@@ -1,4 +1,5 @@
 <script setup>
+import { basicReadingList } from '~/utils/basic-reading'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
@@ -39,7 +40,6 @@ const qsHowToLd = {
   name: '如何完成 Gencko 守宮飼養前自我評估',
   description: '4 步驟完成 6 維度 18 題評估，看清自己是否準備好飼養守宮。',
   image: qsImg,
-  totalTime: 'PT5M',
   step: [
     {
       '@type': 'HowToStep',
@@ -104,7 +104,7 @@ const qsWebPageLd = {
     learningResourceType: 'Self-Assessment',
     inLanguage: 'zh-TW',
     publisher: qsPublisher,
-    numberOfQuestions: 18
+    numberOfQuestions: QUIZ_DATA.questions.length
   },
   hasPart: [qsHowToLd]
 }
@@ -150,6 +150,10 @@ useHead({
 // ============ State ============
 const STORAGE_KEY = 'gencko_qs_progress_v3'
 const questions = QUIZ_DATA.questions
+const basicDirectory = basicReadingList('飼養前請逐項確認',
+  questions.map(q => ({ label: q.text })), true
+) + '<p>啟用 JavaScript 即可作答並查看評估結果。</p>'
+
 const results = QUIZ_DATA.results
 const totalQs = questions.length
 
@@ -169,7 +173,6 @@ const focusCurrent = async () => {
   }
 }
 const selectedOptionId = ref(null)
-const hydrated = ref(false)
 
 // 隨機選項順序：對每題 shuffle 一次後固定（不會每次 re-render 重洗）
 const shuffleArr = (arr) => {
@@ -188,7 +191,6 @@ const buildShuffledOptions = () => {
   })
   shuffledOptions.value = out
 }
-buildShuffledOptions()
 
 const progress = computed(() => (Object.keys(answers.value).length / totalQs) * 100)
 const findQuestionIdx = (qId) => questions.findIndex((q) => q.id === qId)
@@ -204,21 +206,22 @@ const currentOptions = computed(
 )
 
 // ============ 選項點擊 ============
+const makeAnswer = (q, opt) => ({
+  qId: q.id,
+  score: opt.score,
+  dim: q.dim,
+  optionId: opt.id,
+  label: opt.label,
+  question: q.text,
+  risk: opt.risk,
+  note: opt.note,
+  trackTag: opt.trackTag
+})
 const selectOption = (qId, opt) => {
   const q = currentQ.value
   if (finished.value || q?.id !== qId) return
   selectedOptionId.value = opt.id
-  answers.value[qId] = {
-    qId,
-    score: opt.score,
-    dim: q.dim,
-    optionId: opt.id,
-    label: opt.label,
-    question: q.text,
-    risk: opt.risk,
-    note: opt.note,
-    trackTag: opt.trackTag
-  }
+  answers.value[qId] = makeAnswer(q, opt)
   if (editingResult.value || step.value === totalQs - 1) {
     finished.value = true
     editingResult.value = false
@@ -289,18 +292,31 @@ const loadProgress = () => {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return
     const data = JSON.parse(raw)
-    if (Date.now() - (data.ts || 0) > 7 * 24 * 3600 * 1000) {
+    const age = Date.now() - data?.ts
+    if (!Number.isFinite(data?.ts) || age < 0 || age > 7 * 24 * 3600 * 1000) {
       localStorage.removeItem(STORAGE_KEY)
       return
     }
-    if (data.answers && typeof data.step === 'number') {
-      answers.value = data.answers
-      step.value = Math.min(data.step, totalQs - 1)
-      finished.value = !!data.finished
-      editingResult.value = !!data.editingResult
-      selectedOptionId.value = answers.value[currentQ.value.id]?.optionId || null
-      if (data.shuffled) shuffledOptions.value = data.shuffled
+    // 草稿只提供選項識別碼與順序，題目文字、分數與風險以目前題庫為準。
+    const restored = {}
+    for (const q of questions) {
+      const options = new Map(q.options.map(opt => [opt.id, opt]))
+      const chosen = options.get(data.answers?.[q.id]?.optionId)
+      if (chosen) restored[q.id] = makeAnswer(q, chosen)
+      const order = data.shuffled?.[q.id]
+      if (!Array.isArray(order) || order.length !== options.size) continue
+      const ids = order.map(opt => opt?.id)
+      if (new Set(ids).size === options.size && ids.every(id => options.has(id))) {
+        shuffledOptions.value[q.id] = ids.map(id => options.get(id))
+      }
     }
+    const missing = questions.findIndex(q => !restored[q.id])
+    const limit = missing < 0 ? totalQs - 1 : missing
+    answers.value = restored
+    step.value = Number.isInteger(data.step) && data.step >= 0 ? Math.min(data.step, limit) : limit
+    finished.value = missing < 0 && data.finished === true
+    editingResult.value = missing < 0 && !finished.value && data.editingResult === true
+    selectedOptionId.value = restored[currentQ.value.id]?.optionId || null
   } catch (e) {}
 }
 const clearProgress = () => {
@@ -483,7 +499,8 @@ watch(finished, async (v) => {
 let themeObserver = null
 let lastDayMode = null
 onMounted(() => {
-  hydrated.value = true
+  // 預先產生的 HTML 與首次渲染都使用題庫順序，掛載後才洗牌或恢復草稿。
+  buildShuffledOptions()
   loadProgress()
   if (typeof MutationObserver !== 'undefined') {
     lastDayMode = document.documentElement.classList.contains('day-mode')
@@ -562,6 +579,7 @@ onBeforeUnmount(() => {
           </NuxtLink>
         </nav>
       </header>
+      <noscript v-if="basicDirectory" v-html="basicDirectory" />
       <ClientOnly>
         <section class="qs-card" :aria-labelledby="`qs-question-${currentQ.id}`">
           <div class="prompt">
@@ -832,14 +850,7 @@ onBeforeUnmount(() => {
           >
             {{ l.text }} →
           </NuxtLink>
-          <NuxtLink
-            v-if="!warnings.length && ['S', 'A'].includes(result.grade)"
-            no-prefetch
-            to="/shop/finder?beginner=1"
-            class="btn-app btn-app--secondary"
-          >
-            依預算看新手推薦個體
-          </NuxtLink>
+          <NuxtLink v-if="!warnings.length && ['S','A'].includes(result.grade)" no-prefetch to="/shop/finder?beginner=1" class="btn-app btn-app--secondary">依預算看新手推薦個體</NuxtLink>
         </div>
       </section>
 
@@ -1052,6 +1063,11 @@ onBeforeUnmount(() => {
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   #main-content .readiness .qs-option-btn:hover {
     border-color: var(--pri);
+  }
+}
+@media (scripting: none) {
+  .qs-carousel-fallback {
+    display: none;
   }
 }
 </style>

@@ -31,6 +31,25 @@ test('飼養評估立即儲存下一題，離頁後不再覆寫答案進度', as
   expect(await readProgress()).toBe(saved)
 })
 
+test('飼養評估修復損壞進度，保留有效作答並回到首個缺答', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('gencko_qs_progress_v3', JSON.stringify({
+      step: -1, ts: Date.now(), finished: true, editingResult: true,
+      answers: { t1: { optionId: 't1a', score: 999 }, t2: null, obsolete: {} },
+      shuffled: { t2: [] }
+    }))
+  })
+  await page.goto('/qs')
+  await expect(page.locator('.qs-step-count')).toContainText('02')
+  await expect(page.locator('.qs-option-btn')).toHaveCount(QUIZ_DATA.questions[1]!.options.length)
+  await page.locator('.qs-option-btn').first().click()
+  await expect(page.locator('.qs-step-count')).toContainText('03')
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gencko_qs_progress_v3')!))
+  expect(Object.keys(saved.answers)).toEqual(['t1', 't2'])
+  expect(saved.answers.t1.score).toBe(QUIZ_DATA.questions[0]!.options[0]!.score)
+  expect(saved.finished).toBe(false)
+})
+
 for (const width of [320, 1440]) {
   test(`飼養評估 ${width}px 依修改後答案更新結果順序與焦點`, async ({ page }) => {
     const questions = QUIZ_DATA.questions
@@ -144,3 +163,15 @@ for (const width of [320, 1440]) {
     await expect(page.locator('.h-quiz-title')).toHaveText('購入評估')
   })
 }
+
+test('舊健康草稿不可把缺答誤當作完成，也不計入過時的題目', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('gencko_health_state_v1', JSON.stringify({
+    mode: 'triage', ts: Date.now(), finished: true,
+    answers: { triage: { lifeSign: 'seizure', removedQuestion: 'old' } }
+  })))
+  await page.goto('/health')
+  await expect(page.locator('.h-quiz-toolbar')).toBeVisible()
+  await expect(page.locator('.h-result')).toHaveCount(0)
+  await expect(page.locator('.h-q-opt[aria-pressed="true"]')).toHaveCount(1)
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('gencko_health_state_v1')!).answers.triage)).toEqual({ lifeSign: 'seizure' })
+})

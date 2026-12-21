@@ -19,15 +19,15 @@ export const FAQ_CATEGORIES: {
     questions: [
       {
         title: '守宮是什麼？',
-        ans: `守宮是壁虎的一類，屬於肉食性蜥蜴。寵物市場常見豹紋守宮與肥尾守宮，兩種都需要適合的飼養環境與長期照護。\n\n<a href="${STARTER_SPECIES_PATH}">比較豹紋守宮與肥尾守宮 →</a>`
+        ans: `守宮是壁虎的別稱，豹紋守宮與肥尾守宮都以昆蟲為主食。寵物市場常見豹紋守宮與肥尾守宮，兩種都需要適合的飼養環境與長期照護。\n\n<a href="${STARTER_SPECIES_PATH}">比較豹紋守宮與肥尾守宮 →</a>`
       },
       {
         title: '守宮好養嗎？新手適合養嗎？',
-        ans: '相對好養、適合新手。守宮的需求很單純——加熱、躲避、定期餵活餌、換水，一週花的時間不多，個性也溫馴、很少咬人；但仍需要長期、穩定地觀察與照護。前提是帶回家前先把環境備好、把基本照顧搞懂再入手。\n\n📖 <a href="/qs">飼養前評估 →</a> ・ <a href="/care">飼養指南 →</a>'
+        ans: '新手可以飼養豹紋守宮或肥尾守宮，前提是能穩定控溫、接受餵活餌，並每天觀察牠的狀況。帶回家前，先讓飼養箱實際運作，確認溫度穩定，備妥躲避屋、飲水和餌料。\n\n📖 <a href="/qs">飼養前評估 →</a> ・ <a href="/care">飼養指南 →</a>'
       },
       {
         title: '養守宮大概要多少錢？',
-        ans: '看品系。普通色平價就能入手，特殊基因或組合品系價格較高；此外還有一次性的設備成本（飼養箱、加熱、躲避屋、鈣粉與維他命等）。實際在售個體的價格可以到選購頁查看。\n\n📖 <a href="/shop">選購守宮 →</a>'
+        ans: '養守宮的預算可分成三筆：個體售價、初期設備費和持續照護費。個體售價因品系與基因組合而異，請查詢商城的個體頁。\n初期要準備飼養箱、加熱與控溫設備、躲避屋和水盆。日後還有餌料、鈣粉與維他命等耗材，也要預留電費和就醫費用。\n\n📖 <a href="/shop">選購守宮 →</a> ・ <a href="/care">查看飼養設備 →</a>'
       },
       {
         title: '豹紋守宮適合新手飼養嗎？',
@@ -168,7 +168,7 @@ export const FAQ_CATEGORIES: {
       },
       {
         title: 'Gencko Studio 有實體店面嗎？',
-        ans: '目前沒有實體店面。可預約面交或宅配，面交以新北三重為主。',
+        ans: 'Gencko Studio 目前沒有實體店面。購買守宮可預約面交或安排宅配，面交以新北市三重區為主。請先透過官方 LINE 確認個體編號與交付時間。',
         guideLink: purchaseRuleHref('delivery')
       }
     ]
@@ -177,3 +177,15 @@ export const FAQ_CATEGORIES: {
 
 // 扁平化陣列（向後相容）
 export const FAQ_DATA = FAQ_CATEGORIES.flatMap((c) => c.questions)
+
+// 沿用頁面分享參數。分類內保留原索引，新增問題時接在末尾。
+export const FAQ_SOURCES = FAQ_CATEGORIES.flatMap(category =>
+  category.questions.map((question, index) => {
+    const id = `${category.id}-${index}`
+    return {
+      question,
+      id,
+      path: `/faq?question=${id}#faq-question-${id}`
+    }
+  })
+)

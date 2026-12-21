@@ -1,5 +1,7 @@
 import { SITE_URL } from './site-constants'
 import { seoDate } from './seo-head'
+import { reviewedArticleSummary } from './reviewed-article-summary'
+import { articleText } from './article-search'
 
 interface FeedArticle {
   id: string
@@ -34,10 +36,7 @@ export function buildArticleFeed(articles: FeedArticle[]) {
       const url = `${SITE_URL}/articles/${encodeURIComponent(article.id)}`
       const date = feedDate(article.publish_date)
       const updated = seoDate(article.updated_at)
-      const summary = String(article.summary || '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+      const summary = articleText(reviewedArticleSummary(article.id, article.summary || ''))
       const description =
         (article.image_url
           ? `<img src="${xmlEscape(article.image_url)}" alt="${xmlEscape(article.title)}" />`

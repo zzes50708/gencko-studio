@@ -3,7 +3,7 @@ import { GENES_DB } from '~/utils/genes-db'
 import { GENE_ALIASES } from '~/utils/gene-reference'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { geneInheritanceSummary, reviewedGeneContent } from '~/utils/reviewed-gene-content'
-import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
+import { getOrgRef, getPublisher, TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHead, useLazyAsyncData, useRoute, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
@@ -117,8 +117,14 @@ const siteData = computed(() => {
     const g = viewingGene.value
     const img = imageUrl.value
     const url = `https://www.genckobreeding.com/genes/${encodeURIComponent(g.Name)}`
-    const desc = `${g.Name} 守宮基因介紹｜遺傳模式、外觀特徵與選育注意事項。${g.Brief || ''}`.trim()
-    const altNameArr = g.EnglishName ? [g.EnglishName] : []
+    const species = entry.value?.species
+    const taxon = species === '豹紋守宮' ? TAXON_LEOPARD_GECKO
+      : species === '肥尾守宮' ? TAXON_FAT_TAIL_GECKO : undefined
+    const english = g.EnglishName?.trim()
+    const name = english && english !== g.Name ? `${g.Name}（${english}）` : g.Name
+    const title = `${name}｜${species || '守宮'}基因圖鑑`
+    const desc = `${species || '守宮'}「${g.Name}」：${brief.value || inheritance.value || '查看基因詞條與選育資料。'}`
+    const altNameArr = english && english !== g.Name ? [english] : []
     const plainDetail = toPlainText(g.Detail)
     const fullBody = [g.Brief, plainDetail].filter(Boolean).join(' ')
     const articleBody = fullBody.length > 5000 ? fullBody.slice(0, 5000) + '…' : fullBody
@@ -151,14 +157,14 @@ const siteData = computed(() => {
       '@id': `${url}#term`,
       name: g.Name,
       ...(altNameArr.length ? { alternateName: altNameArr } : {}),
-      ...(g.EnglishName ? { termCode: g.EnglishName } : {}),
       description: g.Brief || `${g.Name} 守宮基因介紹`,
       url: url,
       ...(img ? { image: img } : {}),
       inLanguage: 'zh-TW',
       inDefinedTermSet: {
         '@type': 'DefinedTermSet',
-        name: 'Gencko 守宮基因圖鑑',
+        '@id': 'https://www.genckobreeding.com/genes#termset',
+        name: 'Gencko 守宮基因辭典',
         url: 'https://www.genckobreeding.com/genes'
       },
       ...(additionalProperty.length ? { additionalProperty: additionalProperty } : {}),
@@ -169,41 +175,20 @@ const siteData = computed(() => {
     const article = {
       '@type': 'Article',
       '@id': `${url}#article`,
-      headline: `${g.Name}${g.EnglishName ? `（${g.EnglishName}）` : ''} - 守宮基因圖鑑`,
+      headline: title,
       ...(img ? { image: [img] } : {}),
-      author: {
-        '@type': 'Organization',
-        name: 'Gencko Breeding Studio',
-        alternateName: ['Gencko Studio'],
-        url: 'https://www.genckobreeding.com'
-      },
-      publisher: {
-        '@type': 'Organization',
-        name: 'Gencko Breeding Studio',
-        alternateName: ['Gencko Studio'],
-        url: 'https://www.genckobreeding.com',
-        logo: {
-          '@type': 'ImageObject',
-          url: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
-          width: 512,
-          height: 512
-        },
-        sameAs: [
-          'https://www.instagram.com/gencko_breeding',
-          'https://www.facebook.com/profile.php?id=61579393505049',
-          'https://line.me/R/ti/p/@219abdzn'
-        ]
-      },
+      author: getOrgRef(),
+      publisher: getPublisher(),
       description: g.Brief || `${g.Name} 守宮基因介紹`,
       citation: source.value.filter((part) => part.href).map((part) => part.href),
       about: { '@id': `${url}#term` },
-      mentions: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO],
+      ...(taxon ? { mentions: [taxon] } : {}),
       inLanguage: 'zh-TW',
       ...(articleBody ? { articleBody: articleBody } : {}),
       ...(wordCount ? { wordCount: wordCount } : {}),
       speakable: {
         '@type': 'SpeakableSpecification',
-        cssSelector: ['h1', '.brief-txt', '.detail-txt']
+        cssSelector: ['h1', '.brief-txt', '.inheritance-txt']
       },
       mainEntityOfPage: { '@id': url }
     }
@@ -214,7 +199,8 @@ const siteData = computed(() => {
       '@type': 'WebPage',
       '@id': url,
       url: url,
-      name: g.Name,
+      name: title,
+      description: desc,
       inLanguage: 'zh-TW',
       isPartOf: { '@type': 'WebSite', '@id': 'https://www.genckobreeding.com/#website' },
       primaryImageOfPage: img ? { '@type': 'ImageObject', url: img } : undefined,
@@ -243,7 +229,7 @@ const siteData = computed(() => {
     }
 
     return {
-      title: g.Name,
+      title,
       desc,
       img,
       url,
@@ -363,7 +349,7 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
           </div>
           <div>
             <dt data-number="02">遺傳資訊</dt>
-            <dd>{{ inheritance || '本詞條未單獨標示遺傳模式。' }}</dd>
+            <dd class="inheritance-txt">{{ inheritance || '本詞條未單獨標示遺傳模式。' }}</dd>
           </div>
           <div>
             <dt data-number="03">判讀限制</dt>

@@ -1,10 +1,34 @@
 import { describe, it, expect, vi } from 'vitest'
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { buildArticleFeed } from '../utils/article-feed'
-import { catalogFallbackHtml } from '../utils/catalog-fallback'
+import { basicReadingList } from '../utils/basic-reading'
+import { catalogFallbackHtml, catalogSchema } from '../utils/catalog-fallback'
 import { completeSeoTags } from '../utils/seo-head'
 
 describe('基本目錄瀏覽', () => {
+  it('無腳本名錄只輸出安全的文字與連結', () => {
+    const html = basicReadingList('測試', [
+      { label: '</noscript>', detail: '<img>', href: 'javascript:alert(1)' },
+      { label: '詞條', href: '/genes/WY' }
+    ])
+    expect(html).not.toMatch(/<\/noscript>|<img>|javascript:/)
+    expect(html).toContain('<a href="/genes/WY">詞條</a>')
+  })
+
+  it('報價與基本清單同步，特選、未標價及展場期間不輸出 Offer', () => {
+    const row = { ID: 'A', Status: 'ForSale', Morph: '測試', Species: '豹紋守宮', ListingPrice: 8000 }
+    const items = [row, { ...row, ID: 'B', Tags: ['特選'] },
+      { ...row, ID: 'C', ListingPrice: 0 }, { ...row, ID: 'D', Status: 'Sold' }]
+    const list = catalogSchema(items, row.Species, false)!
+    expect(list.numberOfItems).toBe(3)
+    expect(list.itemListElement.map(entry => entry.item.offers)).toEqual([
+      expect.objectContaining({ price: 8000, priceCurrency: 'TWD', availability: 'https://schema.org/InStock' }),
+      undefined, undefined
+    ])
+    expect(JSON.stringify(catalogSchema(items, row.Species, true))).not.toContain('Offer')
+    expect(catalogFallbackHtml(items, row.Species, true, true)).not.toContain('8000')
+  })
+
   it('同一批公開個體可產生原生連結，品系與ID不能跳出 HTML', () => {
     const html = catalogFallbackHtml(
       [

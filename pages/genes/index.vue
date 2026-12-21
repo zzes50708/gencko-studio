@@ -1,4 +1,5 @@
 <script setup>
+import { basicReadingList } from '~/utils/basic-reading'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
@@ -9,6 +10,11 @@ import { GENES_DB } from '~/utils/genes-db'
 import { GENE_ALIASES, geneMatchesQuery } from '~/utils/gene-reference'
 
 const store = useMainStore()
+// 與詞條詳情沿用同一批校訂資料，首份 HTML 即可閱讀摘要。
+await useAsyncData('gene-directory-ready', async () => {
+  await store.loadPageData('/genes')
+  return true
+})
 
 // 綁定全域的物種選擇狀態，讓使用者切換頁面回來時能記住最後選擇的物種
 const geneSpecies = computed({
@@ -160,7 +166,7 @@ useHead({
     {
       name: 'description',
       content:
-        '完整收錄豹紋守宮與肥尾守宮的色彩、花紋、體型與血統基因詞條，依顯性、隱性、共顯性、多遺傳分類。每筆基因附遺傳模式、特徵說明與選育注意事項。'
+        'GENCKO 基因圖鑑依物種和遺傳模式整理豹紋守宮與肥尾守宮的品系。可搜尋名稱或別名，再用基因計算機推算子代表現。'
     },
     {
       name: 'keywords',
@@ -209,6 +215,16 @@ const summaryFor = (name) =>
     .get(name)
     ?.Brief?.replace(/<[^>]+>/g, ' ')
     .trim()
+const basicDirectory = computed(() =>
+  Object.entries(GENES_DB)
+    .filter(([species]) => species !== geneSpecies.value)
+    .map(([species, groups]) => basicReadingList(species + '基因圖鑑',
+      Object.values(groups).flat().map(name => ({
+        label: name, href: '/genes/' + encodeURIComponent(name), detail: summaryFor(name)
+      }))
+    )).join('')
+)
+
 </script>
 
 <template>
@@ -381,10 +397,11 @@ const summaryFor = (name) =>
         </button>
       </div>
     </div>
+    <noscript v-if="basicDirectory" v-html="basicDirectory" />
     <div class="continue">
       <div>
         <p class="eyebrow">GENCKO　/　PAIRING</p>
-        <h2>想知道子代會有哪些表現？</h2>
+        <h2>配對機率取決於親代基因型。</h2>
       </div>
       <NuxtLink no-prefetch to="/calculator" class="btn-app btn-app--primary">
         試算配對機率 ↗
