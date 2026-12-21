@@ -3,12 +3,15 @@ import { test, expect } from './fixtures/public-test'
 for (const width of [390, 1440]) {
   test(`${width}px 醫院地圖掛載空檔仍保留提示位置`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({
-      baseURL, javaScriptEnabled: false, viewport: { width, height: 900 },
+      baseURL, viewport: { width, height: 900 },
       hasTouch: width < 768, serviceWorkers: 'block'
     })
     try {
       const page = await context.newPage()
+      // 關閉 JS 會刻意隱藏地圖並顯示純文字名錄。保留腳本能力，讓 Nuxt 程式停在掛載前。
+      await page.route('**/_nuxt/*.js', route => route.abort())
       await page.goto('/hospital')
+      expect(await page.evaluate(() => matchMedia('(scripting: enabled)').matches)).toBe(true)
       const placeholder = page.locator('.hosp-map-placeholder')
       const status = page.locator('.hosp-refresh-status')
       const stage = await placeholder.boundingBox()

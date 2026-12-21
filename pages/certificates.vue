@@ -1,4 +1,6 @@
 <script setup>
+import { getBreadcrumb, getBreadcrumbForPath } from '~/utils/seo-schemas'
+import { serializeJsonLd } from '~/utils/structured-data'
 import { SOCIAL_LINKS } from '~/utils/site-constants'
 import { signalInvalidField } from '~/utils/field-feedback'
 import { ref } from 'vue'
@@ -12,6 +14,9 @@ onMounted(() => {
   ready.value = true
 })
 useHead({
+  script: [
+    { type: 'application/ld+json', innerHTML: serializeJsonLd(getBreadcrumb(getBreadcrumbForPath('/certificates'))) },
+  ],
   title: '個體證書',
   meta: [{ name: 'description', content: '以個體 ID 查詢 Gencko Studio 的個體紀錄證書。' }],
   link: [{ rel: 'canonical', href: 'https://www.genckobreeding.com/certificates' }]

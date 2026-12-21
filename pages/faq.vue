@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useHead, useRoute, useRouter } from '#imports'
-import { FAQ_CATEGORIES, FAQ_DATA } from '~/utils/faq'
+import { FAQ_CATEGORIES, FAQ_SOURCES } from '~/utils/faq'
+import { serializeJsonLd } from '~/utils/structured-data'
 import { absUrl, DEFAULT_OG_IMAGE } from '~/utils/site-constants'
 import {
   getWebPage,
@@ -19,32 +20,29 @@ const faqDesc =
 // FAQ 答案：去 HTML 標籤、合併換行
 const stripFaq = (s: string) =>
   String(s || '')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-
-const faqPageLd = {
-  '@type': 'FAQPage',
-  '@id': `${faqUrl}#faq`,
-  mainEntity: FAQ_DATA.map((q) => ({
-    '@type': 'Question',
-    name: q.title.replace(/（必讀）|\(必讀\)/g, '').trim(),
-    acceptedAnswer: {
-      '@type': 'Answer',
-      text: stripFaq(q.ans)
-    }
-  }))
-}
 
 const faqBreadcrumbLd = getBreadcrumb(getBreadcrumbForPath('/faq'))
 
 const faqWebPageLd = getWebPage({
+  type: 'FAQPage',
   url: faqUrl,
   name: faqTitle,
   image: DEFAULT_OG_IMAGE,
-  speakable: ['h1', '.q-text'],
   about: GECKO_TAXONS,
-  mainEntity: faqPageLd
+  mainEntity: FAQ_SOURCES.map(({ question: q, id, path }) => ({
+    '@type': 'Question',
+    '@id': `${faqUrl}#faq-question-${id}`,
+    url: absUrl(path),
+    name: q.title,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      '@id': `${faqUrl}#faq-answer-${id}`,
+      text: stripFaq(q.ans)
+    }
+  }))
 })
 
 useHead({
@@ -65,8 +63,8 @@ useHead({
   ],
   link: [{ rel: 'canonical', href: faqUrl }],
   script: [
-    { type: 'application/ld+json', innerHTML: JSON.stringify(faqWebPageLd) },
-    { type: 'application/ld+json', innerHTML: JSON.stringify(faqBreadcrumbLd) }
+    { type: 'application/ld+json', innerHTML: serializeJsonLd(faqWebPageLd) },
+    { type: 'application/ld+json', innerHTML: serializeJsonLd(faqBreadcrumbLd) }
   ]
 })
 
@@ -343,7 +341,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
               </button>
               <div
                 :data-expanded="activeIndex === `${category.id}-${idx}`"
-                :inert="activeIndex !== `${category.id}-${idx}`"
+                :inert="searchReady && activeIndex !== `${category.id}-${idx}`"
                 :id="`faq-answer-${category.id}-${idx}`"
                 class="faq-body-wrapper ui-disclosure"
                 role="region"
@@ -692,6 +690,22 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   }
   .cat-tab:hover {
     background: var(--soft);
+  }
+}
+/* 無腳本時直接閱讀所有分類與答案。 */
+@media (scripting: none) {
+  .faq-page-wrapper .library,
+  .faq-page-wrapper .faq-list {
+    display: block !important;
+  }
+  .faq-page-wrapper .index,
+  .faq-page-wrapper .lookup,
+  .faq-page-wrapper .q-icon {
+    display: none;
+  }
+  .faq-page-wrapper .faq-body-wrapper {
+    grid-template-rows: 1fr;
+    visibility: visible;
   }
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup>
+import { basicReadingList } from '~/utils/basic-reading'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { ref, computed, nextTick, toRef, watch, onMounted } from 'vue'
@@ -6,6 +7,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 // HOSPITAL_REGIONS 仍從 js 讀（縣市區域分組是固定常數）；HOSPITAL_DATA 已搬到 Supabase
+import { ORG_AT_ID } from '~/utils/site-constants'
 import { HOSPITAL_REGIONS as hospitalRegions } from '~/utils/hospitals'
 import { hospitalPhone, hospitalPhoneE164 } from '~/utils/hospitalPhone'
 import {
@@ -228,38 +230,19 @@ const toggleHospWishlist = (id) => {
 
 const getMapLink = (h) => hospitalGoogleMapUrl(h)
 
+const basicDirectory = computed(() => basicReadingList('特寵醫院名錄',
+  hospFiltered.value.map(h => ({
+    label: h.name,
+    href: getMapLink(h),
+    detail: [h.address, h.phone].filter(Boolean).join(' · ')
+  }))
+))
+
 const hospUrl = 'https://www.genckobreeding.com/hospital'
 const hospImg =
   'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85'
 
-const hospPublisher = {
-  '@type': 'Organization',
-  name: 'Gencko Breeding Studio',
-  alternateName: ['Gencko Studio'],
-  url: 'https://www.genckobreeding.com',
-  logo: {
-    '@type': 'ImageObject',
-    url: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
-    width: 512,
-    height: 512
-  },
-  sameAs: [
-    'https://www.instagram.com/gencko_breeding',
-    'https://www.facebook.com/profile.php?id=61579393505049',
-    'https://line.me/R/ti/p/@219abdzn'
-  ]
-}
-
-const hospRegionOf = (city) => {
-  for (const [region, cities] of Object.entries(hospitalRegions)) {
-    if (cities.includes(city)) return region
-  }
-  return ''
-}
-
-const hospMapUrlOf = (h) =>
-  h.mapUrl ||
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.name + ' ' + h.address)}`
+const hospPublisher = { '@id': ORG_AT_ID }
 
 // BreadcrumbList
 const hospBreadcrumbLd = {
@@ -281,17 +264,17 @@ const siteData = computed(() => {
   const shareTitle = `${locationStr} 特寵醫院查詢｜爬蟲、守宮、兩棲動物獸醫地圖`
   const desc = `${locationStr}爬蟲、守宮、兩棲動物等特殊寵物醫院名單，提供電話、地址與 Google Maps 導航。Gencko Breeding Studio 整理之全台特寵獸醫資源，協助飼主在第一時間找到專業醫療協助。`
 
-  // ItemList of VeterinaryCare：列出全部（不再 slice 20）
+  // 只標記名錄中有核對日期及完整名稱、地址的院所。
+  const verified = hospFiltered.value.filter(h => h.name && h.address && hospitalVerifiedDate(h.verifiedAt))
   const itemListLd = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     '@id': `${hospUrl}#hospitals`,
     name: `${locationStr}特寵醫院清單`,
-    numberOfItems: hospFiltered.value.length,
-    itemListElement: hospFiltered.value.map((h, index) => {
+    numberOfItems: verified.length,
+    itemListElement: verified.map((h, index) => {
       const e164 = hospitalPhoneE164(h.phone)
-      const mapUrl = hospMapUrlOf(h)
-      const region = hospRegionOf(h.city)
+      const mapUrl = getMapLink(h)
       return {
         '@type': 'ListItem',
         position: index + 1,
@@ -307,14 +290,7 @@ const siteData = computed(() => {
             addressRegion: h.city,
             addressCountry: 'TW'
           },
-          areaServed: [
-            { '@type': 'City', name: h.city },
-            ...(region ? [{ '@type': 'AdministrativeArea', name: region }] : [])
-          ],
-          medicalSpecialty: 'ExoticPet',
-          hasMap: mapUrl,
-          url: mapUrl,
-          image: hospImg
+          hasMap: mapUrl
         }
       }
     })
@@ -332,7 +308,7 @@ const siteData = computed(() => {
     primaryImageOfPage: { '@type': 'ImageObject', url: hospImg },
     speakable: {
       '@type': 'SpeakableSpecification',
-      cssSelector: ['h1', '.hosp-name', '.hosp-alert-box']
+      cssSelector: ['h1']
     },
     publisher: hospPublisher,
     about: [
@@ -757,6 +733,7 @@ useHead({
         </template>
       </LazyHospitalUnifiedMap>
       <div v-else class="hosp-map-placeholder" role="status">正在準備醫院地圖與搜尋…</div>
+      <noscript v-if="basicDirectory" v-html="basicDirectory" />
       <p
         class="hosp-refresh-status"
         :role="hospitalsError ? 'alert' : 'status'"
@@ -910,6 +887,11 @@ useHead({
   }
   .directory :deep(.unified-map-search button) {
     flex: 0 0 auto;
+  }
+}
+@media (scripting: none) {
+  .directory .hosp-map-placeholder {
+    display: none;
   }
 }
 </style>

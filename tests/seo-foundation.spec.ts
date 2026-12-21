@@ -7,6 +7,18 @@ import { SITE_URL, WEBSITE_AT_ID, ORG_AT_ID } from '../utils/site-constants'
 import { getWebPage, getPublisher } from '../utils/seo-schemas'
 
 describe('搜尋與分享標記', () => {
+  it('空白詞條圖片改用品牌分享圖，預覽頁不索引', () => {
+    const tags = [{ tag: 'meta', props: { property: 'og:image', content: '' } }]
+    completeSeoTags(tags, '/hero-lab-preview')
+    expect(tags[0].props.content).toMatch(/^https:/)
+    expect(tags).toContainEqual(expect.objectContaining({
+      props: { name: 'twitter:image', content: tags[0].props.content }
+    }))
+    expect(tags).toContainEqual(expect.objectContaining({
+      props: { name: 'robots', content: 'noindex, nofollow' }
+    }))
+  })
+
   it('未標價不被當作免費，售價只接受有效正數', () => {
     for (const value of [null, undefined, '', ' ', 0, -100, '無', NaN])
       expect(seoPrice(value)).toBeUndefined()

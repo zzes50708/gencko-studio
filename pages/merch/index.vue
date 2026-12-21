@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getBreadcrumb, getBreadcrumbForPath } from '~/utils/seo-schemas'
+import { serializeJsonLd } from '~/utils/structured-data'
 import { useCopyFeedback } from '~/composables/useCopyFeedback'
 const beginCopy = useCopyFeedback()
 import HomeReveal from '~/components/home/HomeReveal.vue'
@@ -192,6 +194,7 @@ useHead({
   ],
   link: [{ rel: 'canonical', href: 'https://www.genckobreeding.com/merch' }],
   script: [
+    { type: 'application/ld+json', innerHTML: serializeJsonLd(getBreadcrumb(getBreadcrumbForPath('/merch'))) },
     {
       type: 'application/ld+json',
       innerHTML: JSON.stringify({

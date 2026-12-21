@@ -35,13 +35,11 @@ const howToEnvLd = {
   '@context': 'https://schema.org',
   '@type': 'HowTo',
   '@id': 'https://www.genckobreeding.com/care#howto-env',
-  name: '如何為豹紋守宮設置飼養環境（新手 3 步驟）',
+  name: '如何為豹紋守宮設置飼養環境',
   description: '從飼養箱、底材到躲避處，準備豹紋守宮的基礎環境。',
   image: [
     'https://wsrv.nl/?url=raw.githubusercontent.com%2Fzzes50708%2Fgencko-assets%2Fmain%2Fimg%2F11.png&w=1200&h=630&fit=contain&bg=e6e3e3&output=webp&q=85'
   ],
-  totalTime: 'PT30M',
-  estimatedCost: { '@type': 'MonetaryAmount', currency: 'TWD', value: 2000 },
   supply: ENV_ITEMS.map((e) => ({ '@type': 'HowToSupply', name: e.title })),
   step: ENV_ITEMS.map((e, idx) => ({
     '@type': 'HowToStep',
@@ -91,7 +89,7 @@ const articleBodyText = [
   `豹紋守宮溫度梯度：熱區底材表面 ${TEMP_GRADIENT.hot.range}、冷區空氣 ${TEMP_GRADIENT.cold.range}；過渡區 ${TEMP_GRADIENT.middle.range} 為示意；${TEMP_GRADIENT.nightMin}。肥尾守宮的分區與夜間溫度尚未收錄。`,
   `豹紋守宮濕度：${CARE_SPECIES.leopard.humidity}肥尾守宮濕度：${CARE_SPECIES.fatTail.humidity}`,
   `豹紋守宮餵食頻率：${FEED_FREQ.map((f) => `${f.age} - ${f.freq}，${f.qty}，主食 ${f.menu}`).join('；')}。肥尾守宮的分齡餵食頻率與份量尚未收錄。`,
-  `補充品：${SUPPLEMENTS.map((s) => `${s.name}（鈣粉 ${s.juvenile}／綜合維 ${s.adult}）`).join('；')}。${SUPPLEMENT_WARN}`,
+  `補充品：${SUPPLEMENTS.map((s) => `${s.name}（純鈣粉（不含 D3）${s.juvenile}／D3 與綜合維生素 ${s.adult}）`).join('；')}。${SUPPLEMENT_WARN}`,
   `致命地雷：${DANGERS.map((d) => `${d.title}（${d.consequence}）`).join('；')}。`
 ].join(' ')
 
@@ -108,7 +106,7 @@ const webPageLd = computed(() => {
     isPartOf: { '@type': 'WebSite', '@id': 'https://www.genckobreeding.com/#website' },
     speakable: {
       '@type': 'SpeakableSpecification',
-      cssSelector: ['.care-hero-title', '.supply', '.temperature-study', '.care-howto-title']
+      cssSelector: ['h1', '.supply', '.temperature-study', '.care-howto-title']
     },
     primaryImageOfPage: {
       '@type': 'ImageObject',
@@ -125,7 +123,6 @@ const webPageLd = computed(() => {
       ],
       articleSection: '新手飼養教學',
       articleBody: articleBodyText,
-      wordCount: articleBodyText.replace(/\s+/g, '').length,
       inLanguage: 'zh-TW',
       about: [TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO],
       author: {
@@ -198,7 +195,7 @@ useHead({
   ],
   link: [{ rel: 'canonical', href: 'https://www.genckobreeding.com/care' }],
   script: [
-    { type: 'application/ld+json', children: computed(() => serializeJsonLd(webPageLd.value)) },
+    { type: 'application/ld+json', innerHTML: computed(() => serializeJsonLd(webPageLd.value)) },
     { type: 'application/ld+json', innerHTML: serializeJsonLd(breadcrumbLd) }
   ]
 })
@@ -382,7 +379,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
               <div>
                 <p class="care-scope">{{ speciesName }}</p>
                 <template v-if="isLeopard">
-                  <p>熱區量底材接觸面，冷區量空氣。過渡區數字用於示意溫差。</p>
+                  <p>豹紋守宮的熱區量底材表面溫度，冷區量空氣溫度。過渡區數字用於示意溫差。</p>
                   <ContentTemperatureExplorer />
                   <p class="care-temp-note">{{ TEMP_GRADIENT.nightMin }}（夜間環境空氣溫度參考）</p>
                 </template>
@@ -452,7 +449,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
               </section>
             </div>
 
-            <p>表中隻數是參考起點，請依餌料大小、體重趨勢及進食反應調整。</p>
+            <p>豹紋守宮的餵食量應依餌料大小、體重趨勢及進食反應調整。表中隻數供起始參考。</p>
           </template>
           <p v-else>
             肥尾守宮的分齡餵食頻率與每餐份量尚未收錄。先確認個體原本吃的活餌，再記錄進食反應與體重變化。

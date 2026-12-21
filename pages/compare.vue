@@ -52,7 +52,6 @@ const cmpHowToLd = {
   name: '如何使用 Gencko 個體比較工具',
   description: '3 步驟並排比較多隻在售守宮的基因、性別、價格與其他細節，幫助你快速做出選購決策。',
   image: cmpImg,
-  totalTime: 'PT2M',
   step: [
     {
       '@type': 'HowToStep',
@@ -114,7 +113,6 @@ const cmpWebPageLd = {
     browserRequirements: 'Requires JavaScript',
     inLanguage: 'zh-TW',
     description: '並排比較多隻守宮個體的基因、性別、孵化日、狀態與價格，最多 3 隻同時對照。',
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'TWD' },
     featureList: [
       '最多 3 隻並排比較',
       '共有 / 獨有基因自動標示',

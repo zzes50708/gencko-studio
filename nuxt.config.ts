@@ -7,7 +7,8 @@ import {
   SITE_URL,
   SITE_NAME,
   SITE_DESCRIPTION,
-  SITE_SLOGAN,
+  SOCIAL_SAME_AS,
+  BRAND_LOGO_URL,
   WEBSITE_AT_ID,
   ORG_AT_ID,
   STARTER_SPECIES_PATH
@@ -15,6 +16,11 @@ import {
 import { serializeJsonLd } from './utils/structured-data'
 import { tresProductionDevtools } from './utils/tres-production-devtools.mjs'
 import { threeRendererLifetime } from './utils/three-renderer-lifetime.mjs'
+const crawlRestrictions = [
+  '/api/auth/', '/api/auctions/', '/api/cron/', '/api/telemetry',
+  '/api/hospital-place-search', '/auction-management', '/shop/curate'
+]
+const privatePage = { headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' } }
 const offlineRevision = createHash('sha256')
   .update(readFileSync(fileURLToPath(new URL('./public/offline.html', import.meta.url))))
   .digest('hex')
@@ -37,8 +43,20 @@ export default defineNuxtConfig({
   hooks: {
     'pages:extend'(pages) {
       if (process.env.NODE_ENV === 'development') return
-      const previewIndex = pages.findIndex((page) => page.path === '/hero-lab-preview')
-      if (previewIndex !== -1) pages.splice(previewIndex, 1)
+      for (let i = pages.length - 1; i >= 0; i--) {
+        if (['/hero-lab', '/hero-lab-preview'].includes(pages[i]!.path)) pages.splice(i, 1)
+      }
+    },
+    'build:manifest'(manifest) {
+      // 只移除預取提示。首頁檢查 WebGL 和動態偏好後仍立即載入完整場景。
+      const deferred = new Set([
+        'components/hero-preview/PreviewCanvas.vue',
+        'components/care/HabitatViewport.client.vue',
+        'components/cabinet/CabinetWorkspace.vue'
+      ])
+      for (const chunk of Object.values(manifest)) {
+        if (chunk.dynamicImports) chunk.dynamicImports = chunk.dynamicImports.filter(id => !deferred.has(id))
+      }
     }
   },
   // 測試截圖、追蹤與獨立建置不是網站原始碼，避免寫入時觸發整頁重載。
@@ -54,6 +72,36 @@ export default defineNuxtConfig({
   },
 
   // 修正 dev 模式 Vite 無法解析 `#app-manifest`（避免全站掉樣式/只剩文字）
+  // 開發時先整理兩套場景的相依，避免首次切換預覽時 Vite 重建快取、中斷非同步元件。
+  $development: {
+    vite: {
+      optimizeDeps: {
+        include: [
+          '@vue/devtools-core',
+          'web-vitals',
+          'three',
+          'three/addons/geometries/RoundedBoxGeometry.js',
+          'three/addons/loaders/GLTFLoader.js',
+          'three/addons/objects/Reflector.js',
+          'three/addons/postprocessing/EffectComposer.js',
+          'three/addons/postprocessing/OutputPass.js',
+          'three/addons/postprocessing/RenderPass.js',
+          'three/addons/postprocessing/ShaderPass.js',
+          'three/addons/postprocessing/UnrealBloomPass.js',
+          'three/addons/utils/BufferGeometryUtils.js',
+          '@tresjs/post-processing',
+          'three/examples/jsm/environments/RoomEnvironment.js',
+          'three/examples/jsm/geometries/ConvexGeometry.js',
+          'three/examples/jsm/geometries/TextGeometry.js',
+          'three/examples/jsm/lines/LineMaterial.js',
+          'three/examples/jsm/lines/LineSegments2.js',
+          'three/examples/jsm/lines/LineSegmentsGeometry.js',
+          'three/examples/jsm/loaders/FontLoader.js',
+          'three/examples/jsm/loaders/GLTFLoader.js'
+        ]
+      }
+    }
+  },
   vite: {
     // Separate the dependency cache for each isolated dev/build session.
     cacheDir: resolve(projectDir, buildDir, 'vite-cache'),
@@ -85,16 +133,9 @@ export default defineNuxtConfig({
     // 保留既有版型的元件名稱，對應新版 @vite-pwa/nuxt 的安裝清單元件。
     function registerPwaManifestAlias(_options, nuxt) {
       nuxt.hook('components:extend', (components) => {
-        const manifest = components.find((component) => component.pascalName === 'NuxtPwaManifest')
-        if (
-          manifest &&
-          !components.some((component) => component.pascalName === 'VitePwaManifest')
-        ) {
-          components.push({
-            ...manifest,
-            pascalName: 'VitePwaManifest',
-            kebabName: 'vite-pwa-manifest'
-          })
+        const manifest = components.find(component => component.pascalName === 'NuxtPwaManifest')
+        if (manifest && !components.some(component => component.pascalName === 'VitePwaManifest')) {
+          components.push({ ...manifest, pascalName: 'VitePwaManifest', kebabName: 'vite-pwa-manifest' })
         }
       })
     },
@@ -192,13 +233,13 @@ export default defineNuxtConfig({
       ]
     },
     generateSW: {
-      globPatterns: ['**/*.{js,css,png,svg,ico,webp}'],
-      // Do not download every large 3D/map module just to install the PWA.
-      // Visited modules are cached on demand; offline navigation retains the static fallback.
+      // 離線頁由 additionalManifestEntries 加入。頁面模組仍按需快取。
+      globPatterns: ['pwa/icon-192.png', 'pwa/nav-logo.webp', 'theme-init.js'],
+      // 自訂轉換保留 /offline.html 原址，避免預設轉換移除副檔名使安裝失敗。
       manifestTransforms: [
         (entries) => ({
-          manifest: entries.filter(
-            (entry) => !entry.url.endsWith('.js') || entry.size <= 512 * 1024
+          manifest: entries.filter(({ url }) =>
+            /^(?:pwa\/(?:icon-192\.png|nav-logo\.webp)|theme-init\.js|offline\.html|manifest\.webmanifest)$/.test(url.replace(/^\//, ''))
           )
         })
       ],
@@ -271,8 +312,9 @@ export default defineNuxtConfig({
     }
   },
 
+  ssr: true,
   site: {
-    url: 'https://www.genckobreeding.com',
+    url: SITE_URL,
     name: 'Gencko Studio'
   },
 
@@ -282,8 +324,6 @@ export default defineNuxtConfig({
       '/calc',
       '/prototypes/**',
       '/hero-lab-preview',
-      '/profile-care',
-      '/shop/finder',
       '/guide',
       '/why-gencko',
       /^\/merch\/.+/,
@@ -292,6 +332,8 @@ export default defineNuxtConfig({
       '/hero-lab',
       '/compare',
       '/profile',
+      '/profile-care',
+      '/shop/finder',
       '/auction-management',
       '/line-login-return',
       '/identity/**'
@@ -299,34 +341,27 @@ export default defineNuxtConfig({
   },
 
   robots: {
-    sitemap: 'https://www.genckobreeding.com/sitemap.xml',
+    // 由路由設定私人頁標頭，避免模組以通用 index 覆蓋 noindex。
+    header: false,
+    sitemap: `${SITE_URL}/sitemap.xml`,
     groups: [
-      // 一般搜尋引擎（Google / Bing 等）
       {
         userAgent: ['*'],
-        allow: ['/']
+        allow: ['/'],
+        disallow: crawlRestrictions
       },
-      // AI 搜尋 / 即時聯網爬蟲（使用者透過 ChatGPT / Perplexity / Claude 等查詢時會即時抓取）
-      // ✅ 允許 — 讓 AI 回答「台灣哪裡有賣豹紋守宮」時能引用本站
       {
         userAgent: [
-          'OAI-SearchBot', // ChatGPT Search index
-          'ChatGPT-User', // ChatGPT browsing on user request
-          'PerplexityBot', // Perplexity search index
-          'Perplexity-User', // Perplexity on user request
-          'Claude-SearchBot', // Claude 搜尋索引
-          'Claude-User' // Claude 使用者要求讀取
+          'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User',
+          'Claude-SearchBot', 'Claude-User', 'ClaudeBot', 'Google-Extended'
         ],
-        allow: ['/']
+        allow: ['/'],
+        disallow: crawlRestrictions
       },
-      // AI 模型訓練爬蟲（用於訓練下一代模型，非即時檢索）
-      // ❌ 預設 Disallow — 使用者本次僅指定允許「搜尋 / 聯網」類；如要參與模型訓練可改 allow
+      // 其他原本拒絕的訓練爬蟲保持原設定。
       {
-        // Google-Extended 同時涵蓋部分訓練與 grounding；不影響 Google Search AI 摘要。
         userAgent: [
           'GPTBot',
-          'ClaudeBot',
-          'Google-Extended',
           'Applebot-Extended',
           'CCBot',
           'anthropic-ai',
@@ -355,7 +390,17 @@ export default defineNuxtConfig({
   // 若日後改成動態內容需從這移除以避免 stale
   nitro: {
     compressPublicAssets: true,
-    rollupConfig: { maxParallelFileOps: process.platform === 'win32' ? 1 : undefined },
+    rollupConfig: {
+      maxParallelFileOps: process.platform === 'win32' ? 1 : undefined,
+      plugins: [{
+        name: 'nuxt-windows-prerender-driver',
+        resolveId(id: string) {
+          // Windows 的 Nuxt 使用 file URL，轉為 Rollup 可封裝的本機路徑。
+          if (id.startsWith('file:') && id.endsWith('/nitro-server/dist/runtime/utils/cache-driver.mjs'))
+            return fileURLToPath(id).replaceAll('\\', '/')
+        }
+      }]
+    },
     // 將 HTML 清理套件及解析器一併打包，避免正式環境以 CommonJS 載入 ESM 而回傳 500。
     // Keep Nuxt's Unhead/Hookable versions together instead of flattening v2/v3 dependencies.
     externals: {
@@ -363,16 +408,13 @@ export default defineNuxtConfig({
       // produce relative imports that resolve outside the project in the dev server.
       inline: [
         (id: string) => id.replaceAll('\\', '/').startsWith(localUtilsDir),
-        'sanitize-html',
-        'htmlparser2',
-        'unhead',
-        '@unhead/vue',
-        'hookable'
+        'sanitize-html', 'htmlparser2', 'unhead', '@unhead/vue', 'hookable'
       ]
     },
     prerender: {
       concurrency: process.platform === 'win32' ? 1 : undefined,
-      routes: ['/faq', '/qs', '/compare', '/calculator']
+      // FAQ 依 question、category 與 q 輸出實際內容，不能共用同一份靜態 HTML。
+      routes: ['/qs', '/compare', '/calculator']
     }
   },
 
@@ -380,9 +422,15 @@ export default defineNuxtConfig({
   // Supabase / wsrv.nl 圖床 / GitHub Raw / jsDelivr）。
   // 保留必要內嵌相容性並禁止 eval；較嚴格內嵌政策先以 Report-Only 驗證。
   routeRules: {
-    '/profile-care': {
-      headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' }
-    },
+    '/api/**': { headers: { 'X-Robots-Tag': 'noindex' } },
+    '/auction-management': privatePage,
+    '/profile': privatePage,
+    '/profile-care': privatePage,
+    '/compare': { headers: { 'X-Robots-Tag': 'noindex, follow' } },
+    '/identity/**': privatePage,
+    '/hero-lab': privatePage,
+    '/hero-lab-preview': privatePage,
+    '/prototypes/**': privatePage,
     '/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } },
     '/why-gencko': { redirect: { to: '/buying-guide', statusCode: 301 } },
     '/shop/curate': {
@@ -502,83 +550,12 @@ export default defineNuxtConfig({
             '@context': 'https://schema.org',
             '@type': 'Organization',
             '@id': ORG_AT_ID,
-            name: 'Gencko Breeding Studio',
-            alternateName: ['Gencko Studio'],
-            url: 'https://www.genckobreeding.com',
-            logo: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
+            name: SITE_NAME,
+            alternateName: ['Gencko Studio', 'GENCKO'],
+            url: SITE_URL,
+            logo: BRAND_LOGO_URL,
             description: SITE_DESCRIPTION,
-            slogan: SITE_SLOGAN,
-            foundingDate: '2025',
-            foundingLocation: { '@type': 'Place', name: '三重，台灣' },
-            founder: { '@type': 'Person', name: 'Gino' },
-            areaServed: { '@type': 'Country', name: 'Taiwan' },
-            knowsAbout: [
-              '豹紋守宮（Leopard Gecko）',
-              '肥尾守宮（African Fat-Tail Gecko）',
-              '爬蟲繁育',
-              '守宮基因選育',
-              '守宮品系',
-              '守宮新手飼養',
-              'Eublepharis macularius',
-              'Hemitheconyx caudicinctus'
-            ],
-            hasOfferCatalog: {
-              '@type': 'OfferCatalog',
-              name: 'Gencko 服務目錄',
-              itemListElement: [
-                {
-                  '@type': 'Offer',
-                  name: '守宮個體選購',
-                  url: 'https://www.genckobreeding.com/shop'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '基因計算機',
-                  url: 'https://www.genckobreeding.com/calculator'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '守宮基因圖鑑',
-                  url: 'https://www.genckobreeding.com/genes'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '新手飼養教學',
-                  url: 'https://www.genckobreeding.com/care'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '飼養知識專欄',
-                  url: 'https://www.genckobreeding.com/articles'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '線上競標',
-                  url: 'https://www.genckobreeding.com/auction'
-                },
-                {
-                  '@type': 'Offer',
-                  name: '健康評估',
-                  url: 'https://www.genckobreeding.com/health'
-                },
-                { '@type': 'Offer', name: '飼養前評估', url: 'https://www.genckobreeding.com/qs' },
-                {
-                  '@type': 'Offer',
-                  name: '特寵醫院查詢',
-                  url: 'https://www.genckobreeding.com/hospital'
-                }
-              ]
-            },
-            sameAs: [
-              'https://www.instagram.com/gencko_breeding',
-              'https://www.facebook.com/profile.php?id=61579393505049',
-              'https://line.me/R/ti/p/@219abdzn'
-            ],
-            contactPoint: {
-              '@type': 'ContactPoint',
-              contactType: 'customer service',
-              availableLanguage: ['Chinese', 'zh-TW']
-            }
+            sameAs: SOCIAL_SAME_AS
           })
         },
         {

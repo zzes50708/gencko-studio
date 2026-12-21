@@ -1,3 +1,4 @@
+import { readyScene, leaveScene } from './fixtures/hero-touch'
 import { test, expect } from './fixtures/public-test'
 
 test('桌面開場可用鍵盤切換卡片、關閉展覽並前往首頁', async ({ browser, baseURL }) => {
@@ -19,13 +20,17 @@ test('桌面開場可用鍵盤切換卡片、關閉展覽並前往首頁', async
     })
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto('/')
-    await expect(page.locator('.screen.ready canvas')).toBeVisible({timeout:60000})
+    await readyScene(page)
     expect(laterAssets).toEqual([])
     await page.keyboard.press('Home')
     for (const title of ['PAIR','CARE','MORPH']) {
       await page.keyboard.press('PageDown')
       await expect(page.locator('.caption h2')).toHaveText(title,{timeout:15000})
     }
+    await page.keyboard.press('Home')
+    await expect(page.locator('.caption h2')).toHaveText('GENCKO')
+    await page.keyboard.press('4')
+    await expect(page.locator('.caption h2')).toHaveText('MORPH')
     const trigger = page.getByRole('button',{name:'INDEX'})
     await trigger.focus()
     await trigger.press('Enter')
@@ -33,6 +38,8 @@ test('桌面開場可用鍵盤切換卡片、關閉展覽並前往首頁', async
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('link')).toHaveCount(9)
     await expect(dialog.getByRole('link',{name:/基因圖鑑/})).toHaveAttribute('href','/genes')
+    for (const href of ['/home', '/calculator', '/hospital', '/genes', '/breeders', '/shop'])
+      await expect(dialog.locator('a[href="' + href + '"]')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
@@ -40,9 +47,7 @@ test('桌面開場可用鍵盤切換卡片、關閉展覽並前往首頁', async
     await dialog.getByRole('button',{name:/CLOSE/}).click()
     await expect(dialog).toBeHidden()
     expect(laterAssets).toEqual([])
-    await page.getByRole('link', { name: '前往首頁', exact: true }).click()
-    await expect(page).toHaveURL(/\/home$/)
-    await expect(page.locator('.dive, .film canvas')).toHaveCount(0)
+    await leaveScene(page)
     expect(errors).toEqual([])
   } finally {
     await context.close()

@@ -8,6 +8,7 @@ export const PUBLIC_SITEMAP_ROUTES: PublicSitemapRoute[] = [
   { loc: '/home', changefreq: 'daily', priority: 1.0 },
   { loc: '/', changefreq: 'weekly', priority: 0.8 },
   { loc: '/shop', changefreq: 'hourly', priority: 0.9 },
+  { loc: '/shop/all', changefreq: 'hourly', priority: 0.8 },
   { loc: '/articles', changefreq: 'daily', priority: 0.9 },
   { loc: '/start-here', changefreq: 'monthly', priority: 0.8 },
   { loc: '/care', changefreq: 'monthly', priority: 0.6 },

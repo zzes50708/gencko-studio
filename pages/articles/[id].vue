@@ -1,7 +1,9 @@
 <script setup>
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { reviewedArticleSummary } from '~/utils/reviewed-article-summary'
-import { GECKO_TAXONS } from '~/utils/seo-schemas'
+import { GECKO_TAXONS, getPublisher } from '~/utils/seo-schemas'
+import { articleSections, articleText } from '~/utils/article-search'
+import { absUrl, ORG_AT_ID } from '~/utils/site-constants'
 import { computed, onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHead, useLazyAsyncData, useRoute, useSupabaseClient } from '#imports'
@@ -149,7 +151,9 @@ const articleRequest = useLazyAsyncData(
     } else {
       geneNames = await readOptionalGeneNames(supabase)
     }
-    const linkedContent = autoLinkGenes(reviewedArticleContent(id, data.content), geneNames)
+    const { content, sections } = articleSections(
+      autoLinkGenes(reviewedArticleContent(id, data.content), geneNames)
+    )
 
     return {
       ID: data.id,
@@ -157,9 +161,10 @@ const articleRequest = useLazyAsyncData(
       Title: data.title,
       Category: data.category,
       Summary: reviewedArticleSummary(data.id, data.summary),
-      Content: linkedContent,
+      Content: content,
+      Sections: sections,
       ImageURL: data.image_url,
-      Author: data.author || 'Gencko Studio',
+      Author: data.author?.trim() || 'Gencko Studio',
       PublishDate: data.publish_date || data.created_at,
       UpdatedAt: data.updated_at || null,
       Keywords: data.keywords || '',
@@ -231,36 +236,22 @@ watch(
   }
 )
 
-// HTML → 純文字（給 articleBody / wordCount 用，AI 可直接吃）
-const htmlToText = (html) => {
-  if (!html) return ''
-  return String(html)
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-const summary = computed(() => htmlToText(readingArticle.value?.Summary))
+const summary = computed(() => articleText(readingArticle.value?.Summary))
 const coverUrl = computed(() => getCleanUrl(readingArticle.value?.ImageURL))
 
 const siteData = computed(() => {
   if (readingArticle.value) {
     const art = readingArticle.value
     const imgUrl = coverUrl.value
-    const artUrl = `https://www.genckobreeding.com/articles/${art.ID}`
+    const artUrl = absUrl('/articles/' + encodeURIComponent(art.ID))
+    const brandAuthor = /^gencko(?: breeding)?(?: studio)?$/i.test(art.Author)
+    const description = summary.value || art.Title
 
     // 沒有真實發佈日期時省略，不把抓取當下時間當作文章更新。
     const isoDate = seoDate(art.PublishDate)
 
     // 純文字內文 + 字數（截 5000 字避免 schema.org payload 過大）
-    const plainBody = htmlToText(art.Content)
+    const plainBody = articleText(art.Content)
     const wordCount = plainBody ? plainBody.replace(/\s+/g, '').length : 0
     const articleBodyTrimmed = plainBody.length > 5000 ? plainBody.slice(0, 5000) + '…' : plainBody
 
@@ -274,44 +265,32 @@ const siteData = computed(() => {
       '@type': 'BlogPosting',
       '@id': `${artUrl}#article`,
       headline: art.Title,
-      image: [imgUrl],
+      url: artUrl,
+      ...(imgUrl ? { image: [imgUrl] } : {}),
+      ...(art.Sections?.length ? {
+        hasPart: art.Sections.map(section => ({
+          '@type': 'WebPageElement',
+          '@id': artUrl + '#' + encodeURIComponent(section.id),
+          name: section.name
+        }))
+      } : {}),
       datePublished: isoDate,
       dateModified: seoDate(art.UpdatedAt) || undefined,
-      author: [
-        {
-          '@type': !art.Author || /gencko/i.test(art.Author) ? 'Organization' : 'Person',
-          name: art.Author || 'Gencko Breeding Studio',
-          url: 'https://www.genckobreeding.com/'
-        }
-      ],
-      publisher: {
-        '@type': 'Organization',
-        name: 'Gencko Breeding Studio',
-        alternateName: ['Gencko Studio'],
-        url: 'https://www.genckobreeding.com',
-        logo: {
-          '@type': 'ImageObject',
-          url: 'https://cdn.jsdelivr.net/gh/zzes50708/gencko-assets@main/img/11.png',
-          width: 512,
-          height: 512
-        },
-        sameAs: [
-          'https://www.instagram.com/gencko_breeding',
-          'https://www.facebook.com/profile.php?id=61579393505049',
-          'https://line.me/R/ti/p/@219abdzn'
-        ]
-      },
+      author: [brandAuthor
+        ? { '@type': 'Organization', '@id': ORG_AT_ID, name: art.Author, url: absUrl('/') }
+        : { '@type': 'Person', name: art.Author }],
+      publisher: getPublisher(),
       mainEntityOfPage: { '@type': 'WebPage', '@id': artUrl },
       inLanguage: 'zh-TW',
       about: GECKO_TAXONS,
-      description: art.Summary,
+      description,
       articleSection: art.Category || undefined,
       articleBody: articleBodyTrimmed || undefined,
       wordCount: wordCount || undefined,
       keywords: kwArray.length ? kwArray : undefined,
       speakable: {
         '@type': 'SpeakableSpecification',
-        cssSelector: ['h1', '.reader-content']
+        cssSelector: summary.value ? ['h1', '.reader-summary'] : ['h1']
       }
     }
 
@@ -324,7 +303,7 @@ const siteData = computed(() => {
       name: art.Title,
       inLanguage: 'zh-TW',
       isPartOf: { '@type': 'WebSite', '@id': 'https://www.genckobreeding.com/#website' },
-      primaryImageOfPage: { '@type': 'ImageObject', url: imgUrl },
+      ...(imgUrl ? { primaryImageOfPage: { '@type': 'ImageObject', url: imgUrl } } : {}),
       datePublished: isoDate,
       dateModified: seoDate(art.UpdatedAt) || undefined,
       mainEntity: blogPosting
@@ -352,7 +331,7 @@ const siteData = computed(() => {
 
     return {
       title: art.Title,
-      desc: art.Summary || 'Gencko Breeding Studio 專業爬蟲與守宮飼養專欄。',
+      desc: description,
       keywords: art.Keywords || 'Gencko, 豹紋守宮, 肥尾守宮, 守宮品系, 守宮新手飼養',
       img: imgUrl,
       url: artUrl,

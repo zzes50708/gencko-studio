@@ -48,15 +48,7 @@ const calcAppLd = {
   inLanguage: 'zh-TW',
   description:
     'Gencko 基因計算機：依孟德爾遺傳定律模擬豹紋守宮、肥尾守宮與豬鼻蛇的配對子代基因型機率，支援隱性、顯性、共顯性、多基因、Het 推算、反向匹配與致死基因偵測。',
-  softwareVersion: '1.0',
-  screenshot: calcImg,
   image: calcImg,
-  offers: {
-    '@type': 'Offer',
-    price: '0',
-    priceCurrency: 'TWD',
-    availability: 'https://schema.org/InStock'
-  },
   featureList: [
     '孟德爾遺傳定律子代機率計算',
     'Het（雜合）基因推算',
@@ -78,7 +70,6 @@ const calcHowToLd = {
   name: '如何使用 Gencko 基因計算機推算子代機率',
   description: '5 個步驟，從選擇物種到解讀子代基因型機率分布。',
   image: calcImg,
-  totalTime: 'PT3M',
   step: [
     {
       '@type': 'HowToStep',
@@ -135,7 +126,7 @@ const calcWebPageLd = {
   primaryImageOfPage: { '@type': 'ImageObject', url: calcImg },
   speakable: {
     '@type': 'SpeakableSpecification',
-    cssSelector: ['h1', '.calc-help-hint-text']
+    cssSelector: ['h1', '#calc-stage-species-title']
   },
   mainEntity: calcAppLd,
   hasPart: [calcHowToLd]
@@ -1365,7 +1356,7 @@ const applyExample = () => {
       </div>
       <div>
         <strong>判讀結果</strong>
-        <p>每個百分比代表單次繁殖的理論機率。多基因特徵請搭配選育紀錄判斷。</p>
+        <p>GENCKO 基因計算機顯示每隻子代的理論機率，無法保證整窩比例。多基因特徵請搭配選育紀錄判斷。</p>
       </div>
     </section>
   </div>

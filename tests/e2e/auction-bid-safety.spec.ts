@@ -411,7 +411,7 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
           b.click()
           b.click()
         })
-        while (!t.state.posts) await wait(20)
+        await expect.poll(() => t.state.posts).toBe(1)
         assert.equal(t.state.posts, 1)
         gate.release()
         await settle(t)
@@ -683,14 +683,37 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
           return r.fulfill({ json: receipt(t) })
         }
         await t.page.getByRole('button', { name: '重試同一筆出價', exact: true }).click()
-        await settle(t)
-        assert.equal(
-          await t.page.evaluate(
-            () =>
-              Object.keys(sessionStorage).filter((k) => k.startsWith('auction-bid-request:')).length
-          ),
-          0
-        )
+        await expect(t.page.locator('.bid-hint[role="status"]')).toContainText('已確認出價')
+        await expect.poll(() => t.page.evaluate(() =>
+          Object.keys(sessionStorage).filter((k) => k.startsWith('auction-bid-request:')).length
+        )).toBe(0)
+        return { pass: true }
+      } finally {
+        await t.context.close()
+      }
+    })
+    await run('同帳號的舊回執不可刪掉後續出價的待確認暫存', async () => {
+      const t = await create()
+      try {
+        const nextId = '40000000-0000-4000-8000-000000000003'
+        t.state.postHandler = async (route) => {
+          await t.page.evaluate(({ id, nextId }) => {
+            const owner = 'auction-audit@example.invalid'
+            const key = `auction-bid-request:${id}:${encodeURIComponent(owner)}`
+            sessionStorage.setItem(key, JSON.stringify({
+              owner, auctionId: id, amount: 800, nickname: '下一筆', requestId: nextId
+            }))
+          }, { id, nextId })
+          t.state.bids.push({ id: 'EARLIER', auction_id: id, amount: 500 })
+          return route.fulfill({ json: receipt(t) })
+        }
+        await t.page.locator('.btn-bid').click()
+        await t.page.getByText(/已確認出價/).first().waitFor()
+        const saved = await t.page.evaluate((id) => {
+          const key = `auction-bid-request:${id}:${encodeURIComponent('auction-audit@example.invalid')}`
+          return JSON.parse(sessionStorage.getItem(key) || 'null')
+        }, id)
+        assert.equal(saved?.requestId, nextId)
         return { pass: true }
       } finally {
         await t.context.close()
@@ -706,7 +729,7 @@ test('競標出價故障回歸：同步、斷線重試、登入及輸入', async
           return r.fulfill({ json: receipt(t) })
         }
         await t.page.locator('.btn-bid').click()
-        while (t.state.posts === 0) await wait(10)
+        await expect.poll(() => t.state.posts).toBe(1)
         await t.page.evaluate((id) => {
           const pending = {
             owner: 'OTHER',

@@ -256,3 +256,22 @@ export const getSocialMeta = (opts: SocialMetaOptions) => {
     { name: 'twitter:image', content: img }
   ]
 }
+
+/** 步驟與頁面共用原文，不推估時間、價格或作者身分。 */
+export function guideArticle(url: string, headline: string, description: string,
+  steps: { title: string; done: string }[]) {
+  return {
+    '@type': 'Article',
+    '@id': url + '#article',
+    headline, description, inLanguage: 'zh-TW',
+    mainEntityOfPage: { '@id': url },
+    publisher: { '@id': ORG_AT_ID },
+    hasPart: {
+      '@type': 'HowTo',
+      name: headline,
+      step: steps.map(({ title, done }, i) => ({
+        '@type': 'HowToStep', position: i + 1, name: title, text: done
+      }))
+    }
+  }
+}

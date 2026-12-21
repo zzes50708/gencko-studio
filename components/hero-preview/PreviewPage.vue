@@ -64,6 +64,23 @@ const captionStyle = computed(() => {
   const fade = Math.min(1, Math.max(0, (Math.abs(phase) - 0.38) / 0.12))
   return { '--ink': 1 - fade * fade * 0.32, '--lift': -phase * fade * 12 + 'px' }
 })
+// 滑動換幕後瀏覽器可能攔下第一個合成 click。只接手唯一、短促且未移動的點按。
+let homeTap: { x: number; y: number; time: number } | undefined
+function beginHomeTap(event: TouchEvent) {
+  const touch = event.touches[0]
+  homeTap = event.touches.length === 1 && touch
+    ? { x: touch.clientX, y: touch.clientY, time: event.timeStamp }
+    : undefined
+}
+function finishHomeTap(event: TouchEvent) {
+  const start = homeTap
+  homeTap = undefined
+  const end = event.changedTouches[0]
+  if (!start || !end || event.touches.length || !event.cancelable || event.defaultPrevented ||
+      event.timeStamp - start.time > 450 || Math.hypot(end.clientX - start.x, end.clientY - start.y) > 10) return
+  event.preventDefault()
+  ;(event.currentTarget as HTMLAnchorElement).click()
+}
 function openMenu() {
   menu.value?.showModal()
   cue(true)
@@ -161,7 +178,15 @@ watch([supported, ready, reduced, active], (_, __, cleanup) => {
         />
       </div>
       <header :id="standalone ? 'main-content' : undefined" tabindex="-1">
-        <NuxtLink to="/home" class="ui-press mark" aria-label="前往首頁">
+        <NuxtLink
+          to="/home"
+          class="ui-press mark"
+          aria-label="前往首頁"
+          @touchstart.passive="beginHomeTap"
+          @touchmove.passive="homeTap = undefined"
+          @touchcancel="homeTap = undefined"
+          @touchend="finishHomeTap"
+        >
           <svg v-if="!minimal" viewBox="0 0 40 40" width="35" aria-hidden="true">
             <path
               v-for="n in 15"

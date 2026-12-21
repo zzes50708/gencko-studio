@@ -64,3 +64,7 @@ npm run db:diff -- -f auto_diff_$(date +%s)
 - ❌ 直接在 Supabase Dashboard 的 SQL Editor 改 schema 後不寫 migration
 - ❌ 編輯歷史 migration 檔（會破壞已部署環境的一致性）
 - ❌ 把 DB password 寫進 commit
+
+## 已套用的手動變更
+
+- [2026-12-21 個體公開售價與舊庫存權限](manual/20261221-inventory/README.md)已另行套用並核對。歷史遷移未包含完整舊庫存基線及此次修復。重建時先核對相依與狀態，不要將此目錄加入自動遷移或直接重送交易。

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import EditionSurface from '~/components/home/EditionSurface.vue'
 import { useHead } from '#imports'
-import { getBreadcrumb, getBreadcrumbForPath, getWebPage, GECKO_TAXONS } from '~/utils/seo-schemas'
+import { guideArticle, getBreadcrumb, getBreadcrumbForPath, getWebPage, GECKO_TAXONS } from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { absUrl, STARTER_SPECIES_ID, STARTER_SPECIES_PATH } from '~/utils/site-constants'
 
 const title = '守宮新手｜第一次養守宮，該從哪開始'
-const description = '比較豹紋守宮與肥尾守宮，備妥並試運轉環境，再確認照護與就醫準備。'
+const description = '第一次養守宮，先選定物種、試運轉飼養箱，再確認餵食與就醫安排。'
 const pageUrl = absUrl('/start-here')
 const steps = [
   {
@@ -23,14 +23,9 @@ const steps = [
   }
 ]
 
+useSeoMeta({ title, description, ogTitle: title, ogDescription: description, ogUrl: pageUrl,
+  ogImage: absUrl('/images/home-gecko.webp') })
 useHead({
-  title,
-  meta: [
-    { name: 'description', content: description },
-    { property: 'og:title', content: title },
-    { property: 'og:description', content: description },
-    { property: 'og:url', content: pageUrl }
-  ],
   link: [{ rel: 'canonical', href: pageUrl }],
   script: [
     {
@@ -40,6 +35,7 @@ useHead({
           url: pageUrl,
           name: title,
           about: GECKO_TAXONS,
+          mainEntity: guideArticle(pageUrl, '守宮新手入門', description, steps),
           hasPart: {
             '@type': 'WebPageElement',
             url: absUrl(STARTER_SPECIES_PATH),
@@ -61,7 +57,7 @@ useHead({
     <header class="welcome">
       <div class="welcome-copy">
         <h1>守宮新手入門</h1>
-        <p>先想想你能提供什麼樣的環境，再決定要接哪一隻回家。</p>
+        <p>{{ description }}</p>
         <NuxtLink no-prefetch class="btn-app btn-app--primary" to="/qs">
           開始飼養前自我評估
         </NuxtLink>

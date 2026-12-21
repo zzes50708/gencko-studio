@@ -40,11 +40,13 @@ try {
     await delay(500)
   }
   if (!ready) throw spawnError || new Error('Dev server did not become ready within 480 seconds')
-  for (const [path, expected] of [['/api/server-time', 200], ['/api/public-page-data/unknown', 404], ['/shop/all', 200], ['/hospital', 200]]) {
+  for (const [path, expected] of [['/api/server-time', 200], ['/api/public-page-data/unknown', 404], ['/shop/all', 200], ['/hospital', 200], ['/hero-lab', 200], ['/hero-lab-preview', 200]]) {
     const response = await fetch(root + path, { signal: AbortSignal.timeout(30000) })
     const body = await response.text()
     if (response.status !== expected || /Cannot find module|ERR_MODULE_NOT_FOUND/.test(body))
       throw new Error(`${path}: expected ${expected}, got ${response.status}: ${body.slice(0, 800)}`)
+    const scene = path === '/hero-lab' ? 'hero-lab full-bleed' : path === '/hero-lab-preview' ? 'class="dive"' : ''
+    if (scene && !body.includes(scene)) throw new Error(path + ' 沒有輸出預覽場景')
     results.push({ path, status: response.status })
   }
   const bundle = await readFile(`${buildDir}/dev/index.mjs`, 'utf8')

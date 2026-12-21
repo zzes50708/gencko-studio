@@ -411,6 +411,8 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
       </span>
     </div>
 
+    <h2 v-else class="sr-only">全部文章</h2>
+
     <div v-if="store.articlesLoading && !filteredArticles.length" class="article-group-grid">
       <SkeletonCard v-for="n in 6" :key="n" variant="article" :img-height="180" />
     </div>
