@@ -5,6 +5,7 @@
   "dependencies": {
     "@lhci/utils": "0.18.0",
     "lighthouse": "13.9.0",
-    "puppeteer-core": "26.2.0"
+    "puppeteer-core": "26.2.0",
+    "robots-parser": "3.0.1"
   }
 }

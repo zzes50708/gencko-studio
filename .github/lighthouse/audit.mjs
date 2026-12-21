@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import lighthouse, { desktopConfig } from 'lighthouse'
 import puppeteer from 'puppeteer-core'
 import { getAllAssertionResults } from '@lhci/utils/src/assertions.js'
+import { verifySeo } from './seo.mjs'
 import { metrics, routes } from './preview.mjs'
 
 const device = process.argv[2]
@@ -23,7 +24,7 @@ async function measure(browser, origin, cookies, path) {
           (url.hostname === 'vercel.com' && /^\/(login|sso)(\/|$)/.test(url.pathname))) blocked = true
     })
     const url = origin + path
-    const { lhr } = await lighthouse(url, { ...settings, logLevel: 'silent', output: 'json' },
+    const { lhr, artifacts } = await lighthouse(url, { ...settings, logLevel: 'silent', output: 'json' },
       preset === 'desktop' ? desktopConfig : undefined, page)
     if (blocked || lhr.finalDisplayedUrl !== url ||
         lhr.mainDocumentUrl !== url) {
@@ -35,8 +36,14 @@ async function measure(browser, origin, cookies, path) {
       process.send('invalid')
       throw new Error()
     }
-    process.send(scores.map(value => Math.round(value * 100)))
-    return lhr
+    const { score, issues } = verifySeo(lhr, artifacts, true)
+    if (issues.length) {
+      process.exitCode = 1
+      process.send('seo-failed')
+    }
+    process.send([...scores, score ?? 0].map(value => Math.round(value * 100)))
+    const categories = { ...lhr.categories, seo: { ...lhr.categories.seo, score } }
+    return { ...lhr, categories }
   } finally {
     await context.close()
   }

@@ -91,6 +91,13 @@ jobs:
       - name: LINE return and PWA cache regression
         if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'interactions' }}
         run: npx playwright test --config playwright.security.config.ts
+      - name: 正式建置桌機與手機 SEO 驗收（原始分數至少 95）
+        if: matrix.suite == 'layout'
+        working-directory: .github/lighthouse
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test preview.test.mjs seo.test.mjs
+          node production.mjs
       - name: Full-page layout and inline images
         if: ${{ !cancelled() && steps.production-server.outcome == 'success' && matrix.suite == 'layout' }}
         run: node scripts/audit-layout.mjs

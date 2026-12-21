@@ -33,7 +33,7 @@ jobs:
       - name: 安裝鎖定的檢測工具並測試保護規則
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test preview.test.mjs
+          node --test preview.test.mjs seo.test.mjs
       # 僅輸出固定路徑與分數。不發布原始報告、瀏覽器資料或公開連結。
       - name: 檢測受保護的預覽站
         env:
