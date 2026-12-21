@@ -85,16 +85,9 @@ export default defineNuxtConfig({
     // 保留既有版型的元件名稱，對應新版 @vite-pwa/nuxt 的安裝清單元件。
     function registerPwaManifestAlias(_options, nuxt) {
       nuxt.hook('components:extend', (components) => {
-        const manifest = components.find((component) => component.pascalName === 'NuxtPwaManifest')
-        if (
-          manifest &&
-          !components.some((component) => component.pascalName === 'VitePwaManifest')
-        ) {
-          components.push({
-            ...manifest,
-            pascalName: 'VitePwaManifest',
-            kebabName: 'vite-pwa-manifest'
-          })
+        const manifest = components.find(component => component.pascalName === 'NuxtPwaManifest')
+        if (manifest && !components.some(component => component.pascalName === 'VitePwaManifest')) {
+          components.push({ ...manifest, pascalName: 'VitePwaManifest', kebabName: 'vite-pwa-manifest' })
         }
       })
     },
@@ -192,13 +185,13 @@ export default defineNuxtConfig({
       ]
     },
     generateSW: {
-      globPatterns: ['**/*.{js,css,png,svg,ico,webp}'],
-      // Do not download every large 3D/map module just to install the PWA.
-      // Visited modules are cached on demand; offline navigation retains the static fallback.
+      // 離線頁由 additionalManifestEntries 加入。頁面模組仍按需快取。
+      globPatterns: ['pwa/icon-192.png', 'pwa/nav-logo.webp', 'theme-init.js'],
+      // 自訂轉換保留 /offline.html 原址，避免預設轉換移除副檔名使安裝失敗。
       manifestTransforms: [
         (entries) => ({
-          manifest: entries.filter(
-            (entry) => !entry.url.endsWith('.js') || entry.size <= 512 * 1024
+          manifest: entries.filter(({ url }) =>
+            /^(?:pwa\/(?:icon-192\.png|nav-logo\.webp)|theme-init\.js|offline\.html|manifest\.webmanifest)$/.test(url.replace(/^\//, ''))
           )
         })
       ],
@@ -355,7 +348,17 @@ export default defineNuxtConfig({
   // 若日後改成動態內容需從這移除以避免 stale
   nitro: {
     compressPublicAssets: true,
-    rollupConfig: { maxParallelFileOps: process.platform === 'win32' ? 1 : undefined },
+    rollupConfig: {
+      maxParallelFileOps: process.platform === 'win32' ? 1 : undefined,
+      plugins: [{
+        name: 'nuxt-windows-prerender-driver',
+        resolveId(id: string) {
+          // Windows 的 Nuxt 使用 file URL，轉為 Rollup 可封裝的本機路徑。
+          if (id.startsWith('file:') && id.endsWith('/nitro-server/dist/runtime/utils/cache-driver.mjs'))
+            return fileURLToPath(id).replaceAll('\\', '/')
+        }
+      }]
+    },
     // 將 HTML 清理套件及解析器一併打包，避免正式環境以 CommonJS 載入 ESM 而回傳 500。
     // Keep Nuxt's Unhead/Hookable versions together instead of flattening v2/v3 dependencies.
     externals: {
@@ -363,11 +366,7 @@ export default defineNuxtConfig({
       // produce relative imports that resolve outside the project in the dev server.
       inline: [
         (id: string) => id.replaceAll('\\', '/').startsWith(localUtilsDir),
-        'sanitize-html',
-        'htmlparser2',
-        'unhead',
-        '@unhead/vue',
-        'hookable'
+        'sanitize-html', 'htmlparser2', 'unhead', '@unhead/vue', 'hookable'
       ]
     },
     prerender: {
