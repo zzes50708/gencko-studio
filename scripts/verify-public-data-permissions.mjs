@@ -9,7 +9,8 @@ import { createServer } from 'node:net'
 import { execFileSync } from 'node:child_process'
 import { randomUUID, createHash } from 'node:crypto'
 
-const runtime = path.resolve('output/auction-pg-runtime')
+const runtime = path.resolve('scripts/auction-pg-runtime')
+fs.mkdirSync('output/auction-pg-runtime', { recursive: true })
 const requireRuntime = createRequire(path.join(runtime, 'package.json'))
 const { Client } = requireRuntime('pg')
 const { initdb, pg_ctl } = await import(pathToFileURL(requireRuntime.resolve('@embedded-postgres/windows-x64')).href)
@@ -17,7 +18,7 @@ const reserve = createServer()
 await new Promise((resolve, reject) => { reserve.once('error', reject); reserve.listen(0, '127.0.0.1', resolve) })
 const port = reserve.address().port
 await new Promise((resolve) => reserve.close(resolve))
-const directory = path.join(runtime, `permissions-${Date.now()}-${randomUUID()}`)
+const directory = path.resolve(`output/auction-pg-runtime/permissions-${Date.now()}-${randomUUID()}`)
 const connections = []
 const checks = []
 const provenance = []
@@ -72,7 +73,7 @@ try {
     alter table public.articles enable row level security;
     revoke all on public.animals, public.articles from public, anon, authenticated;
   `)
-  const snapshotPath = 'output/transaction-snapshot-complete.json'
+  const snapshotPath = 'tests/fixtures/auction-schema.json'
   const snapshotText = fs.readFileSync(snapshotPath, 'utf8')
   provenance.push({ file: snapshotPath, sha256: createHash('sha256').update(snapshotText).digest('hex') })
   const adminDefinition = JSON.parse(snapshotText).find((row) => row.kind === 'function' && row.name.includes('auction_require_admin'))
@@ -121,7 +122,7 @@ try {
     for (const client of [anon, member]) {
       await denied(() => client.query('select * from public.animals'))
       await denied(() => client.query('select * from public.articles'))
-      await denied(() => client.query("update public.site_public_animals set listing_price=1 where id='SALE'"))
+      await denied(() => client.query("update public.site_public_animals set morph='TEST' where id='SALE'"))
     }
   })
   await check('一般會員及 LINE 管理員不能偽造 Google 管理資格', async () => {
@@ -151,6 +152,17 @@ try {
     await assert.rejects(() => save(admin, { ...document, version: 99 }, 1), (error) => error.code === '22023')
     assert.equal((await anon.query('select revision from public.shop_collection_settings')).rows[0].revision, 1)
     assert.equal((await control.query('select count(*)::int n from private.shop_collection_history')).rows[0].n, 1)
+  })
+  await control.query(readMigration('20261201100927_animals_admin_access.sql'))
+  await check('最新庫存 RLS 僅允許已驗證的 Google 管理員讀寫', async () => {
+    await denied(() => anon.query('select id from public.animals'))
+    for (const client of [member, lineAdmin]) {
+      assert.equal((await client.query('select * from public.animals')).rowCount, 0)
+      assert.equal((await client.query("update public.animals set morph='DENIED'")).rowCount, 0)
+      await denied(() => client.query("insert into public.animals(id) values ('DENIED')"))
+    }
+    assert.equal((await admin.query("update public.animals set morph='OK' where id='HIDDEN' returning id")).rowCount, 1)
+    assert.equal((await anon.query("select * from public.site_public_animals where id='HIDDEN'")).rowCount, 0)
   })
   fs.writeFileSync('output/public-data-permissions-results.json', JSON.stringify({ passed: checks, provenance, limitations: ['隔離 PostgreSQL 使用精簡結構與虛構資料；直接執行列出的遷移', '不代表正式資料庫部署狀態、Supabase Auth 或 LINE 真實登入驗收'] }, null, 2))
   console.log(`公開投影／RLS／分類交易 ${checks.length} 項通過`)

@@ -1,4 +1,4 @@
-// 使用正式庫唯讀匯出的定義，在獨立 PostgreSQL 重現交易；不接受遠端連線字串。
+// 使用從既有隔離測試庫取回的結構與交易函式，在獨立 PostgreSQL 重現交易；不接受遠端連線字串。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,16 +8,17 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
 
-const runtime = path.resolve('output/auction-pg-runtime')
+const runtime = path.resolve('scripts/auction-pg-runtime')
+fs.mkdirSync('output/auction-pg-runtime', { recursive: true })
 const requireRuntime = createRequire(path.join(runtime, 'package.json'))
 const { Client } = requireRuntime('pg')
 const { initdb, pg_ctl } = await import(
   pathToFileURL(requireRuntime.resolve('@embedded-postgres/windows-x64')).href
 )
 const schema = JSON.parse(
-  fs.readFileSync(process.argv[2] || 'output/transaction-snapshot-complete.json', 'utf8')
+  fs.readFileSync(process.argv[2] || 'tests/fixtures/auction-schema.json', 'utf8')
 )
-const directory = path.join(runtime, `data-${Date.now()}`)
+const directory = path.resolve(`output/auction-pg-runtime/data-${Date.now()}`)
 const portServer = createServer()
 await new Promise((resolve) => portServer.listen(0, '127.0.0.1', resolve))
 const port = portServer.address().port
@@ -596,7 +597,7 @@ try {
         version: (await control.query('select version()')).rows[0].version,
         passed: results,
         limitations: [
-          '使用正式函式與欄位、索引、檢查限制；外鍵、RLS、Supabase Auth 服務與 LINE 網路不在本測試範圍',
+          '使用隔離快照的函式與欄位、索引、檢查限制；外鍵、RLS、Supabase Auth 服務與 LINE 網路不在本測試範圍',
           '使用虛構帳號及場次；未連線正式交易庫'
         ]
       },
