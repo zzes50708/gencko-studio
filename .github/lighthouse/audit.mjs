@@ -18,8 +18,11 @@ async function measure(browser, origin, cookies, path) {
     await session.send('Network.setCookies', { cookies })
     await session.detach()
     let blocked = false
+    let robotsHeader
     page.on('response', response => {
       const url = new URL(response.url())
+      if (response.request().isNavigationRequest() && response.frame() === page.mainFrame() &&
+          response.url() === origin + path) robotsHeader = response.headers()['x-robots-tag']
       if ((url.origin === origin && [401, 403].includes(response.status())) ||
           (url.hostname === 'vercel.com' && /^\/(login|sso)(\/|$)/.test(url.pathname))) blocked = true
     })
@@ -36,7 +39,7 @@ async function measure(browser, origin, cookies, path) {
       process.send('invalid')
       throw new Error()
     }
-    const { score, issues } = verifySeo(lhr, artifacts, true)
+    const { score, issues } = verifySeo(lhr, artifacts, { robotsHeader })
     if (issues.length) {
       process.exitCode = 1
       process.send('seo-failed')

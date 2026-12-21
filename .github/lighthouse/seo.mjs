@@ -7,7 +7,7 @@ const required = ['document-title', 'meta-description', 'http-status-code', 'lin
 const agents = ['Googlebot', 'bingbot', 'DuckDuckBot', 'archive.org_bot', '*']
 
 // 預覽與正式產物都要逐輪驗收，不能由另外兩輪的高分抵銷真實缺失。
-export function verifySeo(lhr, artifacts, preview = false) {
+export function verifySeo(lhr, artifacts, preview = null) {
   const { audits, categories: { seo } } = lhr
   const crawl = audits['is-crawlable']
   const issues = new Set()
@@ -34,7 +34,8 @@ export function verifySeo(lhr, artifacts, preview = false) {
   if (preview) {
     // 只接受該次主文件唯一、精確的阻擋來源。缺少保護、混合指令與其他來源一律失敗。
     const items = crawl?.details?.items
-    if (!previewOrigin.test(new URL(lhr.mainDocumentUrl).origin) ||
+    if (!/^noindex$/i.test(preview.robotsHeader?.trim()) ||
+        !previewOrigin.test(new URL(lhr.mainDocumentUrl).origin) ||
         crawl?.score !== 0 || items?.length !== 1 || typeof items[0].source !== 'string' ||
         !/^x-robots-tag:\s*noindex$/i.test(items[0].source)) {
       issues.add('is-crawlable')
