@@ -1,61 +1,42 @@
 name: Lighthouse CI
 
-# 觸發：Vercel preview 部署成功時，對 preview URL 跑 Lighthouse
-# 設計：監聽 GitHub 的 deployment_status 事件（Vercel 整合會 push 這個事件）
-# 對主要頁面跑 mobile + desktop 各一輪，分數退步 → PR 留評論
 on:
   deployment_status:
 
+permissions:
+  contents: read
+
 jobs:
   lighthouse:
-    # 只有 Vercel preview 部署成功時才跑（忽略 production 與失敗事件）
-    if: >
+    if: >-
       github.event.deployment_status.state == 'success' &&
-      contains(github.event.deployment.environment, 'Preview')
+      github.event.deployment.environment == 'Preview' &&
+      github.event.deployment.creator.login == 'vercel[bot]' &&
+      github.event.deployment_status.creator.login == 'vercel[bot]' &&
+      github.event.deployment.sha == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         device: [mobile, desktop]
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
+    defaults:
+      run:
+        working-directory: .github/lighthouse
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run Lighthouse (${{ matrix.device }})
-        uses: treosh/lighthouse-ci-action@v12
+      - uses: actions/checkout@v4
         with:
-          urls: |
-            ${{ github.event.deployment_status.target_url }}
-            ${{ github.event.deployment_status.target_url }}/articles
-            ${{ github.event.deployment_status.target_url }}/shop
-            ${{ github.event.deployment_status.target_url }}/calculator
-          uploadArtifacts: true
-          temporaryPublicStorage: true
-          configPath: ./.github/lighthouse/lhci-${{ matrix.device }}.json
-
-      - name: Comment results on PR
-        if: always() && matrix.device == 'mobile' && github.event.deployment.payload.pr_number != ''
-        uses: actions/github-script@v7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          script: |
-            const pr = ${{ github.event.deployment.payload.pr_number || 0 }}
-            if (!pr) return
-            const body = [
-              '## 🔦 Lighthouse CI',
-              '',
-              `Preview: ${{ github.event.deployment_status.target_url }}`,
-              '',
-              '報告 artifact 已上傳，可在 Actions 頁面下載 HTML；temporaryPublicStorage 連結也已產生（24h 後過期）。',
-              'SEO／無障礙低於設定下限時檢查失敗；效能等項目先警告。是否禁止合併仍由分支保護規則決定。'
-            ].join('\n')
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr,
-              body
-            })
+          node-version: '24'
+      - name: 安裝鎖定的檢測工具並測試保護規則
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test preview.test.mjs
+      # 僅輸出固定路徑與分數。不發布原始報告、瀏覽器資料或公開連結。
+      - name: 檢測受保護的預覽站
+        env:
+          PREVIEW_URL: ${{ github.event.deployment_status.target_url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node preview.mjs "${{ matrix.device }}"
