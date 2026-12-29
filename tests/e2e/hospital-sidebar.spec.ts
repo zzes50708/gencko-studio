@@ -728,10 +728,18 @@ test('短視窗與320px搜尋操作不溢出，定位觸控區足夠', async ({ 
   const map = (await page.locator('.unified-map-body').boundingBox())!
   expect(Math.abs(side.height - map.height)).toBeLessThanOrEqual(1)
   expect(map.height).toBeLessThanOrEqual(500)
-  await page.setViewportSize({ width: 320, height: 740 })
-  await page.getByRole('button', { name: '搜尋', exact: true }).click()
   await visibleCount(page, 2)
+  await page.setViewportSize({ width: 320, height: 740 })
+  await expect(page.locator('.directory-only')).toBeVisible()
+  await page.getByRole('button', { name: '搜尋', exact: true }).click()
+  // 手機名錄包含未定位院所，與桌面地圖的可見院所數量不同。
+  await regionCount(page, 3, '符合條件')
+  await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
   await page.locator('.hosp-header-toggle').first().click()
+  await expect(page.locator('.hosp-map-focus').first()).toHaveAttribute(
+    'href',
+    '/hospital?view=map#id=SIDE-A'
+  )
   expect(
     (await page.locator('.hosp-map-focus').first().boundingBox())!.height
   ).toBeGreaterThanOrEqual(44)
@@ -923,16 +931,26 @@ test('超長院名與地址在手機資訊卡內換行不溢出', async ({ page 
     }
   ]
   await page.route('**/rest/v1/hospitals*', (r) => r.fulfill({ json: rows }))
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/hospital?view=map')
+  await expect(page.locator('.unified-map-body')).toHaveAttribute('data-map-ready', 'true')
   await page.evaluate(async () => {
     const nuxt = (document.querySelector('#__nuxt') as any).__vue_app__.config.globalProperties
       .$nuxt
     await nuxt.callHook('app:data:refresh', ['hospitals-v1'])
   })
-  await page.setViewportSize({ width: 320, height: 740 })
+  await page.getByRole('button', { name: '搜尋與清單' }).click()
   await page.getByRole('button', { name: '搜尋', exact: true }).click()
-  await visibleCount(page, 1)
+  await expect(page.locator('.unified-map-body')).toHaveAttribute(
+    'data-visible-hospital-count',
+    '1'
+  )
+  await regionCount(page, 1, '符合條件')
   await page.locator('.hosp-header-toggle').first().click()
   const card = page.getByRole('complementary', { name: '院所資訊' })
+  await expect(card).toBeVisible()
+  await expect(card).toContainText(rows[0].name)
+  await expect(card).toContainText(rows[0].address)
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
