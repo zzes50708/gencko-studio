@@ -268,6 +268,23 @@ function backToFilters() {
 }
 const manageSelection = ref(null)
 const hasSelections = computed(() => Boolean(store.compareList.length || store.wishlist.length))
+const photoGrid = ref(null)
+const collapseAtTop = ref(false)
+let gridAnchor = null
+
+// 比較列進出排版時固定正在看的商品，避免重複補償瀏覽器原生捲動錨定。
+function restoreGridAnchor() {
+  const top = gridAnchor
+  gridAnchor = null
+  if (top === null || !photoGrid.value) return
+  const delta = photoGrid.value.getBoundingClientRect().top - top
+  if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' })
+}
+watch(hasSelections, (visible) => {
+  collapseAtTop.value = !visible && window.scrollY <= 0
+  gridAnchor = photoGrid.value?.getBoundingClientRect().top ?? null
+  if (visible) nextTick(restoreGridAnchor)
+})
 
 async function updateDockComparison(index, id, event) {
   const source = event.currentTarget
@@ -585,6 +602,7 @@ const showFavorites = () => {
   >
     <div
       class="shop-page-wrapper"
+      :class="{ 'has-selection': hasSelections }"
       :style="{ '--selection-dock-height': `${selectionDockHeight}px` }"
       @focusin="revealCardFocus"
     >
@@ -593,7 +611,7 @@ const showFavorites = () => {
         <div>
           <nav class="catalog-breadcrumb" aria-label="商城導覽">
             <NuxtLink class="back" no-prefetch to="/shop">
-              <span aria-hidden="true">←　</span>
+              <span aria-hidden="true">←</span>
               {{ SITE_NAV_LABELS['/shop'] }}
             </NuxtLink>
           </nav>
@@ -622,8 +640,6 @@ const showFavorites = () => {
             </button>
           </div>
         </div>
-      </header>
-      <div class="catalog-layout">
         <details data-disclosure class="catalog-sidebar" :open="!mobile">
           <summary>品系分類</summary>
           <div class="rail">
@@ -648,7 +664,7 @@ const showFavorites = () => {
                   v-if="category.image"
                   :src="getCleanUrl(category.image, 200)"
                   alt=""
-                  sizes="60px"
+                  sizes="44px"
                 />
                 <span>
                   {{
@@ -670,6 +686,8 @@ const showFavorites = () => {
             </button>
           </div>
         </details>
+      </header>
+      <div class="catalog-layout">
         <div class="catalog-results">
           <section :class="{ large: largePhotos }" class="shop-catalog-stage" aria-label="守宮清單">
             <div ref="catalogToolbar" class="inventory-controls catalog-toolbar" tabindex="-1">
@@ -802,6 +820,7 @@ const showFavorites = () => {
                   ，已顯示 {{ shopList.length }} 隻
                 </span>
               </span>
+              <p class="note">發色隨狀態改變，購買前可私訊索取近況影片。</p>
               <button
                 class="btn-app btn-app--ghost btn-app--sm"
                 type="button"
@@ -823,7 +842,81 @@ const showFavorites = () => {
                 {{ largePhotos ? '標準圖' : '大圖' }}
               </button>
             </div>
-            <p class="note">發色隨狀態改變，購買前可私訊索取近況影片。</p>
+            <Transition name="selection-dock" @after-leave="restoreGridAnchor">
+              <div
+                v-show="hasSelections"
+                ref="selectionDock"
+                :inert="!hasSelections"
+                class="compare-bar"
+                :class="{ 'collapse-at-top': collapseAtTop }"
+                role="group"
+                aria-label="收藏與比較工具列"
+              >
+                <div v-if="store.compareList.length" class="compare-bar-selection">
+                  <span class="compare-bar-label">已選比較 {{ store.compareList.length }} / 3</span>
+                  <span v-if="store.compareList.length === 3" class="compare-bar-limit">
+                    移除一隻可再加入
+                  </span>
+                  <div class="compare-bar-items">
+                    <div
+                      v-for="(item, index) in compareItems"
+                      :key="item.ID"
+                      class="compare-bar-item"
+                    >
+                      <img
+                        v-if="item.ImageURL && !failedSelectionPhotos.has(item.ID)"
+                        :src="getCleanUrl(item.ImageURL, 96)"
+                        :alt="''"
+                        loading="lazy"
+                        @error="failedSelectionPhotos.add(item.ID)"
+                      />
+                      <span>{{ item.ID }}</span>
+                      <button
+                        type="button"
+                        class="btn-app btn-app--icon"
+                        :aria-label="`移除 ${item.Morph} 比較項目`"
+                        @click="updateDockComparison(index, item.ID, $event)"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <a
+                  v-if="store.wishlist.length"
+                  :href="wishlistLink"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="wishlist-inquire btn-app btn-app--ghost btn-app--sm"
+                >
+                  詢問收藏（{{ store.wishlist.length }}）
+                </a>
+                <button
+                  v-if="store.compareList.length"
+                  type="button"
+                  class="primary btn-app btn-app--primary btn-app--sm"
+                  @click="goCompare"
+                >
+                  比較 {{ store.compareList.length }} 隻
+                </button>
+                <button
+                  v-if="store.compareList.length"
+                  type="button"
+                  class="dock-clear btn-app btn-app--text"
+                  @click="updateDockComparison(0, null, $event)"
+                >
+                  清空比較
+                </button>
+                <button
+                  ref="manageSelection"
+                  type="button"
+                  class="btn-app btn-app--ghost btn-app--sm"
+                  @click="openSelection"
+                >
+                  管理
+                </button>
+              </div>
+            </Transition>
             <noscript v-if="catalogFallback" v-html="catalogFallback" />
             <div
               v-if="
@@ -847,7 +940,7 @@ const showFavorites = () => {
                 重置篩選
               </button>
             </div>
-            <div v-else class="grid photo-grid">
+            <div v-else ref="photoGrid" class="grid photo-grid">
               <CatalogSpecimenCard
                 v-for="(item, index) in shopList"
                 :key="item.ID"
@@ -951,76 +1044,6 @@ const showFavorites = () => {
           </footer>
         </section>
       </dialog>
-      <Transition name="selection-dock">
-        <div
-          v-show="hasSelections"
-          ref="selectionDock"
-          :inert="!hasSelections"
-          class="compare-bar"
-          role="group"
-          aria-label="收藏與比較工具列"
-        >
-          <div v-if="store.compareList.length" class="compare-bar-selection">
-            <span class="compare-bar-label">已選比較 {{ store.compareList.length }} / 3</span>
-            <span v-if="store.compareList.length === 3" class="compare-bar-limit">
-              移除一隻可再加入
-            </span>
-            <div class="compare-bar-items">
-              <div v-for="(item, index) in compareItems" :key="item.ID" class="compare-bar-item">
-                <img
-                  v-if="item.ImageURL && !failedSelectionPhotos.has(item.ID)"
-                  :src="getCleanUrl(item.ImageURL, 96)"
-                  :alt="''"
-                  loading="lazy"
-                  @error="failedSelectionPhotos.add(item.ID)"
-                />
-                <span>{{ item.ID }}</span>
-                <button
-                  type="button"
-                  class="btn-app btn-app--icon"
-                  :aria-label="`移除 ${item.Morph} 比較項目`"
-                  @click="updateDockComparison(index, item.ID, $event)"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          </div>
-          <a
-            v-if="store.wishlist.length"
-            :href="wishlistLink"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="wishlist-inquire btn-app btn-app--ghost btn-app--sm"
-          >
-            詢問收藏（{{ store.wishlist.length }}）
-          </a>
-          <button
-            v-if="store.compareList.length"
-            type="button"
-            class="primary btn-app btn-app--primary btn-app--sm"
-            @click="goCompare"
-          >
-            比較 {{ store.compareList.length }} 隻
-          </button>
-          <button
-            v-if="store.compareList.length"
-            type="button"
-            class="dock-clear btn-app btn-app--text"
-            @click="updateDockComparison(0, null, $event)"
-          >
-            清空比較
-          </button>
-          <button
-            ref="manageSelection"
-            type="button"
-            class="btn-app btn-app--ghost btn-app--sm"
-            @click="openSelection"
-          >
-            管理
-          </button>
-        </div>
-      </Transition>
       <dialog
         ref="selectionDialog"
         class="ui-modal ui-drawer shop-modal selection-dialog"
@@ -1123,13 +1146,11 @@ const showFavorites = () => {
 .shop-page-wrapper {
   width: 100%;
   margin: auto;
-  --selection-clearance: calc(
-    var(--selection-dock-height, 0px) + 32px + env(safe-area-inset-bottom, 0px)
-  );
-  padding-bottom: max(100px, var(--selection-clearance));
+  --dock-top: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px));
 }
 .shop-page-wrapper :deep(.catalog-card :is(a, button)) {
-  scroll-margin-bottom: var(--selection-clearance);
+  scroll-margin-top: calc(var(--dock-top) + var(--selection-dock-height, 0px) + 8px);
+  scroll-margin-bottom: 12px;
 }
 .shop-modal {
   position: fixed;
@@ -1207,20 +1228,22 @@ button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* 比較工具列在商品前保留實際高度，捲動時跟隨導覽列。 */
 .compare-bar {
-  position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  position: sticky;
+  top: var(--dock-top);
   display: flex;
-  gap: 8px;
   align-items: center;
-  padding: 8px;
-  width: max-content;
-  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 4px 8px;
   background: var(--card-bg-solid);
   border: 1px solid var(--bd);
-  z-index: 9999;
+  border-inline-start: 3px solid var(--pri);
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgb(18 14 9 / 7%);
+  z-index: 6;
 }
 .selection-shell {
   height: auto;
@@ -1280,6 +1303,17 @@ button:disabled {
 .selection-dock-leave-active {
   pointer-events: none;
 }
+/* 頁首已無法再往上捲，讓商品跟著工具列平順收合。 */
+@media (prefers-reduced-motion: no-preference) {
+  .compare-bar.collapse-at-top.selection-dock-leave-active {
+    transition:
+      opacity var(--motion-duration-fast) var(--motion-ease-out),
+      margin-bottom var(--transition);
+  }
+  .compare-bar.collapse-at-top.selection-dock-leave-to {
+    margin-bottom: calc(-1 * var(--selection-dock-height));
+  }
+}
 .selection-dock-enter-from,
 .selection-dock-leave-to {
   opacity: 0;
@@ -1323,37 +1357,23 @@ a:focus-visible {
   outline: 2px solid var(--pri);
   outline-offset: 2px;
 }
-@media (max-width: 767px) {
-  .compare-bar {
-    bottom: calc(var(--mobile-nav-height, 62px) + 8px);
-    width: max-content;
-    padding: 6px;
-    gap: 6px;
-  }
-  .compare-bar button,
-  .compare-bar a {
-    min-height: 44px;
-    font-size: 12px;
-    padding: 6px 8px;
-  }
-  .shop-page-wrapper {
-    --selection-clearance: calc(
-      var(--selection-dock-height, 0px) + var(--mobile-nav-height, 62px) + 16px +
-        env(safe-area-inset-bottom, 0px)
-    );
-    padding-bottom: max(140px, var(--selection-clearance));
-  }
-}
-.compare-bar {
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  box-shadow: 0 10px 32px rgb(18 14 9 / 15%);
-}
 .compare-bar-selection {
   display: grid;
-  gap: 5px;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 14px;
+  margin-right: auto;
   min-width: 0;
+}
+.compare-bar-items {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.compare-bar-label:not(:has(+ .compare-bar-limit)) {
+  grid-row: 1 / 3;
 }
 .compare-bar-limit {
   color: var(--txt-muted);
@@ -1364,17 +1384,12 @@ a:focus-visible {
   font-size: 12px;
   white-space: nowrap;
 }
-.compare-bar-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .compare-bar-item {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
-  padding: 3px 5px 3px 3px;
+  padding: 0 0 0 6px;
   border: 1px solid var(--bd);
   border-radius: 6px;
   background: var(--bg);
@@ -1412,16 +1427,23 @@ a:focus-visible {
 }
 @media (max-width: 767px) {
   .compare-bar {
-    left: 8px;
-    right: 8px;
-    bottom: calc(var(--mobile-nav-height, 62px) + 8px + env(safe-area-inset-bottom, 0px));
-    width: auto;
-    max-width: none;
-    transform: none;
-    padding: 6px;
+    padding: 4px;
     gap: 4px;
-    flex-wrap: wrap;
     justify-content: center;
+  }
+  .compare-bar :is(button, a) {
+    min-height: 44px;
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .shop-page-wrapper {
+    --dock-top: env(safe-area-inset-top, 0px);
+  }
+  .shop-page-wrapper :deep(.catalog-card :is(a, button)) {
+    scroll-margin-bottom: calc(var(--mobile-nav-height, 62px) + 8px);
+  }
+  .has-selection .inventory-controls {
+    position: static;
   }
   /* 手機逐筆移除與清空集中在管理面板，保留整列購物操作。 */
   .compare-bar .compare-bar-selection,
@@ -1444,7 +1466,7 @@ a:focus-visible {
 }
 .catalog-page {
   --mist: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
-  padding-top: 20px;
+  padding-top: 8px;
   color: var(--txt);
 }
 .market-head,
@@ -1460,10 +1482,38 @@ a:focus-visible {
   align-items: center;
 }
 .market-head {
-  justify-content: space-between;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+}
+.catalog-sidebar {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.catalog-sidebar summary {
+  display: none;
+  min-height: var(--control-min-height);
+  color: var(--pri);
+  font-weight: 650;
+  cursor: pointer;
+}
+.market-head > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.catalog-breadcrumb {
+  padding-right: 16px;
+  border-right: 1px solid var(--bd);
+}
+.market-species {
+  align-items: center;
+  gap: 12px;
 }
 .back {
+  gap: 4px;
   color: var(--txt-muted);
   font-size: 14px;
   text-decoration: none;
@@ -1472,16 +1522,14 @@ a:focus-visible {
   min-height: var(--control-min-height);
 }
 .market-head h1 {
-  margin: 4px 0 0 !important;
-}
-.catalog-sidebar summary {
-  display: none;
+  margin: 0 !important;
 }
 .catalog-category-nav {
   display: flex;
   overflow: auto;
-  gap: 12px;
-  padding: 6px 3px;
+  gap: 8px;
+  padding: 4px 2px;
+  flex: 1;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
 }
@@ -1491,7 +1539,7 @@ a:focus-visible {
   align-items: center;
   text-align: left;
   gap: 12px;
-  padding: 7px 20px 7px 7px;
+  padding: 5px 13px 5px 5px;
   background: var(--mist);
   border: 1px solid transparent;
   border-radius: 18px;
@@ -1505,8 +1553,8 @@ a:focus-visible {
   background: color-mix(in srgb, var(--pri) 8%, var(--bg-dark));
 }
 .catalog-category-nav :deep(img) {
-  width: 60px;
-  height: 60px;
+  width: 44px;
+  height: 44px;
   object-fit: cover;
   border-radius: 12px;
 }
@@ -1519,13 +1567,22 @@ a:focus-visible {
 .rail > .btn-app {
   flex: none;
 }
-.inventory-controls {
-  background: var(--mist);
-  padding: 12px;
-  border-radius: 20px;
+/* 僅清單頁解除通用玻璃面板與內容區重複的上下留白。 */
+#main-content .catalog-page .shop-catalog-stage {
+  margin-block: 0 !important;
+  padding-block: 0 !important;
+}
+#main-content .catalog-page .catalog-toolbar {
+  background: var(--card-bg-solid);
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--bd);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  margin-block: 0;
   flex-wrap: wrap;
-  margin-top: 14px;
-  scroll-margin-top: 100px;
+  scroll-margin-top: calc(var(--dock-top) + 8px);
 }
 .inventory-controls select {
   min-width: 0;
@@ -1538,7 +1595,8 @@ a:focus-visible {
   font-size: 14px;
 }
 .search-filter-row {
-  flex: 1 1 320px;
+  flex: 1 1 240px;
+  max-width: 620px;
   min-width: 0;
 }
 .catalog-search {
@@ -1573,7 +1631,7 @@ a:focus-visible {
 }
 .catalog-summary {
   font-size: 14px;
-  margin: 12px 0 0;
+  margin: 2px 0 6px;
 }
 .catalog-summary span + span,
 .note,
@@ -1585,8 +1643,9 @@ a:focus-visible {
 }
 .note {
   font-size: 13px;
-  margin: -4px 0 16px;
-  max-width: 80%;
+  margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--bd);
 }
 .catalog-page .photo-grid {
   display: grid;
@@ -1620,6 +1679,45 @@ a:focus-visible {
   display: flex;
   margin: 24px auto;
 }
+/* 寬螢幕把結果資訊放在操作區同一列，篩選表單仍使用整行。 */
+@media (min-width: 1251px) {
+  .catalog-page :deep(.catalog-card .details) {
+    padding-block: 10px 8px;
+    gap: 4px;
+  }
+  .shop-catalog-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 20px;
+  }
+  .shop-catalog-stage > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  #main-content .catalog-page .inventory-controls {
+    grid-area: 1 / 1;
+    margin-bottom: 8px;
+    border-bottom: 0;
+  }
+  .catalog-summary {
+    grid-area: 1 / 2;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 2px 8px;
+    margin: 0 0 8px;
+    padding-left: 18px;
+    border-left: 1px solid var(--bd);
+    align-self: center;
+  }
+  .catalog-summary .note {
+    grid-area: 2 / 1 / 3 / 3;
+    padding: 0;
+    border: 0;
+  }
+  .catalog-summary button {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+}
 @media (max-width: 1250px) {
   .catalog-page .photo-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1635,33 +1733,42 @@ a:focus-visible {
 }
 @media (max-width: 767px) {
   .market-species {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
+    display: contents;
   }
-  .market-species .ui-segments {
-    order: -1;
+  .market-species > a {
+    padding-inline: 2px;
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .market-species .ui-segments,
+  .catalog-shared-species {
+    grid-area: 2 / 1;
+    justify-self: start;
+  }
+  .catalog-sidebar:not([open]) {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+  .catalog-sidebar[open] {
+    grid-row: 3;
   }
   .market-head > div:first-child {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    gap: 4px;
   }
   .market-head {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-    margin-bottom: 6px;
+    gap: 2px 4px;
+    margin-bottom: 0;
   }
   .catalog-page {
-    padding-top: 8px;
+    padding-top: 0;
+  }
+  .catalog-breadcrumb {
+    padding-right: 4px;
   }
   .catalog-sidebar summary {
     display: list-item;
-    padding: 12px 0;
+    line-height: 44px;
+    padding: 0;
     font-size: 15px;
   }
   .rail > .btn-app {
@@ -1669,12 +1776,15 @@ a:focus-visible {
   }
   .inventory-controls {
     position: sticky;
-    top: var(--site-header-height, 0px);
+    top: var(--dock-top);
     z-index: 5;
     background: var(--card-bg-solid);
     margin-top: 0;
-    padding: 10px;
-    gap: 8px;
+    gap: 4px;
+  }
+  .search-filter-row {
+    flex-basis: 100%;
+    max-width: none;
   }
   .catalog-options,
   .search-filter-row {
@@ -1684,8 +1794,12 @@ a:focus-visible {
   }
   .catalog-options .btn-app,
   .catalog-options select {
-    padding-inline: 7px;
+    padding-inline: 6px;
     font-size: 13px;
+  }
+  .inventory-controls .catalog-options select,
+  .inventory-controls .catalog-search {
+    font-size: 16px;
   }
   .catalog-summary {
     font-size: 13px;
@@ -1693,9 +1807,11 @@ a:focus-visible {
     flex-wrap: wrap;
   }
   .note {
-    max-width: none;
-    margin: 4px 0 14px;
-    font-size: 12px;
+    order: 1;
+    flex-basis: 100%;
+    padding-left: 0;
+    border: 0;
+    font-size: 13px;
   }
   .catalog-page .photo-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

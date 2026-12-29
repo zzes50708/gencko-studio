@@ -409,29 +409,6 @@ const removeItem = async (id) => {
         >
           只看差異
         </button>
-        <div v-if="items.length > 1" class="gene-legend" aria-label="基因標記說明">
-          <span>
-            <i class="legend-dot shared" aria-hidden="true"></i>
-            所有個體共有
-          </span>
-          <span>
-            <i class="legend-dot unique" aria-hidden="true"></i>
-            單一個體獨有
-          </span>
-        </div>
-        <p
-          v-if="items.length !== 2"
-          class="compare-scroll-hint"
-          :class="{ swipe: items.length > 2 }"
-        >
-          {{
-            items.length > 2
-              ? '目前先顯示兩隻，向左滑動查看第三隻'
-              : items.length === 1
-                ? '加入第二隻，即可比較基因差異'
-                : ''
-          }}
-        </p>
         <button type="button" class="btn-app btn-app--ghost btn-app--sm" @click="copyCompareLink">
           複製比較連結
         </button>
@@ -445,6 +422,7 @@ const removeItem = async (id) => {
         />
       </div>
 
+      <p v-if="items.length === 1" class="compare-scroll-hint">加入第二隻，即可比較基因差異</p>
       <p v-if="onlyDifferences && !hasDifferences" class="compare-match-status" role="status">
         比較欄位皆相同。
       </p>
@@ -455,7 +433,11 @@ const removeItem = async (id) => {
         aria-label="個體比較表"
         tabindex="0"
       >
-        <table class="compare-table" :class="`cols-${items.length}`">
+        <table
+          class="compare-table"
+          :style="{ '--columns': items.length }"
+          :class="`cols-${items.length}`"
+        >
           <caption class="sr-only">
             所選守宮個體的物種、性別、出生日期、基因、狀態與售價比較
           </caption>
@@ -504,6 +486,34 @@ const removeItem = async (id) => {
             </tr>
           </thead>
           <tbody>
+            <tr class="column-key">
+              <td v-for="item in items" :key="item.ID">{{ item.ID }}</td>
+            </tr>
+            <tr v-show="!onlyDifferences || rowDiffers('Status')">
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Status') }">
+                狀態
+              </th>
+              <td v-for="item in items" :key="item.ID">
+                <span
+                  class="status-badge"
+                  :class="{
+                    's-for-sale': item.Status === 'ForSale',
+                    's-auction': item.Status === 'Auction' && hasActiveAuction(item.ID),
+                    's-sold': item.Status === 'Sold'
+                  }"
+                >
+                  {{ fmtStatus(item) }}
+                </span>
+              </td>
+            </tr>
+            <tr class="compare-price-row" v-show="!onlyDifferences || rowDiffers('Price')">
+              <th scope="row" class="row-label" :class="{ different: rowDiffers('Price') }">
+                售價
+              </th>
+              <td v-for="item in items" :key="item.ID" class="price-cell">
+                {{ fmtPrice(item) }}
+              </td>
+            </tr>
             <tr v-show="!onlyDifferences || rowDiffers('Species')">
               <th scope="row" class="row-label" :class="{ different: rowDiffers('Species') }">
                 物種
@@ -546,31 +556,6 @@ const removeItem = async (id) => {
                 </div>
               </td>
             </tr>
-            <tr v-show="!onlyDifferences || rowDiffers('Status')">
-              <th scope="row" class="row-label" :class="{ different: rowDiffers('Status') }">
-                狀態
-              </th>
-              <td v-for="item in items" :key="item.ID">
-                <span
-                  class="status-badge"
-                  :class="{
-                    's-for-sale': item.Status === 'ForSale',
-                    's-auction': item.Status === 'Auction' && hasActiveAuction(item.ID),
-                    's-sold': item.Status === 'Sold'
-                  }"
-                >
-                  {{ fmtStatus(item) }}
-                </span>
-              </td>
-            </tr>
-            <tr class="compare-price-row" v-show="!onlyDifferences || rowDiffers('Price')">
-              <th scope="row" class="row-label" :class="{ different: rowDiffers('Price') }">
-                售價
-              </th>
-              <td v-for="item in items" :key="item.ID" class="price-cell">
-                {{ fmtPrice(item) }}
-              </td>
-            </tr>
             <tr class="action-row">
               <th scope="row" class="row-label">下一步</th>
               <td v-for="item in items" :key="item.ID">
@@ -610,6 +595,16 @@ const removeItem = async (id) => {
           </tbody>
         </table>
       </section>
+      <div v-if="items.length > 1" class="gene-legend" aria-label="基因標記說明">
+        <span>
+          <i class="legend-dot shared" aria-hidden="true"></i>
+          所有個體共有
+        </span>
+        <span>
+          <i class="legend-dot unique" aria-hidden="true"></i>
+          單一個體獨有
+        </span>
+      </div>
       <section
         class="genome"
         v-if="items.length > 1 && allGenes.length && (!onlyDifferences || rowDiffers('Genes'))"
@@ -708,10 +703,10 @@ const removeItem = async (id) => {
 .empty-compare,
 .compare-end,
 .compare-match-status {
-  padding: 14px 20px;
+  padding: 8px 14px;
   background: var(--soft);
   border-radius: 20px;
-  margin-block: 20px;
+  margin-block: 10px;
 }
 .compare-toolbar p {
   margin: 0;
@@ -760,8 +755,24 @@ const removeItem = async (id) => {
 .legend-dot.unique {
   background: var(--txt-muted);
 }
-.compare-scroll-hint.swipe {
+.column-key {
   display: none;
+}
+.gene-legend {
+  margin-top: 10px;
+}
+.gene-tag,
+.missing-items,
+.matrix-row > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#main-content .compare-page .compare-table tbody .compare-price-row > :is(th, td) {
+  background: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+#main-content .compare-page .compare-table tbody th.different {
+  color: var(--pri);
 }
 .compare-differences[aria-pressed='true'] {
   color: var(--pri);
@@ -808,7 +819,7 @@ const removeItem = async (id) => {
   position: relative;
   vertical-align: top;
   text-align: left;
-  padding: 0 12px 18px;
+  padding: 0 12px 8px;
   background: none;
 }
 .item-link {
@@ -821,12 +832,12 @@ const removeItem = async (id) => {
 .compare-img,
 .compare-img-placeholder {
   width: 100%;
-  aspect-ratio: 1;
+  height: clamp(170px, 27vh, 340px);
   display: block;
   object-fit: contain;
   background: var(--soft);
   border-radius: 20px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
 }
 .compare-img-placeholder {
   display: grid;
@@ -834,7 +845,7 @@ const removeItem = async (id) => {
   color: var(--txt-muted);
 }
 .item-morph {
-  font: 700 clamp(18px, 1.55vw, 32px)/1.35 var(--font-heading-zh);
+  font: 700 clamp(18px, 1.35vw, 26px)/1.35 var(--font-heading-zh);
 }
 .item-id {
   font: 600 13px/1.5 var(--font-body-zh);
@@ -853,7 +864,7 @@ const removeItem = async (id) => {
 }
 #main-content .compare-page .compare-table tbody :is(td, th) {
   border-top: 1px solid var(--bd);
-  padding: 15px 12px;
+  padding: 8px 12px;
   overflow-wrap: anywhere;
   text-align: left;
   background: var(--bg-dark);
@@ -886,6 +897,18 @@ const removeItem = async (id) => {
   margin-right: 6px;
   flex: none;
 }
+.status-badge.s-sold,
+.status-badge.s-auction {
+  background: var(--txt);
+  color: var(--bg-dark);
+  box-shadow: none;
+  border: none;
+}
+.status-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: center;
+}
 .s-for-sale {
   color: var(--ok-text);
 }
@@ -900,9 +923,9 @@ const removeItem = async (id) => {
   min-height: 44px;
 }
 .genome {
-  margin-top: 28px;
+  margin-top: 16px;
   border-top: 1px solid var(--bd);
-  padding-top: 28px;
+  padding-top: 14px;
 }
 .genome-heading h2,
 .empty-compare h2 {
@@ -919,7 +942,7 @@ const removeItem = async (id) => {
   display: grid;
   grid-template-columns: clamp(108px, 10vw, 180px) repeat(var(--n), minmax(0, 1fr));
   align-items: center;
-  padding: 13px 0;
+  padding: 9px 0;
   gap: 6px;
   overflow-wrap: anywhere;
 }
@@ -940,8 +963,7 @@ const removeItem = async (id) => {
   margin-bottom: 0;
 }
 .empty-compare {
-  padding: 4%;
-  min-height: 310px;
+  padding: clamp(16px, 3vw, 36px);
   gap: 24px;
 }
 .empty-photos {
@@ -1011,77 +1033,132 @@ const removeItem = async (id) => {
     font-size: 13px;
   }
   .compare-toolbar {
-    gap: 8px;
-    padding: 12px;
-    margin: 12px 0;
-  }
-  .summary {
-    width: 100%;
+    gap: 4px;
+    padding-inline: 6px;
     justify-content: space-between;
   }
-  .gene-legend {
-    order: 3;
+  .summary {
+    font-size: 13px;
+    flex-direction: column;
+    gap: 3px;
   }
-  .compare-scroll-hint.swipe {
-    display: block;
-    order: 4;
-    width: 100%;
+  .scale i {
+    width: 9px;
+    height: 5px;
+  }
+  .compare-toolbar > .btn-app:last-of-type {
+    margin: 0;
+  }
+  .compare-toolbar .btn-app,
+  .compare-header__actions .btn-app {
+    padding-inline: 8px;
+    min-height: 44px;
     font-size: 13px;
   }
+  .compare-toolbar :is(input, p) {
+    width: 100%;
+  }
+  #main-content .compare-page .compare-scroll {
+    overflow: visible;
+  }
+  .compare-table,
+  .compare-table thead,
+  .compare-table tbody {
+    display: block;
+  }
   .compare-table {
-    --label: 66px;
     font-size: 14px;
   }
-  .compare-table.cols-3 {
-    width: calc(150% - 33px);
+  .compare-table tr {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  }
+  .compare-table .row-label--corner,
+  .item-id {
+    display: none;
   }
   .compare-table .row-label {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    width: var(--label);
-    font-size: 12px;
-    background: var(--bg-dark);
-    padding-left: 2px;
+    width: auto;
+    grid-column: 1 / -1;
+    font-size: 13px;
   }
-  #main-content .compare-page .compare-table tbody :is(td, th) {
-    padding: 12px 5px;
+  #main-content .compare-page .compare-table tbody th.row-label {
+    padding: 5px 3px 0;
+  }
+  #main-content .compare-page .compare-table tbody tr > td {
+    padding: 4px 3px 7px;
+    border-top: 0;
+    text-align: center;
+    min-width: 0;
+  }
+  #main-content .compare-page .compare-table tbody td + td {
+    border-left: 1px solid var(--bd);
   }
   #main-content .compare-page .compare-table .item-heading {
-    padding-inline: 5px;
+    padding: 0 3px 4px;
+    text-align: center;
+  }
+  .compare-table .column-key {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 3;
+  }
+  #main-content .compare-page .compare-table tbody .column-key td {
+    font: 700 12px/1.5 var(--font-body-zh);
+    background: var(--bg-dark);
+    color: var(--txt);
+    padding: 6px 1px;
+    border-bottom: 2px solid var(--pri);
   }
   .compare-img,
   .compare-img-placeholder {
-    border-radius: 14px;
-    margin-bottom: 4px;
+    border-radius: 10px;
+    height: min(31vw, 178px);
   }
-  .item-heading .remove-btn,
-  .cols-2 .item-heading .remove-btn {
-    top: 4px;
-    right: 9px;
+  .cols-1 .item-link {
+    margin: auto;
+  }
+  .compare-table .item-heading .remove-btn {
+    position: static;
+    display: flex;
+    margin: 0 auto;
     min-width: 44px;
   }
+  .item-link {
+    gap: 4px;
+  }
   .item-morph {
-    font-size: 16px;
+    font-size: 15px;
   }
-  .item-id {
-    font-size: 12px;
+  .item-morph::after {
+    content: ' ↗';
+    color: var(--pri);
   }
-  .different:before {
-    display: none;
+  .gene-cell {
+    justify-content: center;
   }
   .gene-tag,
   .status-badge {
-    font-size: 12px;
-    padding: 5px;
+    font-size: 13px;
+    padding: 4px;
   }
   .gene-tag.unique:before {
-    width: 5px;
-    height: 5px;
-    margin-right: 3px;
+    width: 4px;
+    height: 4px;
+    margin-right: 2px;
   }
   .price-cell {
-    font-size: 16px;
+    font-size: 15px;
+  }
+  .action-stack .btn-app {
+    padding-inline: 2px;
+    font-size: 13px;
+    white-space: normal;
+    min-width: 0;
+  }
+  .gene-legend {
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .matrix {
     padding: 4px 10px;

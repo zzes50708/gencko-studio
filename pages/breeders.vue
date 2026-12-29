@@ -58,6 +58,13 @@ onMounted(() => {
   store.ensureInventoryLoaded()
 })
 
+// 只在鍵盤焦點靠近固定導覽時移動視窗，觸控點按不改變閱讀位置。
+function revealFocus({ target }) {
+  if (!target.matches(':focus-visible')) return
+  const control = target.closest('label') || target
+  control.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+}
+
 const selectedGene = ref('')
 const population = computed(() =>
   store.inv.filter((i) => i.Species === breederSp.value && i.Status === 'SelfKeep')
@@ -222,11 +229,17 @@ useHead({
 </script>
 
 <template>
-  <div class="site-document-page breeders-page-wrapper collection">
+  <div class="site-document-page breeders-page-wrapper collection" @focusin="revealFocus">
     <header class="archive-header">
-      <div>
+      <div class="archive-title">
         <p class="archive-label">GENCKO　/　BREEDING ARCHIVE</p>
         <h1>核心種群</h1>
+        <span class="result" role="status">
+          <template v-if="store.inventoryLoaded || population.length">
+            <span class="sr-only">{{ breederSp }}</span>
+            {{ breedersList.length }} 隻
+          </template>
+        </span>
       </div>
       <div class="controls">
         <div
@@ -284,30 +297,30 @@ useHead({
             <small>{{ count }}</small>
           </button>
         </div>
-        <div class="result">
-          <button
-            v-if="breederKeyword || selectedGene"
-            type="button"
-            class="btn-app btn-app--text btn-app--sm"
-            @click="resetSearch"
-          >
-            清除篩選
-          </button>
-          <span v-if="store.inventoryLoaded || population.length" aria-live="polite">
-            {{ breedersList.length }} 隻
-          </span>
-        </div>
+        <button
+          v-if="breederKeyword || selectedGene"
+          type="button"
+          class="btn-app btn-app--text btn-app--sm"
+          @click="resetSearch"
+        >
+          清除篩選
+        </button>
       </div>
       <div
         v-if="!store.inventoryLoaded && !store.dataError && breedersList.length === 0"
         class="breeders-empty-state"
+        role="status"
       >
         <span>LOADING COLLECTION</span>
         <h3>正在載入種群資料</h3>
         <p>正在取得最新個體資料，請稍候。</p>
       </div>
 
-      <div v-else-if="store.dataError && breedersList.length === 0" class="breeders-empty-state">
+      <div
+        v-else-if="store.dataError && breedersList.length === 0"
+        class="breeders-empty-state"
+        role="status"
+      >
         <span>CONNECTION INTERRUPTED</span>
         <h3>種群資料載入失敗</h3>
         <p>連線暫時中斷，請重新載入資料。</p>
@@ -322,14 +335,18 @@ useHead({
         </div>
       </div>
 
-      <div v-else-if="breedersList.length === 0" class="breeders-empty-state">
+      <div v-else-if="breedersList.length === 0" class="breeders-empty-state" role="status">
         <span>ARCHIVE UPDATING</span>
         <h3>
           {{ breederKeyword || selectedGene ? '沒有符合搜尋的種群' : '此物種目前尚無公開種群。' }}
         </h3>
         <div>
-          <NuxtLink no-prefetch to="/shop">瀏覽在售個體</NuxtLink>
-          <NuxtLink no-prefetch to="/genes">基因圖鑑</NuxtLink>
+          <NuxtLink no-prefetch to="/shop" class="btn-app btn-app--secondary btn-app--sm">
+            瀏覽在售個體
+          </NuxtLink>
+          <NuxtLink no-prefetch to="/genes" class="btn-app btn-app--secondary btn-app--sm">
+            基因圖鑑
+          </NuxtLink>
         </div>
       </div>
 
@@ -356,7 +373,7 @@ useHead({
           <div
             v-else
             class="breeder-photo breeder-photo--empty"
-            role="img"
+            :role="failedPhotos.has(i.ID) ? 'group' : 'img'"
             :aria-label="`${i.Morph} 無圖片`"
           >
             <span>{{ failedPhotos.has(i.ID) ? '照片載入失敗' : '無圖片' }}</span>
@@ -389,7 +406,9 @@ useHead({
       </div>
       <div>
         <NuxtLink no-prefetch to="/genes" class="btn-app btn-app--secondary">基因圖鑑</NuxtLink>
-        <NuxtLink no-prefetch to="/calculator" class="btn-app btn-app--primary">基因計算機</NuxtLink>
+        <NuxtLink no-prefetch to="/calculator" class="btn-app btn-app--primary">
+          基因計算機
+        </NuxtLink>
       </div>
     </footer>
   </div>
@@ -398,7 +417,7 @@ useHead({
 <style scoped>
 .collection {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-block: var(--site-page-top-space) 16px;
   color: var(--txt);
 }
 .archive-header,
@@ -427,6 +446,19 @@ useHead({
   letter-spacing: 0.14em;
   color: var(--pri);
   margin: 0 0 6px;
+}
+.collection :is(a, button, .search) {
+  scroll-margin-block: 76px calc(var(--mobile-nav-height, 0px) + 12px);
+}
+.archive-title {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+}
+.archive-title .archive-label {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
 }
 .archive-header h1 {
   margin: 0 !important;
@@ -463,10 +495,14 @@ useHead({
   padding: 0;
 }
 .filters {
-  margin: 18px 0 20px;
-  border-top: 1px solid var(--bd);
-  padding-top: 14px;
-  gap: 6px;
+  margin: 8px 0 12px;
+  gap: 4px;
+}
+.filters:empty {
+  display: none;
+}
+.filters > button {
+  margin-inline-start: auto;
 }
 .choices {
   gap: 4px;
@@ -478,13 +514,17 @@ useHead({
   color: var(--txt-muted);
 }
 .result {
-  margin-left: auto;
+  color: var(--txt);
+  font-weight: 700;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
 .photo-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 26px clamp(12px, 1.4vw, 28px);
+}
+#main-content .collection .photo-grid {
+  gap: 18px clamp(12px, 1.2vw, 22px);
 }
 #main-content .collection .breeders-directory-stage .breeder-photo-card {
   background: transparent;
@@ -516,14 +556,20 @@ useHead({
   color: var(--txt-muted);
 }
 .breeders-empty-state {
-  padding: 8vh 0;
+  padding: clamp(16px, 3vw, 36px) 0;
   text-align: center;
 }
-.breeders-empty-state a + a {
-  margin-left: 18px;
+.breeders-empty-state :is(h3, p, span) {
+  margin: 0;
 }
-.breeder-caption {
-  padding: 13px 3px 0;
+.breeders-empty-state > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+#main-content .collection .breeder-caption {
+  padding: 8px 2px 0;
 }
 .record {
   font-size: 14px;
@@ -538,17 +584,17 @@ useHead({
 .breeder-caption .breeder-morph,
 .next h2 {
   font: 700 clamp(18px, 1.4vw, 26px)/1.4 var(--font-heading-zh);
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   color: var(--txt);
 }
 .breeder-caption p {
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   line-height: 1.6;
 }
 .next {
   background: var(--soft);
-  padding: clamp(18px, 2.4vw, 46px);
-  margin-top: 34px;
+  padding: clamp(12px, 1.4vw, 24px);
+  margin-top: 20px;
   border-radius: 22px;
 }
 @media (min-width: 1700px) {
@@ -564,7 +610,18 @@ useHead({
 @media (max-width: 767px) {
   .photo-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 12px;
+  }
+  #main-content .collection .photo-grid {
+    gap: 14px 10px;
+  }
+  .archive-header {
+    gap: 6px;
+  }
+  .archive-title {
+    width: 100%;
+  }
+  .collection :is(a, button, .search) {
+    scroll-margin-top: 10px;
   }
   .controls,
   .controls .ui-segments,
@@ -578,23 +635,26 @@ useHead({
   .breeder-photo {
     border-radius: 14px;
   }
-  .breeder-caption {
-    padding: 9px 0 0;
+  #main-content .collection .breeder-caption {
+    padding: 6px 0 0;
   }
   .record,
   .record small,
   .breeder-caption p {
-    font-size: 12px;
+    font-size: 13px;
   }
   .filters {
-    margin: 10px 0;
-    padding-top: 8px;
+    margin: 6px 0 10px;
   }
   .choices {
     gap: 2px;
   }
   .breeder-caption .breeder-morph {
     font-size: 16px;
+  }
+  .next {
+    gap: 8px;
+    margin-top: 14px;
   }
   .next > div:last-child {
     gap: 6px;

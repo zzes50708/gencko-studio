@@ -41,6 +41,22 @@ const articlePreview = useArticlePreview()
 const articleId = computed(() => String(route.params.id || '').trim())
 const content = ref(null)
 const outline = ref([])
+const chapterBar = ref(null)
+
+// 鍵盤進入章節時只捲動章節列。正文與延伸閱讀另避開固定導覽和閱讀進度列。
+function revealReaderFocus({ target }) {
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  const bar = chapterBar.value
+  if (bar?.contains(target)) {
+    const item = target.getBoundingClientRect()
+    const bounds = bar.getBoundingClientRect()
+    if (item.top < bounds.top + 4) bar.scrollTop += item.top - bounds.top - 4
+    else if (item.bottom > bounds.bottom - 4) bar.scrollTop += item.bottom - bounds.bottom + 4
+    return
+  }
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
+
 const selectedChapter = ref('')
 let chapterObserver
 const buildOutline = () => {
@@ -67,6 +83,10 @@ const buildOutline = () => {
   headings.forEach((heading) => chapterObserver.observe(heading))
 }
 onMounted(buildOutline)
+
+// 跨文件返回時，瀏覽器先復位再換字型。避免正文排版過渡期間重複補償捲動。
+const initialTypesetting = ref(true)
+
 let chapterFrame = 0
 let chapterDisposed = false
 onBeforeUnmount(() => {
@@ -267,18 +287,22 @@ const siteData = computed(() => {
       headline: art.Title,
       url: artUrl,
       ...(imgUrl ? { image: [imgUrl] } : {}),
-      ...(art.Sections?.length ? {
-        hasPart: art.Sections.map(section => ({
-          '@type': 'WebPageElement',
-          '@id': artUrl + '#' + encodeURIComponent(section.id),
-          name: section.name
-        }))
-      } : {}),
+      ...(art.Sections?.length
+        ? {
+            hasPart: art.Sections.map((section) => ({
+              '@type': 'WebPageElement',
+              '@id': artUrl + '#' + encodeURIComponent(section.id),
+              name: section.name
+            }))
+          }
+        : {}),
       datePublished: isoDate,
       dateModified: seoDate(art.UpdatedAt) || undefined,
-      author: [brandAuthor
-        ? { '@type': 'Organization', '@id': ORG_AT_ID, name: art.Author, url: absUrl('/') }
-        : { '@type': 'Person', name: art.Author }],
+      author: [
+        brandAuthor
+          ? { '@type': 'Organization', '@id': ORG_AT_ID, name: art.Author, url: absUrl('/') }
+          : { '@type': 'Person', name: art.Author }
+      ],
       publisher: getPublisher(),
       mainEntityOfPage: { '@type': 'WebPage', '@id': artUrl },
       inLanguage: 'zh-TW',
@@ -425,6 +449,140 @@ const relatedArticles = computed(() => {
   return scored.slice(0, 4)
 })
 
+// 同篇錨點與延伸閱讀共用此元件。歷史索引區分重複網址，僅在本文就緒後補位。
+if (import.meta.client) {
+  const readings = new Map()
+  let position = history.state?.position
+  let target = null
+  let frame = 0
+  let observer
+
+  function cancelReading() {
+    cancelAnimationFrame(frame)
+    observer?.disconnect()
+    target = null
+  }
+
+  // 初次載入和同篇切換時，瀏覽器或路由仍可能在正文排版後貼頂。
+  function checkHeading() {
+    if (!target?.id || !content.value || route.fullPath !== target.path) return
+    const heading = Array.from(content.value.querySelectorAll('h2, h3')).find(
+      (item) => item.id === target.id
+    )
+    if (heading && Math.abs(heading.getBoundingClientRect().top) <= 1) alignReading()
+  }
+
+  function alignReading(event) {
+    if (
+      event?.type === 'load' &&
+      event.target !== document &&
+      !content.value?.contains(event.target)
+    )
+      return
+    if (!target || !content.value || pending.value || !readingArticle.value) return
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const body = content.value
+        if (
+          !body ||
+          !target ||
+          target.path !== route.fullPath ||
+          position !== history.state?.position
+        )
+          return
+        if (target.top != null) {
+          // 圖片延遲時共用路由可能只捲到暫時的上限，待原高度恢復再一次定位。
+          if (body.clientWidth === target.width && body.offsetHeight < target.height) return
+          if (window.scrollY !== target.top)
+            window.scrollTo({ top: target.top, behavior: 'instant' })
+        } else {
+          const headings = Array.from(body.querySelectorAll('h2, h3'))
+          const index = headings.findIndex((heading) => heading.id === target.id)
+          if (index < 0) return cancelReading()
+          const heading = headings[index]
+          const offset = parseFloat(getComputedStyle(heading).scrollMarginTop)
+          const top = Math.max(0, window.scrollY + heading.getBoundingClientRect().top - offset)
+          if (Math.abs(window.scrollY - top) > 0.5) window.scrollTo({ top, behavior: 'instant' })
+          selectedChapter.value = String(index)
+        }
+        if (
+          document.readyState === 'complete' &&
+          Array.from(body.querySelectorAll('img')).every(
+            (img) => img.complete || img.loading === 'lazy'
+          )
+        ) {
+          if (target.id) observer?.disconnect()
+          else cancelReading()
+        }
+      })
+    })
+  }
+
+  function prepareReading() {
+    position = history.state?.position
+    if (!target || target.path !== route.fullPath || !content.value) return
+    observer?.disconnect()
+    observer = new ResizeObserver(alignReading)
+    observer.observe(content.value)
+    alignReading()
+  }
+
+  function anchorTarget(to) {
+    if (!to.hash) return null
+    try {
+      const id = decodeURIComponent(to.hash.slice(1))
+      return id ? { path: to.fullPath, id } : null
+    } catch {
+      return null
+    }
+  }
+
+  onBeforeRouteUpdate((to, from) => {
+    cancelReading()
+    const next = history.state?.position
+    if (Number.isInteger(position) && readingArticle.value && !pending.value) {
+      readings.set(position, {
+        path: from.fullPath,
+        top: window.scrollY,
+        width: content.value?.clientWidth,
+        height: content.value?.offsetHeight
+      })
+    }
+    const saved = readings.get(next)
+    target = next !== position && saved?.path === to.fullPath ? saved : anchorTarget(to)
+  })
+  watch([() => route.fullPath, content, pending, readingArticle], prepareReading, { flush: 'post' })
+
+  const resumeAnchoring = () => {
+    if (!chapterDisposed) initialTypesetting.value = false
+  }
+  const onReadingInput = () => {
+    resumeAnchoring()
+    cancelReading()
+  }
+  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+  onMounted(() => {
+    document.fonts.ready.then(resumeAnchoring)
+    // 重整與跨文件返回沿用瀏覽器的閱讀位置，避免把使用者拉回網址中的舊章節。
+    const navigation = performance.getEntriesByType('navigation')[0]
+    if (navigation?.type !== 'reload' && navigation?.type !== 'back_forward') {
+      target = anchorTarget(route)
+      prepareReading()
+    }
+    for (const event of inputs) window.addEventListener(event, onReadingInput, { passive: true })
+    window.addEventListener('load', alignReading, true)
+    window.addEventListener('scroll', checkHeading, { passive: true })
+  })
+  onBeforeRouteLeave(cancelReading)
+  onBeforeUnmount(() => {
+    cancelReading()
+    for (const event of inputs) window.removeEventListener(event, onReadingInput)
+    window.removeEventListener('load', alignReading, true)
+    window.removeEventListener('scroll', checkHeading)
+  })
+}
+
 useContentResponse(readingArticle, pending, articleError, articleRequest)
 useHead(() => ({
   meta:
@@ -435,7 +593,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <div class="site-document-page field-note">
+  <div class="site-document-page field-note" @focusin="revealReaderFocus">
     <div v-if="pending" class="detail-read-state" style="text-align: center; color: #888">
       <div class="loader" style="margin: 0 auto 20px auto"></div>
       <p>文章載入中...</p>
@@ -459,7 +617,7 @@ useHead(() => ({
         type="button"
         @click="goBack"
         class="btn-app btn-app--ghost btn-app--md btn-app--pill"
-        style="margin: 20px auto; justify-content: center"
+        style="margin: var(--site-section-space) auto; justify-content: center"
       >
         返回列表
       </button>
@@ -478,15 +636,17 @@ useHead(() => ({
             </button>
             <span>GENCKO　/　FIELD JOURNAL</span>
           </div>
-          <span v-if="readingArticle.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
-          <div class="reader-category">{{ readingArticle.Category }}</div>
-          <h1>{{ readingArticle.Title }}</h1>
           <div class="reader-meta">
+            <span v-if="readingArticle.Status === 'Draft'" class="article-draft-badge">
+              草稿預覽
+            </span>
+            <span class="reader-category">{{ readingArticle.Category }}</span>
             <time :datetime="readingArticle.PublishDate">
               {{ fmtDate(readingArticle.PublishDate) }}
             </time>
             <span>{{ readingArticle.Author }}</span>
           </div>
+          <h1>{{ readingArticle.Title }}</h1>
           <p v-if="summary" class="reader-summary">{{ summary }}</p>
         </header>
         <div class="spread">
@@ -519,7 +679,12 @@ useHead(() => ({
             </nav>
           </aside>
           <div class="reader-reading-track" aria-hidden="true"><span /></div>
-          <nav v-if="outline.length > 1" class="reader-outline" aria-label="文章章節">
+          <nav
+            v-if="outline.length > 1"
+            ref="chapterBar"
+            class="reader-outline"
+            aria-label="文章章節"
+          >
             <button
               class="ui-press ui-compact"
               v-for="(item, index) in outline"
@@ -533,7 +698,12 @@ useHead(() => ({
               <span>{{ item.label }}</span>
             </button>
           </nav>
-          <div ref="content" class="reader-content" v-html="readingArticle.Content"></div>
+          <div
+            ref="content"
+            class="reader-content"
+            :class="{ 'reader-typesetting': initialTypesetting }"
+            v-html="readingArticle.Content"
+          ></div>
         </div>
 
         <!-- 🌟 E-E-A-T 作者資訊卡：提升 AI 引用可信度 & 品牌識別 -->
@@ -608,7 +778,7 @@ useHead(() => ({
         type="button"
         @click="goBack"
         class="btn-app btn-app--ghost btn-app--md btn-app--pill"
-        style="margin: 20px auto; justify-content: center"
+        style="margin: var(--site-section-space) auto; justify-content: center"
       >
         返回列表
       </button>
@@ -620,8 +790,8 @@ useHead(() => ({
 .field-note {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
-  --pad: clamp(18px, 2vw, 38px);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  --pad: var(--site-card-pad);
+  padding-block: var(--site-page-top-space) var(--site-section-space);
   color: var(--txt);
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -659,17 +829,25 @@ useHead(() => ({
   margin: 0;
 }
 .reader-category {
-  margin: 16px 0 6px;
+  margin: 0;
   font-size: 15px;
 }
 .reader-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 6px 24px;
-  margin-bottom: 24px;
+  gap: 0 var(--site-grid-gap);
+  margin-bottom: var(--site-stack-gap);
 }
-.reader-header > * {
+.reader-header .route {
+  gap: var(--site-grid-gap);
+}
+.reader-header .reader-meta {
+  justify-content: flex-end;
+  gap: var(--site-grid-gap);
+}
+.reader-header h1,
+.reader-summary {
   grid-column: 1/-1;
 }
 .reader-header h1 {
@@ -683,21 +861,26 @@ useHead(() => ({
 }
 .reader-summary {
   font-size: clamp(17px, 1.35vw, 24px);
-  margin: 4px 0 0;
+  margin: 0;
+  border-inline-start: 3px solid var(--pri);
+  padding-inline-start: var(--site-card-pad);
+  max-width: 62em;
 }
 .spread {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   align-items: start;
-  gap: 4vw;
+  gap: clamp(16px, 2vw, 36px);
 }
 .spread aside {
   position: sticky;
-  top: 100px;
+  top: calc(var(--site-nav-height, 64px) + var(--site-grid-gap));
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
 }
 .article-hero-image {
-  aspect-ratio: 1.28;
+  aspect-ratio: 1.6;
   overflow: hidden;
   border-radius: 22px;
   background: var(--soft);
@@ -710,7 +893,7 @@ useHead(() => ({
   display: block;
 }
 .reader-context-nav {
-  margin-block: 14px;
+  margin-block: var(--site-grid-gap) 0;
   gap: 4px;
   justify-content: space-evenly;
   background: var(--soft);
@@ -719,6 +902,8 @@ useHead(() => ({
 }
 #main-content .article-page .spread .reader-content {
   width: 100%;
+  grid-column: 1;
+  grid-row: 1;
   max-width: 46em;
   margin: 0 auto;
   padding: 0;
@@ -728,13 +913,40 @@ useHead(() => ({
   line-height: 1.9;
 }
 .reader-content :deep(:is(h2, h3)) {
-  scroll-margin-top: 100px;
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + 12px);
   line-height: 1.5;
 }
 #main-content .spread .reader-content :deep(h2) {
-  padding-top: 1em;
-  border-top: 1px solid var(--bd);
-  margin-top: 1.4em;
+  border-inline-start: 4px solid var(--pri);
+  padding-inline-start: var(--site-card-pad);
+  margin-block: 1em 0.45em;
+}
+#main-content .spread .reader-content :deep(h3) {
+  margin-block: 0.9em 0.4em;
+  font-weight: 700;
+}
+#main-content .spread .reader-content :deep(:first-child:is(h2, h3)) {
+  margin-top: 0;
+}
+@media (scripting: enabled) {
+  .reader-typesetting {
+    overflow-anchor: none;
+  }
+}
+
+.reader-content :deep(a) {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.reader-content :deep(table) {
+  overscroll-behavior-inline: contain;
+}
+.reader-content :deep(:is(td, th)) {
+  min-width: 6em;
+}
+.reader-content :deep(figcaption) {
+  line-height: 1.65;
+  text-align: center;
 }
 #main-content .spread .reader-content :deep(h2)::before {
   display: none;
@@ -744,7 +956,7 @@ useHead(() => ({
   outline-offset: 3px;
 }
 .reader-content :deep(:is(p, ul, ol)) {
-  margin: 0 0 1em;
+  margin: 0 0 0.75em;
 }
 .reader-content :deep(:is(ul, ol)) {
   padding-inline-start: 1.35em;
@@ -774,11 +986,11 @@ useHead(() => ({
   overflow: auto;
 }
 .credits {
-  margin: 30px 0;
+  margin: var(--site-section-space) 0;
   background: var(--soft);
   padding: var(--pad);
   border-radius: 22px;
-  gap: 24px;
+  gap: var(--site-grid-gap);
 }
 .author-avatar {
   width: 76px;
@@ -805,12 +1017,12 @@ useHead(() => ({
   margin-left: 16px;
 }
 .related-title {
-  margin: 0 0 18px;
+  margin: 0 0 var(--site-stack-gap);
 }
 .note-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 20px;
+  gap: var(--site-grid-gap);
 }
 .note-grid .related-art-card {
   display: block;
@@ -826,7 +1038,7 @@ useHead(() => ({
   border-radius: 16px;
 }
 .related-art-info {
-  padding: 12px 0;
+  padding: var(--site-stack-gap) 0;
 }
 .note-title {
   font-size: 18px;
@@ -852,8 +1064,9 @@ useHead(() => ({
   .author-info {
     display: block;
   }
-  .reader-meta {
-    margin: 10px 0;
+  .reader-header .reader-meta {
+    justify-content: flex-start;
+    margin: 0;
     font-size: 14px;
   }
   .spread {
@@ -861,9 +1074,12 @@ useHead(() => ({
   }
   .spread aside {
     position: static;
+    margin-bottom: var(--site-grid-gap);
   }
   .article-hero-image {
-    aspect-ratio: 1.8;
+    aspect-ratio: 2.65;
+    max-height: 230px;
+    border-radius: 16px;
   }
   .reader-context-nav {
     display: grid;
@@ -882,7 +1098,7 @@ useHead(() => ({
   }
   .note-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--site-grid-gap);
   }
   .note-title {
     font-size: 16px;
@@ -897,6 +1113,46 @@ useHead(() => ({
     gap: 4px;
   }
 }
+@media (max-width: 767px) {
+  .reader-content :deep(:is(h2, h3)) {
+    scroll-margin-top: 12px;
+  }
+  #main-content .field-note .reader-header .reader-meta {
+    font-size: 14px !important;
+  }
+  .reader-summary {
+    padding-inline-start: 10px;
+  }
+  .author-links {
+    gap: var(--site-stack-gap);
+  }
+  .credits .author-info {
+    min-width: min(100%, 210px);
+  }
+  .note-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .note-grid .related-art-card {
+    display: grid;
+    grid-template-columns: clamp(88px, 25vw, 144px) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--site-card-pad);
+    padding-block: var(--site-stack-gap);
+    border-bottom: 1px solid var(--bd);
+  }
+  .related-art-img-wrap {
+    aspect-ratio: 1.6;
+    border-radius: 12px;
+  }
+  .related-art-info {
+    padding: 0;
+  }
+}
+@media (max-height: 650px) {
+  .spread aside {
+    position: static;
+  }
+}
 .reader-error-actions {
   display: flex;
   flex-wrap: wrap;
@@ -904,9 +1160,20 @@ useHead(() => ({
 }
 /* 為底部章節列預留空間，讓頁尾操作仍可完整捲入畫面。 */
 :global(.cont:has(.reader-outline)) {
-  --article-chapter-max-height: min(25dvh, 118px);
+  --article-chapter-max-height: min(25dvh, 112px);
   overflow-x: clip;
   padding-bottom: calc(var(--page-dock-bottom, 0px) + var(--article-chapter-max-height) + 16px);
+}
+.field-note :deep(:focus-visible:not(.reader-outline button)) {
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px);
+  scroll-margin-bottom: calc(
+    var(--page-dock-bottom, 0px) + var(--article-chapter-max-height, 0px) + 15px
+  );
+}
+@media (max-width: 767px) {
+  .field-note :deep(:focus-visible:not(.reader-outline button)) {
+    scroll-margin-top: 12px;
+  }
 }
 .reader-outline {
   position: fixed;
@@ -1030,7 +1297,7 @@ useHead(() => ({
 
 <style scoped>
 .detail-read-state {
-  padding: 100px 0;
+  padding: var(--site-section-space) 0;
 }
 @media (max-width: 767px) {
   /* 載入與查無資料沿用相同緊湊節奏，保留清楚的返回操作。 */

@@ -506,10 +506,61 @@ function hospitals(compact: boolean) {
   }
 }
 
+// 在解碼時完成翻面，避免 WebGL 上傳展圖時同步轉換整張圖片。
+function archivePhoto(url: string, decoded: T.Texture[]) {
+  const map = new T.Texture()
+  let disposed = false
+  const fallback = () => {
+    if (disposed) return
+    new T.ImageLoader().load(url, (image) => {
+      if (disposed) return
+      map.image = image
+      map.needsUpdate = true
+      image
+        .decode?.()
+        .then(() => {
+          if (!disposed) decoded.push(map)
+        })
+        .catch(() => {})
+    })
+  }
+  const loader =
+    typeof createImageBitmap === 'function' && !T.Cache.enabled
+      ? new T.ImageBitmapLoader().setOptions({
+          imageOrientation: 'flipY',
+          premultiplyAlpha: 'none'
+        })
+      : null
+  let bitmap: ImageBitmap | undefined
+  map.addEventListener('dispose', () => {
+    disposed = true
+    loader?.abort()
+    bitmap?.close()
+  })
+  if (loader) {
+    loader.load(
+      url,
+      (image) => {
+        if (disposed) return image.close()
+        bitmap = image
+        map.image = image
+        map.needsUpdate = true
+        decoded.push(map)
+      },
+      undefined,
+      fallback
+    )
+  } else {
+    fallback()
+  }
+  return map
+}
+
 function archive() {
   const root = new T.Group()
   const frame = metal('#cb976e')
   const photos: T.Texture[] = []
+  const decoded: T.Texture[] = []
   const cards: T.Group[] = []
   const rails = new T.Group()
   rails.rotation.set(-1.19, 0.07, 0.26)
@@ -521,7 +572,6 @@ function archive() {
   ticks(rails, 120, 4.92, frame)
   const images = ['guide/fat-tailed-gecko', 'guide/leopard-gecko', 'home-gecko']
 
-  const loader = new T.TextureLoader()
   images.forEach((path, i) => {
     const card = new T.Group()
     cards.push(card)
@@ -529,7 +579,7 @@ function archive() {
     const side = i - 1
     card.position.set(side * 4.72, Math.abs(side) * 0.26, side === 0 ? 1.16 : -0.85)
     card.rotation.set(-0.056, -side * 0.48, side * 0.112)
-    const map = loader.load('/images/' + path + '.webp')
+    const map = archivePhoto('/images/' + path + '.webp', decoded)
     map.colorSpace = T.SRGBColorSpace
     photos.push(map)
     map.anisotropy = 8
@@ -544,6 +594,7 @@ function archive() {
   const rotations = cards.map((card) => card.quaternion.clone())
   return {
     root,
+    decoded,
     animate(t: number, portrait = 0) {
       film.update(t)
       const period = 5.6

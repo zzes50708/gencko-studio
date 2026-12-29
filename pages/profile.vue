@@ -256,20 +256,33 @@ const getMapLink = (h) => {
   if (h.mapUrl) return h.mapUrl
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.name + ' ' + h.address)}`
 }
+// 只捲動鍵盤焦點，滑鼠與觸控操作保持原位置。
+function revealControl(event) {
+  const el = event.target
+  if (!(el instanceof HTMLElement) || !el.matches(':focus-visible')) return
+  const target = el.matches('input[type=file]') ? el.parentElement : el
+  target?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
 </script>
 
 <template>
-  <div class="site-document-page profile-page-wrapper" data-testid="member-dashboard">
+  <div
+    class="site-document-page profile-page-wrapper"
+    data-testid="member-dashboard"
+    @focusin="revealControl"
+  >
     <header class="desk-title">
       <div>
         <p class="desk-label">GENCKO　/　MEMBER DESK</p>
         <h1>我的專區</h1>
+      </div>
+      <nav class="desk-shortcuts" aria-label="專區捷徑">
         <NuxtLink no-prefetch class="btn-app btn-app--text" to="/profile-care">飼養紀錄 ↗</NuxtLink>
         <NuxtLink no-prefetch class="btn-app btn-app--text" to="/shop/finder">到貨提醒 ↗</NuxtLink>
-      </div>
-      <NuxtLink no-prefetch class="btn-app btn-app--secondary" to="/certificates">
-        查詢個體證書 ↗
-      </NuxtLink>
+        <NuxtLink no-prefetch class="btn-app btn-app--secondary" to="/certificates">
+          查詢個體證書 ↗
+        </NuxtLink>
+      </nav>
     </header>
     <div class="desk-layout">
       <aside class="account">
@@ -341,7 +354,7 @@ const getMapLink = (h) => {
             >
               登出
             </button>
-            <div v-else class="quick-login-row" style="flex-wrap: wrap">
+            <div v-else class="quick-login-row">
               <p style="flex-basis: 100%; margin: 0">
                 使用 LINE 登入即可出價。Google 登入可查詢原帳號紀錄。
               </p>
@@ -750,12 +763,8 @@ const getMapLink = (h) => {
             <!-- 🌟 將登入區塊移至此，保護雲端資料 -->
             <div v-if="!isAuctionMember(store.currentUser)" class="record-note bid-login">
               <img class="panel-photo" src="/images/guide/leopard-gecko.webp" alt="" />
-              <h3 style="margin-bottom: 10px; color: var(--txt)">
-                使用 Google 或 LINE 登入查看競標紀錄
-              </h3>
-              <p style="color: var(--txt-muted); font-size: 0.9rem; margin-bottom: 25px">
-                查看參與過的拍賣與出價進度。
-              </p>
+              <h3>使用 Google 或 LINE 登入查看競標紀錄</h3>
+              <p class="bid-intro">查看參與過的拍賣與出價進度。</p>
 
               <div class="login-buttons">
                 <button
@@ -799,10 +808,7 @@ const getMapLink = (h) => {
               </div>
             </div>
 
-            <div
-              v-else-if="isLoadingBids"
-              style="text-align: center; padding: 40px; color: var(--txt-muted)"
-            >
+            <div v-else-if="isLoadingBids" class="bids-loading" role="status" aria-busy="true">
               <div class="loader" style="margin: 0 auto 15px auto"></div>
               讀取中...
             </div>
@@ -843,14 +849,7 @@ const getMapLink = (h) => {
                   decoding="async"
                 />
                 <div class="bid-info">
-                  <div
-                    style="
-                      display: flex;
-                      justify-content: space-between;
-                      align-items: flex-start;
-                      margin-bottom: 8px;
-                    "
-                  >
+                  <div class="bid-heading">
                     <h3 style="margin: 0; font-size: 1.1rem; color: var(--txt); line-height: 1.3">
                       {{ bid.morph }}
                     </h3>
@@ -897,12 +896,12 @@ const getMapLink = (h) => {
 .profile-page-wrapper {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
-  --pad: clamp(18px, 2vw, 38px);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  --pad: clamp(14px, 1.25vw, 22px);
+  padding-block: var(--site-page-top-space, 10px) 20px;
   color: var(--txt);
   line-height: 1.7;
   overflow-wrap: anywhere;
-  --gap: clamp(16px, 1.8vw, 32px);
+  --gap: clamp(12px, 1.15vw, 20px);
 }
 .desk-label,
 .tile-body small {
@@ -931,8 +930,20 @@ const getMapLink = (h) => {
   justify-content: space-between;
 }
 .desk-title {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
+}
+.desk-shortcuts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.profile-page-wrapper :deep(:is(button, a, label:has(input[type='file']))) {
+  scroll-margin-block: calc(var(--site-nav-height, 64px) + 12px) 96px;
+}
+.desk-layout .account .account-card {
+  background: linear-gradient(125deg, var(--tint), var(--soft));
 }
 .desk-layout {
   display: grid;
@@ -950,7 +961,7 @@ const getMapLink = (h) => {
 .records {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 .account-card,
 .favorites-backup,
@@ -964,8 +975,8 @@ const getMapLink = (h) => {
 }
 .user-avatar,
 .user-avatar-placeholder {
-  width: 56px;
-  height: 56px;
+  width: 46px;
+  height: 46px;
   object-fit: cover;
   flex: none;
   border-radius: 50%;
@@ -996,10 +1007,10 @@ const getMapLink = (h) => {
 .favorites-backup,
 .login-buttons {
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 7px;
 }
 .header-actions {
-  margin-top: 16px;
+  margin-top: 8px;
 }
 .quick-login-row button,
 .favorites-backup .btn-app {
@@ -1078,15 +1089,15 @@ const getMapLink = (h) => {
   align-items: start;
   justify-content: center;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   position: relative;
   overflow: hidden;
   flex: 1;
-  min-height: 200px;
+  min-height: 132px;
 }
 .record-note:has(.panel-photo) {
-  padding-right: 51%;
-  min-height: 310px;
+  padding-right: 50%;
+  min-height: 235px;
 }
 .record-note .panel-photo {
   position: absolute;
@@ -1103,7 +1114,7 @@ const getMapLink = (h) => {
   font: 700 clamp(20px, 1.8vw, 32px)/1.45 var(--font-heading-zh);
 }
 .record-note .btn-app {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .desk-links {
   display: grid;
@@ -1130,8 +1141,6 @@ const getMapLink = (h) => {
   color: var(--pri);
   font-size: 24px;
 }
-</style>
-<style scoped>
 .photo-grid,
 .hosp-list,
 .bid-list {
@@ -1169,7 +1178,7 @@ const getMapLink = (h) => {
   place-items: center;
 }
 .tile-body {
-  padding: 16px;
+  padding: 12px;
 }
 .tile-title {
   font-size: 18px;
@@ -1211,6 +1220,10 @@ const getMapLink = (h) => {
   color: inherit;
   margin-top: 10px;
 }
+.hosp-link {
+  min-height: 44px;
+  margin-top: 0;
+}
 .hosp-icon {
   flex: none;
   width: 20px;
@@ -1227,6 +1240,43 @@ const getMapLink = (h) => {
   gap: 16px;
   color: inherit;
   text-decoration: none;
+}
+.bid-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.bid-card .status-badge {
+  flex: none;
+}
+.bids-loading {
+  padding: 16px;
+  text-align: center;
+  color: var(--txt-muted);
+}
+.record-note .bid-intro {
+  font: 400 15px/1.55 var(--font-body-zh);
+  color: var(--txt-muted);
+}
+.records :deep(.outcomes) {
+  margin-block: 0 8px;
+}
+.records :deep(.outcomes :is(h2, h3)) {
+  margin: 0 0 6px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.records :deep(.outcomes article) {
+  margin-block: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  border-color: var(--bd);
+}
+.records :deep(.outcomes p) {
+  margin-block: 4px;
 }
 .bid-img {
   width: 28%;
@@ -1269,8 +1319,6 @@ const getMapLink = (h) => {
     transform: translate(3px, -3px);
   }
 }
-</style>
-<style scoped>
 @media (max-width: 1000px) {
   .desk-layout {
     grid-template-columns: 1fr;
@@ -1280,17 +1328,34 @@ const getMapLink = (h) => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .record-note:has(.panel-photo) {
-    min-height: 260px;
+    min-height: 212px;
   }
 }
 @media (max-width: 700px) {
+  .profile-page-wrapper {
+    --pad: 12px;
+    padding-block: 6px 16px;
+  }
   .desk-title {
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 0;
+    margin-bottom: 6px;
+  }
+  .desk-title > div {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    gap: 4px;
+  }
+  .desk-shortcuts {
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px;
   }
   .desk-title .btn-app {
     font-size: 13px;
-    padding-inline: 10px;
+    padding-inline: 4px;
   }
   .desk-title h1 {
     margin-bottom: 0;
@@ -1298,8 +1363,19 @@ const getMapLink = (h) => {
   .account {
     display: contents;
   }
+  .account-card:not(.guest-card) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+  }
+  .account-card:not(.guest-card) .header-actions {
+    margin: 0;
+    max-width: 112px;
+    justify-content: end;
+  }
   .desk-layout {
-    gap: 14px;
+    gap: 10px;
   }
   .favorites-backup {
     grid-row: 3;
@@ -1316,7 +1392,7 @@ const getMapLink = (h) => {
     height: 46px;
   }
   .header-actions {
-    margin-top: 10px;
+    margin-top: 6px;
   }
   .quick-login-row p,
   .favorites-backup p {
@@ -1326,27 +1402,46 @@ const getMapLink = (h) => {
     font-size: 14px;
     gap: 3px;
     padding: 0;
-    white-space: nowrap;
+    white-space: normal;
+    flex-wrap: wrap;
   }
   .record-note:has(.panel-photo) {
-    padding: 0 18px 18px;
+    padding: 12px;
     min-height: 0;
     gap: 8px;
   }
   .record-note .panel-photo {
+    width: 32%;
+    height: 100%;
+  }
+  .record-note:has(.panel-photo):not(.bid-login) {
+    padding-right: calc(32% + 10px);
+  }
+  .bid-login .panel-photo {
     position: static;
-    width: calc(100% + 36px);
-    max-width: none;
-    align-self: center;
-    height: clamp(120px, 38vw, 210px);
-    margin-bottom: 8px;
+    width: 100%;
+    height: 80px;
+    border-radius: 10px;
+  }
+  .desk-tabs .seg-tab span {
+    font-variant-numeric: tabular-nums;
+  }
+  .record-note > p,
+  .record-note > h3 {
+    font-size: 18px;
+  }
+  .bid-card {
+    gap: 10px;
+  }
+  .bid-img {
+    width: 23%;
   }
   .desk-links {
     grid-template-columns: 1fr;
     gap: 8px;
   }
   .desk-links a {
-    padding: 14px 18px;
+    padding: 10px 14px;
     display: flex;
     gap: 10px;
   }
@@ -1369,7 +1464,27 @@ const getMapLink = (h) => {
     font-size: 16px;
   }
   .profile-card-photo {
-    aspect-ratio: 1;
+    aspect-ratio: 1.22;
+  }
+}
+@media (max-width: 768px) {
+  .profile-page-wrapper :deep(:is(button, a, label:has(input[type='file']))) {
+    scroll-margin-block: 12px calc(var(--mobile-nav-height, 64px) + 96px);
+  }
+}
+@media (max-height: 540px) {
+  /* 矮視窗採用站內既有的頁尾詢問位置，保留連結與內容。 */
+  :global(#main-content:has(.profile-page-wrapper) ~ .floating-inquire-btn) {
+    position: static;
+    width: fit-content;
+    margin: 8px auto 16px;
+    scroll-margin-bottom: 88px;
+  }
+  .profile-page-wrapper :deep(:is(button, a, label:has(input[type='file']))) {
+    scroll-margin-bottom: calc(var(--mobile-nav-height, 64px) + 8px);
+  }
+  .profile-card-photo {
+    max-height: 94px;
   }
 }
 </style>

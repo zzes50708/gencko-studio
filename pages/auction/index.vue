@@ -299,6 +299,17 @@ const tabs = [
   { id: 'ended', label: '已結標' }
 ]
 const phase = ref('all')
+// 只記住這一筆瀏覽紀錄的篩選，返回位置交給全站路由還原。
+function selectPhase(id) {
+  phase.value = id
+  if (window.history.state?.auctionPhase !== id) {
+    window.history.replaceState({ ...window.history.state, auctionPhase: id }, '')
+  }
+}
+onMounted(() => {
+  const saved = window.history.state?.auctionPhase
+  if (tabs.some((tab) => tab.id === saved)) phase.value = saved
+})
 const lotsFor = (key) =>
   key === 'all'
     ? displayAuctions.value
@@ -337,7 +348,7 @@ onMounted(() => {
             :key="tab.id"
             type="button"
             :aria-pressed="phase === tab.id"
-            @click="phase = tab.id"
+            @click="selectPhase(tab.id)"
           >
             {{ tab.label }}
             <span>{{ lotsFor(tab.id).length }}</span>
@@ -348,13 +359,13 @@ onMounted(() => {
 
       <section class="auction-catalog-stage" aria-labelledby="auction-live-catalog-title">
         <h2 id="auction-live-catalog-title" class="sr-only">競標場次與結標結果</h2>
-        <p v-if="store.auctionError" role="alert" class="auction-read-error">
+        <p v-if="store.auctionError" role="alert" class="auction-read-error read-notice">
           {{ store.auctionError }}
           <button class="btn-app btn-app--secondary" type="button" @click="refreshAuctions">
             重試
           </button>
         </p>
-        <p v-if="summaryError && displayAuctions.length" role="status">
+        <p v-if="summaryError && displayAuctions.length" role="status" class="read-notice">
           出價摘要暫時無法更新。
           <button class="btn-app btn-app--secondary" type="button" @click="loadSummary">
             重試
@@ -375,6 +386,67 @@ onMounted(() => {
             class="auction-card interactive-card ui-card"
             :aria-label="`查看 ${item.morph} 競標詳情`"
           >
+            <div class="lot-clock" :class="{ 'ending-soon': isEndingSoon(item) }">
+              <ClientOnly>
+                <div
+                  class="status-badge"
+                  role="status"
+                  :aria-label="`競標狀態：${getAuctionStatus(item).text}`"
+                  :class="getAuctionStatus(item).class"
+                >
+                  {{ getAuctionStatus(item).text }}
+                </div>
+                <template #fallback>
+                  <div class="status-badge badge-active" role="status">計算中</div>
+                </template>
+              </ClientOnly>
+              <ClientOnly>
+                <div
+                  class="countdown"
+                  :role="getAuctionStatus(item).status === 'ended' ? 'status' : 'timer'"
+                  :aria-label="
+                    getAuctionStatus(item).status === 'scheduled'
+                      ? '距離開標時間'
+                      : getAuctionStatus(item).status === 'active'
+                        ? '競標剩餘時間'
+                        : '場次保留期限'
+                  "
+                >
+                  <span v-if="getAuctionStatus(item).status !== 'scheduled'">
+                    {{
+                      getAuctionStatus(item).status === 'ended'
+                        ? '保留至'
+                        : getAuctionStatus(item).status === 'active'
+                          ? '剩餘'
+                          : '狀態'
+                    }}
+                  </span>
+                  <strong>
+                    {{
+                      getAuctionStatus(item).status === 'ended'
+                        ? new Date(Date.parse(item.end_time) + 48 * 3600000).toLocaleString(
+                            'zh-TW',
+                            {
+                              timeZone: 'Asia/Taipei',
+                              month: '2-digit',
+                              day: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: false
+                            }
+                          )
+                        : getCountdownText(item)
+                    }}
+                  </strong>
+                </div>
+                <template #fallback>
+                  <div class="countdown" role="timer" aria-label="競標剩餘時間">
+                    <span>剩餘</span>
+                    <strong>時間計算中</strong>
+                  </div>
+                </template>
+              </ClientOnly>
+            </div>
             <div class="card-img-box">
               <div class="auction-photo-window">
                 <span
@@ -396,19 +468,6 @@ onMounted(() => {
                   decoding="async"
                 />
               </div>
-              <ClientOnly>
-                <div
-                  class="status-badge"
-                  role="status"
-                  :aria-label="`競標狀態：${getAuctionStatus(item).text}`"
-                  :class="getAuctionStatus(item).class"
-                >
-                  {{ getAuctionStatus(item).text }}
-                </div>
-                <template #fallback>
-                  <div class="status-badge badge-active" role="status">計算中</div>
-                </template>
-              </ClientOnly>
             </div>
             <div class="card-info">
               <div class="lot-title">
@@ -451,7 +510,8 @@ onMounted(() => {
                   </strong>
                 </div>
               </div>
-
+            </div>
+            <div class="lot-footer">
               <p
                 v-if="summaryReady && !summaryError"
                 :title="`${bidSummaries[item.id]?.count || 0} 次出價；最高 ${formatPrice(bidSummaries[item.id]?.highest, '—')}`"
@@ -462,53 +522,10 @@ onMounted(() => {
                   · 最高 {{ formatPrice(bidSummaries[item.id].highest, '—') }}
                 </span>
               </p>
-              <ClientOnly>
-                <div
-                  class="countdown"
-                  :role="getAuctionStatus(item).status === 'ended' ? 'status' : 'timer'"
-                  :aria-label="
-                    getAuctionStatus(item).status === 'scheduled'
-                      ? '距離開標時間'
-                      : getAuctionStatus(item).status === 'active'
-                        ? '競標剩餘時間'
-                        : '場次保留期限'
-                  "
-                  :class="{ 'ending-soon': isEndingSoon(item) }"
-                >
-                  <span v-if="getAuctionStatus(item).status !== 'scheduled'">
-                    {{
-                      getAuctionStatus(item).status === 'ended'
-                        ? '保留至'
-                        : getAuctionStatus(item).status === 'active'
-                          ? '剩餘'
-                          : '狀態'
-                    }}
-                  </span>
-                  <strong>
-                    {{
-                      getAuctionStatus(item).status === 'ended'
-                        ? new Date(Date.parse(item.end_time) + 48 * 3600000).toLocaleString(
-                            'zh-TW',
-                            {
-                              timeZone: 'Asia/Taipei',
-                              month: '2-digit',
-                              day: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              hour12: false
-                            }
-                          )
-                        : getCountdownText(item)
-                    }}
-                  </strong>
-                </div>
-                <template #fallback>
-                  <div class="countdown" role="timer" aria-label="競標剩餘時間">
-                    <span>剩餘</span>
-                    <strong>時間計算中</strong>
-                  </div>
-                </template>
-              </ClientOnly>
+
+              <span v-else class="summary-pending">
+                {{ summaryError ? '摘要待確認' : '更新出價中…' }}
+              </span>
               <span class="lot-link">
                 查看場次
                 <span aria-hidden="true">↗</span>
@@ -519,7 +536,7 @@ onMounted(() => {
 
         <div v-else-if="displayAuctions.length" class="empty-state" role="status">
           <h3>目前沒有「{{ tabs.find((t) => t.id === phase)?.label }}」場次</h3>
-          <button class="btn-app btn-app--secondary" type="button" @click="phase = 'all'">
+          <button class="btn-app btn-app--secondary" type="button" @click="selectPhase('all')">
             查看所有場次
           </button>
         </div>
@@ -595,7 +612,8 @@ onMounted(() => {
 .auction-page {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.2vw, 42px) 40px;
+  padding-block: var(--site-page-top-space) var(--site-section-space);
+  overflow-wrap: anywhere;
 }
 .market-heading,
 .section-heading,
@@ -615,14 +633,15 @@ onMounted(() => {
   font: 700 12px/1.5 var(--font-body-zh);
   letter-spacing: 0.14em;
   color: var(--pri);
-  margin: 0 0 6px;
+  margin: 0 0 var(--site-page-meta-gap);
 }
 #main-content .market-heading h1 {
   margin: 0 !important;
 }
 .phases,
 .empty-state {
-  margin: 20px 0;
+  margin: var(--site-stack-gap) 0 0;
+  gap: var(--site-stack-gap);
   flex-wrap: wrap;
 }
 .phases .ui-segments {
@@ -643,7 +662,8 @@ onMounted(() => {
 .empty-state {
   background: var(--soft);
   border-radius: 22px;
-  padding: clamp(22px, 3vw, 60px);
+  padding: var(--site-card-pad);
+  border-inline-start: 4px solid var(--pri);
 }
 .empty-state h3,
 .section-heading h2 {
@@ -660,7 +680,7 @@ onMounted(() => {
 .guide ol {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px 18px;
+  gap: var(--site-grid-gap);
 }
 .auction-card,
 .store-item {
@@ -669,9 +689,81 @@ onMounted(() => {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.auction-card {
+
+.market-heading {
+  min-height: var(--site-page-heading-height);
+}
+.market-heading > div,
+.card-info,
+.price-col,
+.countdown,
+.lot-title,
+.morph-name {
+  min-width: 0;
+}
+.market-heading .btn-app,
+.lot-link {
+  flex: none;
+}
+.read-notice,
+.lot-clock,
+.lot-footer {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.read-notice {
+  padding: var(--site-section-pad);
+  background: var(--soft);
+  margin: 0 0 var(--site-stack-gap);
+  border-radius: 12px;
+}
+.auction-card {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: var(--site-stack-gap);
+  padding: var(--site-card-pad);
+  scroll-margin-block: 88px;
+}
+.lot-clock {
+  min-height: 40px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--soft);
+  line-height: 1.35;
+}
+.lot-clock.ending-soon {
+  background: color-mix(in srgb, var(--pri) 10%, var(--bg-dark));
+  box-shadow: inset 0 0 0 1px var(--pri);
+}
+.lot-footer {
+  border-top: 1px solid var(--bd);
+  padding-top: var(--site-stack-gap);
+  min-height: 40px;
+}
+.lot-footer .bid-summary,
+.summary-pending {
+  font-variant-numeric: tabular-nums;
+  flex: 1 1 130px;
+  font-size: 14px;
+  color: var(--txt-muted);
+  line-height: 1.45;
+}
+.lot-footer .lot-link {
+  color: var(--pri);
+  gap: 5px;
+  margin-left: auto;
+}
+.phases span,
+.price-val {
+  font-variant-numeric: tabular-nums;
+}
+.auction-card:focus-visible,
+.store-item:focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
 }
 .card-img-box {
   position: relative;
@@ -699,16 +791,15 @@ onMounted(() => {
   font-size: 14px;
 }
 .auction-card .status-badge {
-  width: fit-content;
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 6px 12px;
-  background: var(--card-bg-solid);
-  color: var(--txt);
-  border-radius: 40px;
+  width: auto;
+  padding: 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 700;
+  flex: none;
+  color: var(--txt);
+}
+.auction-card .badge-ended {
+  color: var(--txt-muted);
 }
 .badge-active:before {
   content: '';
@@ -723,8 +814,7 @@ onMounted(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  padding: 16px;
-  gap: 10px;
+  gap: var(--site-page-meta-gap);
 }
 .morph-name,
 .store-item h3 {
@@ -743,8 +833,8 @@ onMounted(() => {
   border-top: 1px solid var(--bd);
   margin-top: auto;
   justify-content: flex-start;
-  gap: 18px;
-  padding-top: 12px;
+  gap: 6px 12px;
+  padding-top: var(--site-stack-gap);
   flex-wrap: wrap;
 }
 .price-col {
@@ -761,18 +851,16 @@ onMounted(() => {
   font-size: clamp(17px, 1.4vw, 24px);
   font-variant-numeric: tabular-nums;
 }
-.countdown {
-  background: var(--soft);
-  padding: 12px;
-  border-radius: 12px;
+.lot-clock .countdown {
   font-size: 14px;
+  gap: 6px;
   flex-wrap: wrap;
+  background: transparent !important;
+  color: var(--txt) !important;
+  line-height: 1.35;
 }
 .countdown strong {
   color: var(--pri);
-}
-.ending-soon {
-  box-shadow: inset 0 0 0 1px var(--pri);
 }
 .lot-link {
   font-size: 14px;
@@ -785,11 +873,11 @@ onMounted(() => {
 }
 .showcase,
 .guide {
-  margin-top: clamp(26px, 3vw, 54px);
+  margin-top: var(--site-section-space);
   scroll-margin-top: 96px;
 }
 .section-heading {
-  margin-bottom: 16px;
+  margin-bottom: var(--site-stack-gap);
 }
 .store-item small {
   display: block;
@@ -805,7 +893,7 @@ onMounted(() => {
 .guide li {
   background: var(--soft);
   border-radius: 20px;
-  padding: clamp(18px, 1.8vw, 36px);
+  padding: var(--site-card-pad);
   font-size: 18px;
 }
 .guide li:before {
@@ -821,20 +909,16 @@ onMounted(() => {
   .store-item :deep(img) {
     transition: scale var(--ui-settle) var(--ui-spring);
   }
-  .card-info {
-    animation: enter var(--motion-duration-ui) var(--motion-ease-out);
-  }
-  @keyframes enter {
-    from {
-      opacity: 0.45;
-      translate: 0 5px;
+  @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+    .auction-card:hover img,
+    .store-item:hover :deep(img) {
+      scale: 1.035;
     }
   }
 }
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .auction-card:hover img,
-  .store-item:hover :deep(img) {
-    scale: 1.035;
+@media (min-width: 1640px) {
+  .auction-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 @media (max-width: 1160px) {
@@ -880,14 +964,83 @@ onMounted(() => {
   .empty-state {
     gap: 18px;
   }
-  .card-info {
-    gap: 8px;
+
+  .auction-card {
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    column-gap: 10px;
+  }
+  .lot-clock,
+  .lot-footer {
+    grid-column: 1/-1;
+  }
+  .card-img-box {
+    align-self: start;
+  }
+  .auction-photo-window {
+    border-radius: 12px;
+  }
+  .auction-photo-fallback {
+    padding: 6px;
+    text-align: center;
+  }
+  .lot-title {
+    gap: 6px;
+    align-items: baseline;
   }
   .lot-prices {
+    display: grid;
+    gap: 4px;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
+  }
+  .price-divider {
+    display: none;
+  }
+  .price-col {
+    display: flex;
+    align-items: baseline;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 6px;
   }
   .countdown strong {
     font-size: 20px;
+  }
+  .lot-clock {
+    gap: 4px;
+  }
+  .empty-state {
+    gap: 10px;
+  }
+  .guide ol {
+    gap: var(--site-stack-gap);
+  }
+  .guide p {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .auction-card {
+    padding: 8px;
+    column-gap: 8px;
+  }
+  .price-col {
+    gap: 0 3px;
+  }
+  /* 待確認文字和最高價長度不同，窄屏固定分行，避免返回時重新換行。 */
+  .price-col:only-child {
+    display: grid;
+    justify-content: stretch;
+  }
+  .market-heading {
+    gap: 6px;
+  }
+  .market-heading .btn-app {
+    padding-inline: 10px;
+  }
+  .lot-footer {
+    gap: 4px;
   }
 }
 </style>

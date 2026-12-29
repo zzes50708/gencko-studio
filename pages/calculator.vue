@@ -186,6 +186,11 @@ const calcModelConflict = computed(() => geneticModelConflict(calcMale.value, ca
 const calcResult = ref(null)
 const calcSavedSpecies = useState('calculator-species-drafts', () => ({}))
 const activeParent = useState('calculator-active-parent', () => 'Male')
+const parentSection = ref(null)
+const editPair = () => {
+  parentSection.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  parentSection.value?.focus({ preventScroll: true })
+}
 const resultSection = ref(null)
 const showResults = async () => {
   await nextTick()
@@ -740,7 +745,7 @@ const percent = (value) =>
   value > 0 && value < 0.0001 ? '<0.01' : String(Number((value * 100).toFixed(2)))
 const exampleGene = computed(() =>
   getFilteredGenesForCategory('recessive').find(
-    gene => gene.type === CALC_TYPES.REC && !['normal', 'aft_normal'].includes(gene.id)
+    (gene) => gene.type === CALC_TYPES.REC && !['normal', 'aft_normal'].includes(gene.id)
   )
 )
 const applyExample = () => {
@@ -927,7 +932,13 @@ const applyExample = () => {
       </section>
     </div>
 
-    <section class="parents" role="region" aria-labelledby="calc-stage-parents-title">
+    <section
+      ref="parentSection"
+      tabindex="-1"
+      class="parents"
+      role="region"
+      aria-labelledby="calc-stage-parents-title"
+    >
       <div class="pair-label">
         <h2 id="calc-stage-parents-title">
           {{ calcIsReverseMode ? '設定親代與目標子代' : '設定雙親基因' }}
@@ -1170,6 +1181,9 @@ const applyExample = () => {
     >
       <header class="calc-result-heading">
         <h2>配對結果</h2>
+        <button type="button" class="edit-pair btn-app btn-app--text btn-app--sm" @click="editPair">
+          調整設定 ↑
+        </button>
         <span class="calc-result-mode">{{ calcIsReverseMode ? '反向匹配' : '子代機率' }}</span>
       </header>
       <div v-if="peakProbability != null" class="readout">
@@ -1343,6 +1357,14 @@ const applyExample = () => {
           試算雙親皆帶有 {{ exampleGene.name }} Het
         </button>
       </div>
+      <button
+        v-if="calcAllOutcomes.length > 3 || (calcIsReverseMode && calcReverseMatches.length > 3)"
+        class="edit-pair btn-app btn-app--secondary"
+        type="button"
+        @click="editPair"
+      >
+        返回設定 ↑
+      </button>
     </section>
     <section class="tips">
       <h2>怎麼使用配對工作台？</h2>
@@ -1356,7 +1378,9 @@ const applyExample = () => {
       </div>
       <div>
         <strong>判讀結果</strong>
-        <p>GENCKO 基因計算機顯示每隻子代的理論機率，無法保證整窩比例。多基因特徵請搭配選育紀錄判斷。</p>
+        <p>
+          GENCKO 基因計算機顯示每隻子代的理論機率，無法保證整窩比例。多基因特徵請搭配選育紀錄判斷。
+        </p>
       </div>
     </section>
   </div>
@@ -1369,9 +1393,149 @@ const applyExample = () => {
   color: var(--txt);
   display: grid;
   grid-template-columns: minmax(0, 2.2fr) minmax(320px, 1fr);
-  gap: 18px 24px;
+  gap: var(--site-section-space) var(--site-grid-gap);
   align-items: start;
-  padding-block: clamp(18px, 2vw, 40px) 40px;
+  padding-top: var(--site-page-top-space);
+}
+#main-content .lab .calc-header {
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+  min-width: 0;
+}
+.lab-head {
+  min-height: var(--site-page-heading-height);
+}
+.lab :is(button, a):focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
+}
+.parents {
+  scroll-margin-top: 90px;
+}
+.lab :is(.calc-result-heading, .pair-label) {
+  flex-wrap: wrap;
+  gap: var(--site-page-meta-gap);
+}
+.calc-result-mode {
+  order: 1;
+  margin-right: auto;
+}
+.calc-result-heading .edit-pair {
+  order: 2;
+}
+.calc-result-shell > .edit-pair {
+  width: 100%;
+  margin-top: var(--site-stack-gap);
+}
+.lab :is(.calc-role-chip, .calc-category-chip, .btn-app) {
+  min-height: 44px;
+}
+.calc-selected-summary,
+.calc-dd-item-main,
+.calc-res-info,
+.calc-res-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.calc-selected-summary {
+  line-height: 1.55;
+}
+@media (min-width: 1181px) {
+  .calc-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(540px, 52%);
+    align-items: start;
+    gap: var(--site-grid-gap);
+  }
+  .lab .setup {
+    margin-top: 0;
+  }
+  .lab .calc-species-selector {
+    width: 55%;
+  }
+  .lab .calc-help-btn-wrapper {
+    gap: 4px;
+  }
+  .lab .calc-help-btn {
+    padding-inline: 6px;
+  }
+  .lab .calc-result-heading {
+    column-gap: 8px;
+  }
+}
+@media (max-width: 767px) {
+  .parents,
+  .lab .calc-result-shell {
+    scroll-margin-top: var(--site-page-top-space);
+  }
+  .lab .calc-result-heading {
+    column-gap: 4px;
+  }
+  .lab .pair-label h2 {
+    flex: 1;
+    min-width: 0;
+  }
+  .lab .calc-header .setup {
+    padding: 4px 6px;
+  }
+  .lab .calc-help-btn-wrapper {
+    margin: 0;
+  }
+  .lab .selection {
+    margin: var(--site-stack-gap) 0;
+    min-height: 36px;
+    padding: 0 8px;
+  }
+  .lab .calc-mobile-parents button[aria-pressed='true'] {
+    background: var(--wash);
+    box-shadow: inset 0 0 0 1px var(--pri);
+  }
+  .lab .calc-gene-category-list {
+    margin-block: var(--site-stack-gap);
+  }
+  .lab .calc-mobile-parents {
+    margin-bottom: var(--site-stack-gap);
+  }
+  .lab .calc-p-header {
+    gap: var(--site-stack-gap);
+  }
+  .lab .calc-dd-item-row {
+    min-height: 46px;
+  }
+  .lab .calc-dd-item-main {
+    line-height: 1.45;
+  }
+  .lab .calc-dd-item.selected .calc-dd-item-row {
+    padding-inline: 5px;
+  }
+  .lab .calc-dd-badge {
+    padding-inline: 4px;
+  }
+  .lab .calc-result-heading .edit-pair {
+    padding-inline: 6px;
+  }
+  .lab .calc-result-mode {
+    margin-inline: auto;
+  }
+  .lab .selection .btn-app {
+    padding-inline: 6px;
+  }
+  .lab .calc-parent-grid {
+    gap: 0;
+  }
+  .lab .calc-result-empty {
+    padding: var(--site-card-pad);
+  }
+  .lab .calc-result-empty .cross {
+    max-width: 130px;
+    margin: 0;
+  }
+  .lab .calc-dd-grid {
+    gap: 6px;
+  }
+  .lab .calc-species-row {
+    gap: 6px;
+  }
 }
 .calc-header,
 .tips {
@@ -1414,9 +1578,9 @@ const applyExample = () => {
   color: var(--txt-muted);
 }
 .setup {
-  margin-top: 20px;
+  margin-top: var(--site-stack-gap);
   flex-wrap: wrap;
-  padding: 12px 18px;
+  padding: var(--site-section-pad);
   border-radius: 18px;
   background: var(--soft);
   row-gap: 0;
@@ -1512,18 +1676,18 @@ const applyExample = () => {
 }
 .pair-label,
 .calc-result-heading {
-  min-height: 46px;
-  margin-bottom: 12px;
+  min-height: 44px;
+  margin-bottom: var(--site-stack-gap);
 }
 .calc-mobile-parents {
   display: none;
 }
 .calc-parent-grid {
-  gap: 18px;
+  gap: var(--site-grid-gap);
 }
 #main-content .lab .calc-parent-card {
   border-radius: 22px;
-  padding: clamp(14px, 1.25vw, 28px);
+  padding: var(--site-card-pad);
   background: var(--soft);
 }
 .parent-label {
@@ -1536,11 +1700,11 @@ const applyExample = () => {
   min-width: 150px;
 }
 .selection {
-  margin: 14px 0 10px;
+  margin: var(--site-stack-gap) 0;
   background: var(--card-bg-solid);
   padding: 4px 12px;
   border-radius: 12px;
-  min-height: 52px;
+  min-height: 44px;
   font-weight: 600;
   font-size: 14px;
 }
@@ -1551,7 +1715,7 @@ const applyExample = () => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-block: 10px;
+  margin-block: var(--site-stack-gap);
 }
 .calc-category-chip,
 .calc-dd-badge,
@@ -1652,7 +1816,7 @@ const applyExample = () => {
 .calc-inline-hint {
   background: var(--soft);
   border-radius: 20px;
-  padding: 20px;
+  padding: var(--site-card-pad);
 }
 .calc-result-empty {
   display: flex;
@@ -1660,7 +1824,7 @@ const applyExample = () => {
   gap: 14px;
   text-align: center;
   align-items: center;
-  padding-block: 36px;
+  padding-block: var(--site-card-pad);
 }
 .calc-result-empty strong {
   font: 700 22px/1.5 var(--font-heading-zh);
@@ -1672,18 +1836,18 @@ const applyExample = () => {
   max-width: 28em;
 }
 .cross {
-  width: min(75%, 245px);
+  width: min(65%, 190px);
   margin-bottom: 12px;
 }
 .readout {
   justify-content: flex-start;
-  gap: 22px;
+  gap: var(--site-grid-gap);
   margin-bottom: 12px;
 }
 .ring {
   position: relative;
   width: 36%;
-  max-width: 148px;
+  max-width: 118px;
   flex: none;
   container-type: inline-size;
 }
@@ -1721,7 +1885,6 @@ const applyExample = () => {
   padding: 14px 18px;
 }
 .calc-notice {
-  order: 2;
   color: var(--txt-muted);
 }
 .calc-notice strong {
@@ -1735,10 +1898,10 @@ const applyExample = () => {
 }
 .calc-res-card {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 16px 18px;
+  padding: var(--site-card-pad);
 }
 .calc-res-info {
   grid-column: 1;
@@ -1786,18 +1949,18 @@ const applyExample = () => {
 </style>
 <style scoped>
 .tips {
-  margin-top: 16px;
-  padding-top: 26px;
+  margin-top: 0;
+  padding-top: var(--site-section-space);
   border-top: 1px solid var(--bd);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: var(--site-grid-gap);
 }
 .tips h2 {
   grid-column: 1/-1;
 }
 .tips > div {
-  padding: 20px;
+  padding: var(--site-card-pad);
   background: var(--soft);
   border-radius: 18px;
 }
@@ -1859,7 +2022,7 @@ const applyExample = () => {
 <style scoped>
 @media (max-width: 767px) {
   .lab {
-    gap: 14px;
+    gap: var(--site-stack-gap);
   }
   .lab-head .btn-app {
     padding-inline: 12px;
@@ -1947,8 +2110,20 @@ const applyExample = () => {
 </style>
 <style scoped>
 @media (max-width: 375px) {
-  .calc-dd-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .lab .calc-dd-item.selected:has(.calc-dd-flags) {
+    grid-column: 1/-1;
+  }
+  .lab .calc-category-chip {
+    padding-inline: 4px;
+  }
+  .lab .calc-gene-category-list {
+    gap: 2px;
+  }
+  .lab .lab-head {
+    gap: 4px;
+  }
+  .lab .lab-head .btn-app {
+    padding-inline: 8px;
   }
   .calc-role-switch {
     min-width: 130px;

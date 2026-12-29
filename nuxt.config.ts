@@ -17,15 +17,25 @@ import { serializeJsonLd } from './utils/structured-data'
 import { tresProductionDevtools } from './utils/tres-production-devtools.mjs'
 import { threeRendererLifetime } from './utils/three-renderer-lifetime.mjs'
 const crawlRestrictions = [
-  '/api/auth/', '/api/auctions/', '/api/cron/', '/api/telemetry',
-  '/api/hospital-place-search', '/auction-management', '/shop/curate'
+  '/api/auth/',
+  '/api/auctions/',
+  '/api/cron/',
+  '/api/telemetry',
+  '/api/hospital-place-search',
+  '/auction-management',
+  '/shop/curate'
 ]
-const privatePage = { headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' } }
+const privatePage = {
+  headers: { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' }
+}
 const offlineRevision = createHash('sha256')
   .update(readFileSync(fileURLToPath(new URL('./public/offline.html', import.meta.url))))
   .digest('hex')
 const localUtilsDir = fileURLToPath(new URL('./utils/', import.meta.url)).replaceAll('\\', '/')
 const projectDir = fileURLToPath(new URL('.', import.meta.url))
+// Keep local build and review trees outside this project's file watchers.
+const localTrees = ['.scratch', '.npm-cache', '.nuxt-*-check', '.output']
+const localWatchPaths = localTrees.map((dir) => resolve(projectDir, dir).replaceAll('\\', '/'))
 const buildDir = process.env.GENCKO_BUILD_DIR || '.nuxt'
 const gaId = process.env.NUXT_PUBLIC_GA_ID || 'G-93T0C2KMEZ'
 const enableGa =
@@ -55,12 +65,13 @@ export default defineNuxtConfig({
         'components/cabinet/CabinetWorkspace.vue'
       ])
       for (const chunk of Object.values(manifest)) {
-        if (chunk.dynamicImports) chunk.dynamicImports = chunk.dynamicImports.filter(id => !deferred.has(id))
+        if (chunk.dynamicImports)
+          chunk.dynamicImports = chunk.dynamicImports.filter((id) => !deferred.has(id))
       }
     }
   },
   // 測試截圖、追蹤與獨立建置不是網站原始碼，避免寫入時觸發整頁重載。
-  ignore: ['output/**', 'test-results/**'],
+  ignore: ['output/**', 'test-results/**', ...localTrees.flatMap((dir) => [dir, dir + '/**'])],
 
   // 注意：不要在這裡用 routeRules 對 `/` 做 redirect，
   // 會影響 Nuxt 內部導覽。
@@ -112,7 +123,7 @@ export default defineNuxtConfig({
     // 開發模式的同一 CSS 網址會依 Accept 回傳樣式或 JS 模組，快取必須分開。
     server: {
       headers: { Vary: 'Origin, Accept' },
-      watch: { ignored: ['**/output/**', '**/test-results/**'] }
+      watch: { ignored: ['**/output/**', '**/test-results/**', ...localWatchPaths] }
     },
     resolve: {
       alias: {
@@ -133,9 +144,16 @@ export default defineNuxtConfig({
     // 保留既有版型的元件名稱，對應新版 @vite-pwa/nuxt 的安裝清單元件。
     function registerPwaManifestAlias(_options, nuxt) {
       nuxt.hook('components:extend', (components) => {
-        const manifest = components.find(component => component.pascalName === 'NuxtPwaManifest')
-        if (manifest && !components.some(component => component.pascalName === 'VitePwaManifest')) {
-          components.push({ ...manifest, pascalName: 'VitePwaManifest', kebabName: 'vite-pwa-manifest' })
+        const manifest = components.find((component) => component.pascalName === 'NuxtPwaManifest')
+        if (
+          manifest &&
+          !components.some((component) => component.pascalName === 'VitePwaManifest')
+        ) {
+          components.push({
+            ...manifest,
+            pascalName: 'VitePwaManifest',
+            kebabName: 'vite-pwa-manifest'
+          })
         }
       })
     },
@@ -239,7 +257,9 @@ export default defineNuxtConfig({
       manifestTransforms: [
         (entries) => ({
           manifest: entries.filter(({ url }) =>
-            /^(?:pwa\/(?:icon-192\.png|nav-logo\.webp)|theme-init\.js|offline\.html|manifest\.webmanifest)$/.test(url.replace(/^\//, ''))
+            /^(?:pwa\/(?:icon-192\.png|nav-logo\.webp)|theme-init\.js|offline\.html|manifest\.webmanifest)$/.test(
+              url.replace(/^\//, '')
+            )
           )
         })
       ],
@@ -352,8 +372,14 @@ export default defineNuxtConfig({
       },
       {
         userAgent: [
-          'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User',
-          'Claude-SearchBot', 'Claude-User', 'ClaudeBot', 'Google-Extended'
+          'OAI-SearchBot',
+          'ChatGPT-User',
+          'PerplexityBot',
+          'Perplexity-User',
+          'Claude-SearchBot',
+          'Claude-User',
+          'ClaudeBot',
+          'Google-Extended'
         ],
         allow: ['/'],
         disallow: crawlRestrictions
@@ -392,14 +418,19 @@ export default defineNuxtConfig({
     compressPublicAssets: true,
     rollupConfig: {
       maxParallelFileOps: process.platform === 'win32' ? 1 : undefined,
-      plugins: [{
-        name: 'nuxt-windows-prerender-driver',
-        resolveId(id: string) {
-          // Windows 的 Nuxt 使用 file URL，轉為 Rollup 可封裝的本機路徑。
-          if (id.startsWith('file:') && id.endsWith('/nitro-server/dist/runtime/utils/cache-driver.mjs'))
-            return fileURLToPath(id).replaceAll('\\', '/')
+      plugins: [
+        {
+          name: 'nuxt-windows-prerender-driver',
+          resolveId(id: string) {
+            // Windows 的 Nuxt 使用 file URL，轉為 Rollup 可封裝的本機路徑。
+            if (
+              id.startsWith('file:') &&
+              id.endsWith('/nitro-server/dist/runtime/utils/cache-driver.mjs')
+            )
+              return fileURLToPath(id).replaceAll('\\', '/')
+          }
         }
-      }]
+      ]
     },
     // 將 HTML 清理套件及解析器一併打包，避免正式環境以 CommonJS 載入 ESM 而回傳 500。
     // Keep Nuxt's Unhead/Hookable versions together instead of flattening v2/v3 dependencies.
@@ -408,7 +439,11 @@ export default defineNuxtConfig({
       // produce relative imports that resolve outside the project in the dev server.
       inline: [
         (id: string) => id.replaceAll('\\', '/').startsWith(localUtilsDir),
-        'sanitize-html', 'htmlparser2', 'unhead', '@unhead/vue', 'hookable'
+        'sanitize-html',
+        'htmlparser2',
+        'unhead',
+        '@unhead/vue',
+        'hookable'
       ]
     },
     prerender: {

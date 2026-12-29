@@ -30,7 +30,7 @@ const formatProductPrice = (amount) =>
   amount == null || amount === '' || !Number.isFinite(Number(amount))
     ? '售價未登錄'
     : `NT$ ${Number(amount).toLocaleString('zh-TW')}`
-const { catalogReturn, returnToCatalog } = useCatalogReturn()
+const { catalogReturn, returnToCatalog, compareTarget } = useCatalogReturn()
 const store = useMainStore()
 const track = useAnalytics()
 const supabase = useSupabaseClient()
@@ -635,10 +635,17 @@ const generatePromo = async () => {
 const closePromo = () => promoModal.close()
 
 useContentResponse(currentProduct, pending, productError, productRequest)
+
+// 正反向鍵盤移動時，讓整個操作項避開固定導覽。
+function revealProductFocus({ target }) {
+  if (target instanceof HTMLElement && target.matches(':focus-visible')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
 </script>
 
 <template>
-  <div class="site-document-page product-root-container">
+  <div class="site-document-page product-root-container" @focusin="revealProductFocus">
     <div class="product-page-wrapper">
       <div
         v-if="isHydrated && (pending || siteSettingsPending)"
@@ -695,45 +702,54 @@ useContentResponse(currentProduct, pending, productError, productRequest)
             <span aria-hidden="true">/</span>
             <span>{{ productModules.identity.id }}</span>
           </nav>
+          <span
+            v-if="productModules.visuals.list.length > 1"
+            class="photo-position"
+            aria-live="polite"
+          >
+            照片 {{ selectedPhotoIndex + 1 }} / {{ productModules.visuals.list.length }}
+          </span>
         </div>
 
         <div class="prod-layout specimen-layout">
-          <div class="prod-img-box portraits">
-            <div v-if="productModules.transaction.status === 'Sold'" class="sold-stamp">
-              SOLD OUT
-            </div>
-            <div class="prod-img-link" v-if="activePhoto && !photoFailed">
-              <PhotoLens :src="getCleanUrl(activePhoto, 1600)" fit="contain">
-                <img
-                  :key="activePhoto + ':' + responsivePhoto + ':' + directPhoto"
-                  ref="mainPhotoRef"
-                  :src="
-                    directPhoto
-                      ? getDirectImageUrl(getCleanUrl(activePhoto))
-                      : getCleanUrl(activePhoto)
-                  "
-                  :srcset="responsivePhoto ? getImageSrcset(activePhoto) : undefined"
-                  sizes="(max-width: 767px) calc(100vw - 24px), 55vw"
-                  :alt="`${productModules.identity.morph}（${productModules.identity.id}）`"
-                  @error="onMainPhotoError($event.target)"
-                  @load="$event.target === mainPhotoRef && clearPhotoDeadline()"
-                  class="prod-main-img"
-                  loading="eager"
-                  :fetchpriority="selectedPhotoIndex === 0 ? 'high' : 'auto'"
-                  decoding="async"
-                />
-              </PhotoLens>
-            </div>
-            <div v-else class="product-photo-fallback">
-              {{ photoFailed ? '照片載入失敗' : '尚無照片' }}
-              <button
-                v-if="photoFailed"
-                type="button"
-                class="btn-app btn-app--secondary btn-app--sm"
-                @click="retryMainPhoto"
-              >
-                重試照片
-              </button>
+          <div class="portraits">
+            <div class="prod-img-box">
+              <div v-if="productModules.transaction.status === 'Sold'" class="sold-stamp">
+                SOLD OUT
+              </div>
+              <div class="prod-img-link" v-if="activePhoto && !photoFailed">
+                <PhotoLens :src="getCleanUrl(activePhoto, 1600)" fit="contain">
+                  <img
+                    :key="activePhoto + ':' + responsivePhoto + ':' + directPhoto"
+                    ref="mainPhotoRef"
+                    :src="
+                      directPhoto
+                        ? getDirectImageUrl(getCleanUrl(activePhoto))
+                        : getCleanUrl(activePhoto)
+                    "
+                    :srcset="responsivePhoto ? getImageSrcset(activePhoto) : undefined"
+                    sizes="(max-width: 767px) calc(100vw - 32px), 48vw"
+                    :alt="`${productModules.identity.morph}（${productModules.identity.id}）`"
+                    @error="onMainPhotoError($event.target)"
+                    @load="$event.target === mainPhotoRef && clearPhotoDeadline()"
+                    class="prod-main-img"
+                    loading="eager"
+                    :fetchpriority="selectedPhotoIndex === 0 ? 'high' : 'auto'"
+                    decoding="async"
+                  />
+                </PhotoLens>
+              </div>
+              <div v-else class="product-photo-fallback">
+                {{ photoFailed ? '照片載入失敗' : '尚無照片' }}
+                <button
+                  v-if="photoFailed"
+                  type="button"
+                  class="btn-app btn-app--secondary btn-app--sm"
+                  @click="retryMainPhoto"
+                >
+                  重試照片
+                </button>
+              </div>
             </div>
             <div
               v-if="productModules.visuals.list.length > 1"
@@ -761,90 +777,49 @@ useContentResponse(currentProduct, pending, productError, productRequest)
             </div>
           </div>
           <div class="prod-info-box dossier">
-            <header class="prod-header">
-              <span class="prod-id">
-                {{ currentProduct.Species }}　/　{{ productModules.identity.id }}
-              </span>
-              <h1 class="prod-title">{{ productModules.identity.morph }}</h1>
-            </header>
-            <div class="prod-price-area">
-              <template v-if="productModules.transaction.status === 'Sold'">
-                <div class="price">
-                  {{
-                    productModules.transaction.price == null ||
-                    productModules.transaction.price === ''
-                      ? '售價未登錄'
-                      : `NT$ ${productModules.transaction.price}`
-                  }}
-                </div>
-                <span class="status-badge s-sold">已售出</span>
-              </template>
-              <template v-else-if="productModules.transaction.status === 'Auction'">
-                <span class="status-badge s-auction">
-                  {{ matchedAuctionId ? '競標中' : '場次待確認' }}
+            <div class="specimen-heading">
+              <header class="prod-header">
+                <span class="prod-id">
+                  {{ currentProduct.Species }}　/　{{ productModules.identity.id }}
                 </span>
-              </template>
-              <template v-else-if="productModules.transaction.status === 'Reserved'">
-                <span class="status-badge">已預訂</span>
-              </template>
-              <template v-else-if="productModules.transaction.status === 'SelfKeep'">
-                <span class="status-badge s-nfs">非賣（自留）</span>
-              </template>
-              <template v-else>
-                <div v-if="isFeaturedAnimal(currentProduct)" class="price">
-                  {{ FEATURED_ANIMAL_PRICE_TEXT }}
-                </div>
-                <div v-else-if="store.isExhibitionMode" class="price exhibition-price">
-                  {{ store.exhibitionNote }}
-                </div>
-                <div v-else class="price">
-                  {{ formatProductPrice(productModules.transaction.price) }}
-                </div>
-              </template>
-            </div>
-            <section class="specimen-description" aria-label="個體資料">
-              <h2 class="sr-only">個體資料</h2>
-              <dl class="record-facts">
-                <div>
-                  <dt>物種</dt>
-                  <dd>{{ currentProduct.Species }}</dd>
-                </div>
-                <div>
-                  <dt>性別</dt>
-                  <dd class="sex-val" :class="getSexCls(currentProduct)">
-                    {{ fmtSex(currentProduct) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>出生日期</dt>
-                  <dd class="birth-val">{{ productModules.identity.birth }}</dd>
-                </div>
-                <div>
-                  <dt>照片更新</dt>
-                  <dd>
-                    {{ productModules.identity.uploadedAt || '未登錄，購買前可索取最新影像' }}
-                  </dd>
-                </div>
-              </dl>
-              <div v-if="productModules.identity.genes.length" class="gene-tag-row">
-                <strong>基因</strong>
-                <template v-for="g in productModules.identity.genes" :key="g">
-                  <NuxtLink
-                    no-prefetch
-                    v-if="geneReferenceLink(g, currentProduct.Species)"
-                    :to="geneReferenceLink(g, currentProduct.Species)"
-                    class="gene-pill ui-press ui-compact"
-                  >
-                    {{ g }}
-                  </NuxtLink>
-                  <span v-else class="gene-pill">{{ g }}</span>
+                <h1 class="prod-title">{{ productModules.identity.morph }}</h1>
+              </header>
+              <div class="prod-price-area">
+                <template v-if="productModules.transaction.status === 'Sold'">
+                  <div class="price">
+                    {{
+                      productModules.transaction.price == null ||
+                      productModules.transaction.price === ''
+                        ? '售價未登錄'
+                        : `NT$ ${productModules.transaction.price}`
+                    }}
+                  </div>
+                  <span class="status-badge s-sold">已售出</span>
+                </template>
+                <template v-else-if="productModules.transaction.status === 'Auction'">
+                  <span class="status-badge s-auction">
+                    {{ matchedAuctionId ? '競標中' : '場次待確認' }}
+                  </span>
+                </template>
+                <template v-else-if="productModules.transaction.status === 'Reserved'">
+                  <span class="status-badge">已預訂</span>
+                </template>
+                <template v-else-if="productModules.transaction.status === 'SelfKeep'">
+                  <span class="status-badge s-nfs">非賣（自留）</span>
+                </template>
+                <template v-else>
+                  <div v-if="isFeaturedAnimal(currentProduct)" class="price">
+                    {{ FEATURED_ANIMAL_PRICE_TEXT }}
+                  </div>
+                  <div v-else-if="store.isExhibitionMode" class="price exhibition-price">
+                    {{ store.exhibitionNote }}
+                  </div>
+                  <div v-else class="price">
+                    {{ formatProductPrice(productModules.transaction.price) }}
+                  </div>
                 </template>
               </div>
-              <p v-if="productModules.identity.note" class="prod-note">
-                {{ productModules.identity.note }}
-              </p>
-            </section>
-            <p class="prod-identity-notice">{{ productModules.expectations.notice }}</p>
+            </div>
             <div class="prod-actions">
               <p v-if="shareStatus" role="status">{{ shareStatus }}</p>
               <input
@@ -904,9 +879,60 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                   {{ isWishlisted ? '已收藏' : '收藏' }}
                 </button>
               </div>
-              <NuxtLink v-if="isCompared" class="btn-app btn-app--text" no-prefetch to="/compare">
+              <NuxtLink
+                v-if="isCompared"
+                class="btn-app btn-app--text"
+                no-prefetch
+                :to="compareTarget"
+              >
                 查看比較（{{ store.compareList.length }} / 3） →
               </NuxtLink>
+            </div>
+            <section class="specimen-description" aria-label="個體資料">
+              <h2 class="sr-only">個體資料</h2>
+              <dl class="record-facts">
+                <div>
+                  <dt>物種</dt>
+                  <dd>{{ currentProduct.Species }}</dd>
+                </div>
+                <div>
+                  <dt>性別</dt>
+                  <dd class="sex-val" :class="getSexCls(currentProduct)">
+                    {{ fmtSex(currentProduct) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>出生日期</dt>
+                  <dd class="birth-val">{{ productModules.identity.birth }}</dd>
+                </div>
+                <div>
+                  <dt>照片更新</dt>
+                  <dd>
+                    {{ productModules.identity.uploadedAt || '未登錄，購買前可索取最新影像' }}
+                  </dd>
+                </div>
+              </dl>
+              <div v-if="productModules.identity.genes.length" class="gene-tag-row">
+                <strong>基因</strong>
+                <template v-for="g in productModules.identity.genes" :key="g">
+                  <NuxtLink
+                    no-prefetch
+                    v-if="geneReferenceLink(g, currentProduct.Species)"
+                    :to="geneReferenceLink(g, currentProduct.Species)"
+                    class="gene-pill ui-press ui-compact"
+                  >
+                    {{ g }}
+                  </NuxtLink>
+                  <span v-else class="gene-pill">{{ g }}</span>
+                </template>
+              </div>
+              <h2 v-if="productModules.identity.note" class="note-heading">個體說明</h2>
+              <p v-if="productModules.identity.note" class="prod-note">
+                {{ productModules.identity.note }}
+              </p>
+            </section>
+            <p class="prod-identity-notice">{{ productModules.expectations.notice }}</p>
+            <div class="product-utilities">
               <details data-disclosure class="specimen-tools">
                 <summary>
                   分享與更多
@@ -942,29 +968,29 @@ useContentResponse(currentProduct, pending, productError, productRequest)
                 {{ inquiryCopyStatus }}
               </p>
             </div>
+            <aside
+              v-if="productModules.transaction.status === 'ForSale'"
+              class="specimen-purchase-summary"
+              aria-label="個體購買與收件提醒"
+            >
+              <div>
+                <span class="micro">01　/　確認個體</span>
+                <p>
+                  <strong>本次詢問個體 {{ productModules.identity.id }}</strong>
+                  。 請先核對目前狀態及此個體的基因、性別紀錄，可向官方 LINE 索取最新影像。
+                </p>
+              </div>
+              <div>
+                <span class="micro">02　/　準備收件</span>
+                <p>{{ PURCHASE_POLICY.preparation }}</p>
+              </div>
+              <a :href="purchaseRuleHref('unboxing')" class="btn-app btn-app--secondary">
+                查看開箱與售後規定 →
+              </a>
+            </aside>
           </div>
         </div>
         <StudioRecords v-if="currentProduct" :item="currentProduct" />
-        <aside
-          v-if="productModules.transaction.status === 'ForSale'"
-          class="specimen-purchase-summary"
-          aria-label="個體購買與收件提醒"
-        >
-          <div>
-            <span class="micro">01　/　確認個體</span>
-            <p>
-              <strong>本次詢問個體 {{ productModules.identity.id }}</strong>
-              。 請先核對目前狀態及此個體的基因、性別紀錄，可向官方 LINE 索取最新影像。
-            </p>
-          </div>
-          <div>
-            <span class="micro">02　/　準備收件</span>
-            <p>{{ PURCHASE_POLICY.preparation }}</p>
-          </div>
-          <a :href="purchaseRuleHref('unboxing')" class="btn-app btn-app--secondary">
-            查看開箱與售後規定 →
-          </a>
-        </aside>
         <section v-if="relatedProducts.length > 0" class="related-section">
           <div class="more-head">
             <div>
@@ -1071,6 +1097,16 @@ useContentResponse(currentProduct, pending, productError, productRequest)
 </template>
 
 <style scoped>
+.product-root-container :focus-visible {
+  scroll-margin-block: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px)
+    12px;
+}
+@media (max-width: 767px) {
+  .product-root-container :focus-visible {
+    scroll-margin-block: 12px calc(var(--mobile-nav-height, 62px) + 12px);
+  }
+}
+
 .product-gallery-thumbs {
   display: flex;
   gap: 8px;
@@ -1099,7 +1135,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
   object-fit: contain;
 }
 .product-root-container {
-  padding-bottom: 40px;
+  padding-bottom: 20px;
 }
 .product-photo-fallback {
   display: flex;
@@ -1109,6 +1145,7 @@ useContentResponse(currentProduct, pending, productError, productRequest)
   gap: 12px;
   aspect-ratio: 1;
   width: 100%;
+  max-height: 40svh;
   background: var(--card-bg);
   color: var(--txt-muted);
   font-size: 13px;
@@ -1175,7 +1212,7 @@ dialog.promo-modal-overlay {
   flex-wrap: wrap;
 }
 .specimen-breadcrumb {
-  padding: 8px 0;
+  padding: 0;
   font-size: 14px;
   color: var(--txt-muted);
 }
@@ -1186,28 +1223,53 @@ dialog.promo-modal-overlay {
   align-items: center;
   min-height: 44px;
 }
+.prod-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  margin-bottom: 6px;
+}
+.specimen-breadcrumb {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.photo-position {
+  color: var(--txt-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .product-root-container .prod-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-  gap: clamp(24px, 4vw, 88px);
+  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(20px, 2.25vw, 44px);
   align-items: start;
 }
 #main-content .prod-layout .portraits {
   display: flex;
   flex-direction: row-reverse;
   align-items: start;
-  border: 0;
-  gap: 14px;
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
-  overflow: visible;
-  position: relative;
+  justify-content: center;
   min-width: 0;
+}
+/* 主圖與縮圖各自計算尺寸，讓短螢幕的寬高一起受限。 */
+#main-content .portraits .prod-img-box {
+  flex: 0 1 auto;
+  width: min(100%, clamp(360px, 72svh, 860px));
+  aspect-ratio: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--soft);
+  box-shadow: none;
+}
+#main-content .portraits .prod-img-box:has(.product-photo-fallback) {
+  max-width: 40svh;
 }
 .prod-img-link,
 .product-photo-fallback {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   border-radius: 22px;
@@ -1223,7 +1285,8 @@ dialog.promo-modal-overlay {
 .product-gallery-thumbs {
   flex-direction: column;
   padding: 3px;
-  max-height: 60vh;
+  max-height: 70svh;
+  overflow-y: auto;
   gap: 12px;
 }
 .product-gallery-thumbs button {
@@ -1248,11 +1311,19 @@ dialog.promo-modal-overlay {
 }
 .dossier {
   min-width: 0;
-  padding: 4px 0;
+  padding: 0;
   background: none;
   overflow-wrap: anywhere;
 }
+.specimen-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+}
 .prod-header {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1265,13 +1336,15 @@ dialog.promo-modal-overlay {
   color: var(--pri);
 }
 #main-content .dossier h1.prod-title {
-  margin: 10px 0 !important;
-  font-size: clamp(30px, 3vw, 60px) !important;
-  line-height: 1.25 !important;
+  margin: 4px 0 !important;
+  font-size: var(--site-page-title-size) !important;
+  line-height: var(--site-page-title-line) !important;
   color: var(--txt);
 }
 .prod-price-area {
-  margin: 0 0 18px;
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--pri);
   font-size: clamp(21px, 1.9vw, 32px);
   font-weight: 700;
@@ -1280,8 +1353,8 @@ dialog.promo-modal-overlay {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
-  gap: 18px;
-  padding: 20px;
+  gap: 10px 16px;
+  padding: var(--site-card-pad);
   background: var(--soft);
   border-radius: 18px;
 }
@@ -1298,14 +1371,15 @@ dialog.promo-modal-overlay {
   font-weight: 600;
 }
 .gene-tag-row {
-  margin-top: 16px;
-  gap: 8px;
+  margin-top: 10px;
+  gap: 6px;
   font-size: 14px;
 }
 .gene-pill {
   display: inline-flex;
   align-items: center;
-  min-height: 38px;
+  min-height: 44px;
+  max-width: 100%;
   padding: 6px 14px;
   background: var(--soft);
   border-radius: 22px;
@@ -1317,19 +1391,24 @@ a.gene-pill:after {
   margin-left: 6px;
   color: var(--pri);
 }
+.note-heading {
+  margin: 10px 0 4px;
+  font: 650 16px/1.4 var(--font-body-zh);
+}
 .prod-note {
   white-space: pre-line;
-  margin: 12px 0;
+  line-height: 1.6;
+  margin: 0;
 }
 .prod-identity-notice {
-  margin: 12px 0 18px;
+  margin: 8px 0;
   line-height: 1.6;
 }
 .prod-actions {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 12px;
-  margin: 0;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+  margin: 12px 0;
 }
 .prod-actions > :not(.btn-buy-lg, .action-sub-buttons) {
   grid-column: 1/-1;
@@ -1338,8 +1417,7 @@ a.gene-pill:after {
 }
 .action-sub-buttons {
   flex-wrap: nowrap;
-}
-.action-sub-buttons {
+  gap: 8px;
   grid-column: 2;
 }
 .action-sub-buttons:first-child {
@@ -1370,21 +1448,29 @@ a.gene-pill:after {
 }
 .specimen-purchase-summary {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 3vw;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
   align-items: center;
   background: var(--soft);
-  border-radius: 22px;
-  padding: clamp(20px, 2.2vw, 44px);
-  margin: 30px 0;
+  border-radius: 14px;
+  padding: var(--site-card-pad);
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.specimen-purchase-summary a {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 44px;
 }
 .specimen-purchase-summary p {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   font-size: 15px;
-  line-height: 1.75;
+  line-height: 1.55;
 }
 .related-section {
-  margin-top: 36px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bd);
 }
 .more-head,
 .related-card-heading,
@@ -1398,8 +1484,8 @@ a.gene-pill:after {
 .related-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 28px 20px;
-  margin-top: 20px;
+  gap: 18px 16px;
+  margin-top: 12px;
 }
 .related-img-wrap {
   aspect-ratio: 1;
@@ -1415,7 +1501,7 @@ a.gene-pill:after {
   display: block;
 }
 .related-info {
-  padding: 12px 3px 0;
+  padding: 8px 2px 0;
   overflow-wrap: anywhere;
 }
 .kin span,
@@ -1426,7 +1512,7 @@ a.gene-pill:after {
 .related-card-heading {
   font-size: 19px;
   font-weight: 700;
-  margin: 6px 0;
+  margin: 3px 0;
   flex-wrap: nowrap;
 }
 .related-meta {
@@ -1451,11 +1537,19 @@ a.gene-pill:after {
   }
 }
 @media (min-width: 768px) and (pointer: fine) and (hover: hover) {
-  .related-card:hover img {
-    scale: 1.045;
+  @media (prefers-reduced-motion: no-preference) {
+    .related-card:hover img {
+      scale: 1.045;
+    }
   }
   .specimen-breadcrumb a:hover {
     color: var(--pri);
+  }
+}
+@media (min-width: 1101px) and (min-height: 680px) {
+  #main-content .prod-layout .portraits {
+    position: sticky;
+    top: calc(var(--site-nav-height, 64px) + 12px);
   }
 }
 @media (max-width: 1100px) {
@@ -1467,28 +1561,46 @@ a.gene-pill:after {
   }
   .product-gallery-thumbs {
     flex-direction: row;
+    max-height: none;
+    gap: 8px;
   }
   #main-content .prod-layout .portraits {
     flex-direction: column;
     align-items: stretch;
   }
-  .prod-img-link {
-    flex: auto;
+  #main-content .portraits .prod-img-box {
+    align-self: center;
   }
   .related-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .specimen-purchase-summary {
-    grid-template-columns: 1fr 1fr;
-  }
-  .specimen-purchase-summary a {
-    justify-self: start;
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 767px) {
   .product-root-container .prod-layout {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .specimen-breadcrumb {
+    gap: 6px;
+  }
+  .prod-topbar {
+    margin-bottom: 2px;
+  }
+  #main-content .portraits .prod-img-box {
+    width: min(100%, 42svh);
+  }
+  .specimen-heading {
+    gap: 4px 8px;
+  }
+  .prod-price-area {
+    font-size: 21px;
+  }
+  .prod-actions {
+    margin: 6px 0 10px;
+    gap: 6px;
   }
   .specimen-breadcrumb {
     padding: 0;
@@ -1499,27 +1611,24 @@ a.gene-pill:after {
     height: 56px;
     flex-basis: 56px;
   }
-  .product-gallery-thumbs {
-    gap: 8px;
-  }
+
   #main-content .prod-layout .portraits {
     gap: 6px;
   }
   .record-facts {
-    padding: 16px;
-    gap: 14px;
+    padding: 12px;
+    gap: 8px;
   }
   .record-facts dd {
     font-size: 15px;
   }
   .specimen-purchase-summary {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    margin: 22px 0;
+    gap: 10px;
+    margin-top: 10px;
   }
   .related-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 22px 12px;
+    gap: 14px 12px;
   }
   .related-meta,
   .kin {
@@ -1529,7 +1638,7 @@ a.gene-pill:after {
     font-size: 16px;
   }
   .related-card-arrow {
-    display: none;
+    font-size: 14px;
   }
   .kin {
     gap: 4px;

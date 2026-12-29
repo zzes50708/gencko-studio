@@ -16,6 +16,15 @@ const mobileCabinetDialog = mobileCabinetModal.dialog
 const mobileCabinetContent = ref<HTMLElement | null>(null)
 const mobileCabinetLaunch = ref<HTMLButtonElement | null>(null)
 let mobileClosePointer: { id: number; x: number; y: number } | null = null
+// 配置面板與頁面各自捲動，鍵盤切換時需避開固定導覽和生成列。
+function revealControl(event: FocusEvent) {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  if (target.matches('button, a, input, textarea, select')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
+
 function closeMobileCabinet() {
   if (mobileCabinetModal.isOpen.value) void mobileCabinetModal.close()
 }
@@ -194,7 +203,10 @@ useHead({
   ],
   link: [{ rel: 'canonical', href: 'https://www.genckobreeding.com/merch' }],
   script: [
-    { type: 'application/ld+json', innerHTML: serializeJsonLd(getBreadcrumb(getBreadcrumbForPath('/merch'))) },
+    {
+      type: 'application/ld+json',
+      innerHTML: serializeJsonLd(getBreadcrumb(getBreadcrumbForPath('/merch')))
+    },
     {
       type: 'application/ld+json',
       innerHTML: JSON.stringify({
@@ -213,7 +225,7 @@ useHead({
 </script>
 
 <template>
-  <div class="site-document-page cabinet-page">
+  <div class="site-document-page cabinet-page" @focusin="revealControl">
     <header class="cabinet-hero">
       <div>
         <span class="eyebrow">GENCKO　/　HABITAT STUDIO</span>
@@ -545,12 +557,33 @@ useHead({
 .cabinet-page {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
-  --pad: clamp(18px, 2vw, 38px);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  --pad: var(--site-card-pad);
+  padding-block: var(--site-page-top-space) var(--site-section-space);
   color: var(--txt);
   line-height: 1.7;
   overflow-wrap: anywhere;
-  --gap: clamp(14px, 1.5vw, 28px);
+  --gap: var(--site-grid-gap);
+}
+.cabinet-page :deep(:is(a, button, input, textarea, select)) {
+  scroll-margin-block: 76px calc(var(--mobile-nav-height, 0px) + 10px);
+}
+.mobile-cabinet-dialog :deep(.is-configuring .workspace-options) {
+  scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+#main-content .cabinet-page > section {
+  margin-block: var(--site-section-space) 0 !important;
+  padding-block: 0 !important;
+}
+#main-content .cabinet-page > .cabinet-price-reference {
+  padding-block: var(--pad) !important;
+}
+.cabinet-section-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#main-content .cabinet-page .cabinet-section-head h2 {
+  margin-block: 2px 6px !important;
 }
 .cabinet-page .eyebrow,
 .cabinet-section-head > span {
@@ -608,7 +641,7 @@ useHead({
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 12px;
+  gap: 2px 12px;
 }
 .cabinet-3d-slot > :not(.model-head, .plan-preview) {
   grid-column: 1/-1;
@@ -634,10 +667,10 @@ useHead({
   }
   .plan-preview {
     display: grid;
-    grid-template-columns: minmax(110px, 40%) 1fr;
+    grid-template-columns: minmax(82px, 32%) minmax(0, 1fr);
     align-items: center;
-    gap: 14px;
-    padding: 16px;
+    gap: 10px;
+    padding: var(--pad);
     background: var(--soft);
     border-radius: 20px;
     grid-column: 1/-1;
@@ -645,6 +678,8 @@ useHead({
   .plan-preview .model-stats {
     display: grid;
     justify-content: start;
+    gap: 2px;
+    line-height: 1.5;
   }
 }
 .drawing > svg {
@@ -774,7 +809,7 @@ useHead({
   font-variant-numeric: tabular-nums;
 }
 .standard-grid h3 {
-  margin: 12px 0 6px;
+  margin: 6px 0 3px;
   font-size: 20px;
 }
 .standard-grid p,
@@ -789,7 +824,7 @@ useHead({
 }
 .cabinet-price-reference {
   grid-template-columns: 1fr 2.3fr;
-  gap: 3vw;
+  gap: var(--site-grid-gap);
   margin-top: var(--gap);
   align-items: center;
 }
@@ -801,7 +836,7 @@ useHead({
   justify-content: space-between;
   gap: 4px;
   border-bottom: 1px solid var(--bd);
-  padding: 10px 0;
+  padding: 6px 0;
 }
 .cabinet-price-reference dd {
   margin: 0;
@@ -810,15 +845,15 @@ useHead({
 .planning,
 .cabinet-inquiry,
 .updates {
-  margin-top: clamp(24px, 3vw, 52px);
+  margin-top: var(--site-section-space);
 }
 .planning ol {
   list-style: none;
   padding: 0;
-  margin: 18px 0;
+  margin: 6px 0 10px;
 }
 .planning li {
-  padding: 16px 0 0;
+  padding: 9px 0 0;
   border-top: 2px solid var(--bd);
   position: relative;
 }
@@ -837,11 +872,11 @@ useHead({
   font-size: 18px;
 }
 .cabinet-inquiry-grid {
-  margin-top: 18px;
+  margin-top: var(--site-stack-gap);
 }
 .cabinet-fields {
   align-content: start;
-  gap: 18px;
+  gap: 12px;
 }
 .cabinet-fields label:last-child {
   grid-column: 1/-1;
@@ -864,7 +899,7 @@ useHead({
   resize: vertical;
 }
 .cabinet-fields textarea {
-  min-height: 145px;
+  min-height: 110px;
 }
 .cabinet-inquiry-summary textarea {
   height: 242px;
@@ -875,7 +910,7 @@ useHead({
 }
 .updates {
   border-top: 1px solid var(--bd);
-  padding-top: 22px;
+  padding-top: var(--site-section-space);
 }
 .updates strong {
   color: var(--txt);
@@ -892,6 +927,9 @@ useHead({
   }
 }
 @media (max-width: 767px) {
+  .cabinet-page :deep(:is(a, button, input, textarea, select)) {
+    scroll-margin-top: 8px;
+  }
   .cabinet-3d-slot,
   .cabinet-fields,
   .updates,
@@ -904,12 +942,18 @@ useHead({
   .cabinet-hero__actions > * {
     flex: auto;
   }
-  .standard-grid,
-  .planning ol {
-    gap: 12px;
-  }
   .standard-grid article {
-    padding: 14px;
+    padding: var(--pad);
+  }
+  .planning ol {
+    gap: 10px;
+  }
+  .cabinet-price-reference h3 {
+    margin-block: 0 4px;
+  }
+  .cabinet-inquiry-grid :is(input, textarea) {
+    padding: 10px;
+    margin-top: 3px;
   }
   .standard-grid h3,
   .planning b {
@@ -938,6 +982,35 @@ useHead({
   }
   #cabinet-inquiry {
     scroll-margin-top: 10px;
+  }
+}
+@media (max-width: 540px) {
+  .standard-grid,
+  .planning ol {
+    grid-template-columns: 1fr;
+  }
+  .standard-grid article {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
+  }
+  .standard-grid .guide-mark {
+    grid-row: span 2;
+  }
+  .standard-grid h3 {
+    margin: 0;
+  }
+  .planning li {
+    padding: 0 0 0 14px;
+    border-top: 0;
+    border-left: 2px solid var(--bd);
+  }
+  .planning li::before {
+    top: 8px;
+    left: -5px;
+  }
+  .planning b {
+    margin: 0;
   }
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

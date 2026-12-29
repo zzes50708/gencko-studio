@@ -70,11 +70,25 @@ useHead({
 
 const route = useRoute()
 const router = useRouter()
+const searchInput = ref<HTMLInputElement | null>(null)
 const searchQuery = ref('')
 const searchReady = ref(false)
 // 初始化與跨頁期間不接受即將被卸載的搜尋欄輸入。
 onMounted(() => {
   searchReady.value = true
+  // 從購買指南底部開啟分類時，從第一題開始閱讀。保留題目連結與歷史返回位置。
+  const entry = window.history.state
+  if (
+    entry?.back === '/buying-guide' &&
+    !entry.replaced &&
+    !entry.forward &&
+    route.query.category === 'purchase' &&
+    !route.query.question &&
+    !route.query.q &&
+    !route.hash
+  ) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
 })
 const searchAvailable = computed(
   () => searchReady.value && route.path === '/faq' && router.currentRoute.value.path === '/faq'
@@ -91,6 +105,19 @@ const orderedCategories = computed(() =>
 )
 
 const categoryLabel = (title: string) => title.replace(/^\S+\s+/u, '')
+function clearSearch() {
+  searchQuery.value = ''
+  searchInput.value?.focus()
+}
+
+// 整個分類可能高於視窗，聚焦面板時以其標題定位。
+function revealFocus(event: FocusEvent) {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  const anchor = target.matches('.faq-list') ? target.firstElementChild : target
+  anchor?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
+
 function quickSearch(word: string) {
   searchQuery.value = word
   activeIndex.value = null
@@ -100,18 +127,22 @@ const switchCategory = (id: string) => {
   activeIndex.value = null
 }
 
+// 快速切換時，直接讀取已完成的導覽，避免延後更新的頁面網址覆蓋下一次選擇。
+const currentQuery = computed(() => router.currentRoute.value.query)
+let pendingUpdate: ReturnType<typeof router.replace> | undefined
+
 // 使用 replace 記錄閱讀上下文，不為每次展開增加一筆歷史。
 watch(
-  () => [route.query.category, route.query.question, route.query.q],
+  () => [currentQuery.value.category, currentQuery.value.question, currentQuery.value.q],
   () => {
     if (route.path !== '/faq' || router.currentRoute.value.path !== '/faq') return
-    const category = route.query.category
+    const category = currentQuery.value.category
     activeCategory.value =
       typeof category === 'string' && FAQ_CATEGORIES.some((item) => item.id === category)
         ? category
         : 'gecko'
-    searchQuery.value = typeof route.query.q === 'string' ? route.query.q : ''
-    const question = route.query.question
+    searchQuery.value = typeof currentQuery.value.q === 'string' ? currentQuery.value.q : ''
+    const question = currentQuery.value.question
     activeIndex.value =
       typeof question === 'string' &&
       FAQ_CATEGORIES.some((item) =>
@@ -128,18 +159,24 @@ watch([activeCategory, activeIndex, searchQuery], () => {
   if (!import.meta.client || route.path !== '/faq' || router.currentRoute.value.path !== '/faq')
     return
   const query = {
-    ...route.query,
+    ...currentQuery.value,
     category: activeCategory.value,
     question: activeIndex.value || undefined,
     q: searchQuery.value || undefined
   }
   if (
-    route.query.category === query.category &&
-    (route.query.question || undefined) === query.question &&
-    (route.query.q || undefined) === query.q
+    !pendingUpdate &&
+    currentQuery.value.category === query.category &&
+    (currentQuery.value.question || undefined) === query.question &&
+    (currentQuery.value.q || undefined) === query.q
   )
     return
-  router.replace({ query })
+  // 若前一次導覽仍在進行，即使回到原分類也要取消過期的導覽。
+  const update = router.replace({ query })
+  pendingUpdate = update
+  update.finally(() => {
+    if (pendingUpdate === update) pendingUpdate = undefined
+  })
 })
 const searching = computed(() => Boolean(searchQuery.value.trim()))
 const visibleQuestions = (category: (typeof FAQ_CATEGORIES)[number]) => {
@@ -181,7 +218,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 </script>
 
 <template>
-  <div class="site-document-page faq-page-wrapper">
+  <div class="site-document-page faq-page-wrapper" @focusin="revealFocus">
     <header class="faq-mast">
       <div>
         <p class="rubric">GENCKO　/　FAQ</p>
@@ -204,6 +241,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
           <label class="sr-only" for="faq-search-input">搜尋所有常見問題</label>
           <input
             id="faq-search-input"
+            ref="searchInput"
             v-model="searchQuery"
             :disabled="!searchAvailable"
             :aria-busy="!searchAvailable"
@@ -216,7 +254,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
             type="button"
             class="btn-app btn-app--text btn-app--sm"
             :disabled="!searchAvailable"
-            @click="searchQuery = ''"
+            @click="clearSearch"
           >
             清除搜尋
           </button>
@@ -288,7 +326,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
       <div class="answers">
         <div v-if="searching && !resultCount" class="faq-no-results">
           <h2>沒有符合的問題，請試試其他關鍵字。</h2>
-          <button class="btn-app btn-app--secondary" type="button" @click="searchQuery = ''">
+          <button class="btn-app btn-app--secondary" type="button" @click="clearSearch">
             回到分類
           </button>
         </div>
@@ -386,22 +424,21 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 .faq-page-wrapper {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
-  --pad: clamp(18px, 2vw, 38px);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-top: var(--site-page-top-space);
   color: var(--txt);
   line-height: 1.7;
   overflow-wrap: anywhere;
-  --rail: clamp(268px, 25vw, 460px);
+  --rail: clamp(252px, 23vw, 390px);
 }
 .faq-mast,
 .library {
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr);
-  gap: 4vw;
+  gap: clamp(18px, 2.5vw, 40px);
 }
 .faq-mast {
-  align-items: center;
-  margin-bottom: 24px;
+  align-items: start;
+  margin-bottom: var(--site-section-space);
 }
 .rubric,
 .num {
@@ -411,8 +448,25 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   margin: 0;
 }
 .faq-mast h1 {
-  margin: 4px 0 !important;
-  line-height: 1.25 !important;
+  min-height: var(--site-page-heading-height);
+  display: flex;
+  align-items: center;
+}
+.faq-page-wrapper :is(button, input, a, h2),
+.faq-a :deep(a) {
+  scroll-margin-block: calc(var(--site-nav-height, 64px) + 12px) 12px;
+}
+.faq-list:focus-visible {
+  outline: none;
+}
+.faq-list:focus-visible .faq-result-category,
+.faq-q:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: -2px;
+}
+.lookup,
+.answers {
+  min-width: 0;
 }
 .faq-search,
 .examples,
@@ -426,7 +480,8 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 .faq-search {
   border-radius: 18px;
   background: var(--soft);
-  padding: 5px 16px;
+  padding: 2px 14px;
+  min-width: 0;
   color: var(--txt-muted);
 }
 .faq-search:focus-within {
@@ -435,7 +490,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 .faq-search input {
   min-width: 0;
   flex: 1;
-  height: 48px;
+  height: 44px;
   font: inherit;
   font-size: 17px;
   border: none;
@@ -445,7 +500,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   padding: 0;
 }
 .examples {
-  margin-top: 8px;
+  margin-top: 6px;
   gap: 6px;
   flex-wrap: wrap;
 }
@@ -458,15 +513,15 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 }
 .index {
   position: sticky;
-  top: 88px;
+  top: calc(var(--site-nav-height, 64px) + 12px);
   align-self: start;
   min-width: 0;
 }
 .photo {
   border-radius: 22px;
   overflow: hidden;
-  aspect-ratio: 2/1;
-  margin-bottom: 14px;
+  aspect-ratio: 2.5;
+  margin-bottom: var(--site-grid-gap);
 }
 .photo img {
   width: 100%;
@@ -486,7 +541,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   background: none;
   border: 0;
   border-radius: 16px;
-  padding: 14px 18px;
+  padding: 9px var(--site-card-pad);
   min-height: 48px;
   color: var(--txt);
   font: inherit;
@@ -494,7 +549,10 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 }
 .cat-tab.active,
 .matches {
-  background: var(--soft);
+  background: var(--tint);
+}
+.cat-tab.active {
+  box-shadow: inset 3px 0 var(--pri);
 }
 .cat-tab-title {
   font-weight: 700;
@@ -512,7 +570,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   font-variant-numeric: tabular-nums;
 }
 .matches {
-  padding: 18px;
+  padding: var(--site-card-pad);
   flex-direction: column;
   align-items: start;
   border-radius: 18px;
@@ -523,16 +581,23 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   margin: 0;
 }
 .faq-page-wrapper h2 {
-  font: 700 clamp(21px, 1.8vw, 32px)/1.45 var(--font-heading-zh);
-  margin: 0 0 14px;
-  scroll-margin-top: 90px;
+  font: 700 clamp(19px, 1.55vw, 26px)/1.4 var(--font-heading-zh);
+  margin: 0 0 var(--site-stack-gap);
 }
 .faq-result-category {
   justify-content: space-between;
 }
 .faq-list {
   min-width: 0;
-  margin-bottom: 24px;
+  margin: 0;
+}
+.faq-list + .faq-list {
+  margin-top: var(--site-grid-gap);
+}
+.faq-no-results {
+  padding: var(--site-card-pad);
+  border-radius: 16px;
+  background: var(--soft);
 }
 #main-content .library .faq-item {
   box-shadow: none;
@@ -545,16 +610,16 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
 }
 .faq-q {
   display: grid;
-  grid-template-columns: 34px 1fr 22px;
+  grid-template-columns: 28px minmax(0, 1fr) 20px;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 64px;
+  min-height: 50px;
   border: none;
   background: transparent;
   text-align: left;
   font: 600 clamp(16px, 1.25vw, 21px)/1.5 var(--font-body-zh);
-  padding: 16px 0;
+  padding: 10px 12px;
   color: var(--txt);
   cursor: pointer;
 }
@@ -563,27 +628,30 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   overflow: hidden;
 }
 .faq-a {
-  line-height: 1.9;
-  padding: 0 36px 18px 46px;
+  line-height: 1.8;
+  padding: 10px 36px 12px 52px;
+  background: var(--soft);
+  color: var(--txt);
 }
 .faq-a :deep(a) {
   color: var(--lens-ink);
   text-decoration: underline;
 }
 .faq-body-inner > .btn-app {
-  margin: 0 0 18px 46px;
+  margin: 0 0 var(--site-stack-gap) 52px;
 }
 #main-content .library .faq-item.active .faq-q {
-  padding-inline: 12px;
-  border-radius: 14px 14px 0 0;
+  border-left: 0;
+  box-shadow: inset 3px 0 var(--pri);
+  border-radius: 12px 12px 0 0;
 }
 .faq-item.active .q-icon {
   transform: rotate(45deg);
 }
 .more {
   border-top: 1px solid var(--bd);
-  margin-top: 22px;
-  padding-top: 24px;
+  margin-top: var(--site-section-space);
+  padding-top: var(--site-section-pad);
 }
 #main-content .more .faq-route-map {
   display: grid;
@@ -595,17 +663,37 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   background: var(--soft);
   border: 0;
   border-radius: 16px;
-  padding: 18px;
+  padding: var(--site-card-pad);
   font-size: 17px;
   color: var(--txt);
   text-decoration: none;
   font-weight: 700;
 }
+@media (min-width: 1024px) {
+  .lookup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--site-grid-gap);
+    align-self: center;
+  }
+  .examples {
+    margin-top: 0;
+  }
+}
 @media (max-width: 850px) {
+  .faq-mast > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .cat-tab.active {
+    box-shadow: inset 0 -3px var(--pri);
+  }
   .faq-mast,
   .library {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: var(--site-stack-gap);
   }
   .index {
     position: static;
@@ -641,7 +729,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
     padding: 10px;
   }
   .faq-mast {
-    margin-bottom: 12px;
+    margin-bottom: var(--site-grid-gap);
   }
   #main-content .more .faq-route-map {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -650,14 +738,14 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   .faq-q {
     grid-template-columns: 22px 1fr 18px;
     gap: 7px;
-    min-height: 58px;
-    padding: 13px 0;
+    min-height: 48px;
+    padding: 9px 4px;
   }
   .faq-a {
-    padding: 0 0 15px 29px;
+    padding: 8px 10px;
   }
   .faq-body-inner > .btn-app {
-    margin-left: 24px;
+    margin-left: 8px;
   }
   .faq-search {
     padding-inline: 10px;
@@ -669,8 +757,14 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
     gap: 4px;
   }
   #main-content .more .faq-route-map a {
-    padding: 14px;
+    padding: var(--site-card-pad);
     font-size: 15px;
+  }
+}
+@media (max-width: 767px) {
+  .faq-page-wrapper :is(button, input, a, h2),
+  .faq-a :deep(a) {
+    scroll-margin-block: 12px calc(var(--mobile-nav-height, 64px) + 12px);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -688,7 +782,7 @@ const onCategoryKeydown = async (event: KeyboardEvent, index: number) => {
   .faq-q:hover .q-text {
     color: var(--lens-ink);
   }
-  .cat-tab:hover {
+  .cat-tab:not(.active):hover {
     background: var(--soft);
   }
 }

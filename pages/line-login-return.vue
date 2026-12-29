@@ -80,12 +80,9 @@ onMounted(() => {
   window.addEventListener('focus', checkExpiry)
   document.addEventListener('visibilitychange', checkExpiry)
 })
-watch(
-  [() => route.query.flow, () => route.query.status],
-  () => {
-    if (mounted) void load()
-  }
-)
+watch([() => route.query.flow, () => route.query.status], () => {
+  if (mounted) void load()
+})
 onBeforeUnmount(() => {
   mounted = false
   revision++
@@ -128,14 +125,20 @@ const heading = computed(() => {
   if (phase.value === 'retry') return '暫時無法取得接續碼'
   return '請返回原本的 Gencko App'
 })
+// 固定導覽和複製提示都要留在焦點範圍以外。
+function revealControl({ target }) {
+  if (target instanceof HTMLElement && target.matches(':focus-visible')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
 </script>
 
 <template>
   <section class="line-return" aria-labelledby="line-return-title">
     <div class="handoff">
-      <div class="instructions">
+      <div class="instructions" :aria-busy="checking" @focusin="revealControl">
         <p class="eyebrow">GENCKO　/　LINE LOGIN</p>
-        <h1 id="line-return-title">{{ heading }}</h1>
+        <h1 id="line-return-title" aria-live="polite">{{ heading }}</h1>
         <p v-if="checking" role="status">請稍候，正在確認這次登入。</p>
         <template v-else-if="restart">
           <p>
@@ -143,7 +146,11 @@ const heading = computed(() => {
               phase === 'expired' ? '為了保護帳號，這組接續碼已失效。' : '這次登入未完成。'
             }}請回到原本使用的 App 或瀏覽器，重新點選 LINE 登入。
           </p>
-          <NuxtLink no-prefetch to="/profile" class="btn-app btn-app--primary btn-app--md line-return__relogin">
+          <NuxtLink
+            no-prefetch
+            to="/profile"
+            class="btn-app btn-app--primary btn-app--md line-return__relogin"
+          >
             前往我的專區重新登入
           </NuxtLink>
         </template>
@@ -155,15 +162,19 @@ const heading = computed(() => {
         </template>
         <template v-else-if="transfer">
           <p>LINE 已完成授權。請複製接續碼，在原本的 App 完成登入。</p>
-          <button type="button" class="btn-app btn-app--primary" @click="copy">
-            複製登入接續碼
-          </button>
+          <div class="line-return__copy">
+            <button type="button" class="btn-app btn-app--primary" @click="copy">
+              複製登入接續碼
+            </button>
+            <TheToast :show="store.showToast" />
+          </div>
           <p v-if="copyMessage" role="status" class="feedback">{{ copyMessage }}</p>
           <label>
             手動複製
             <input
               class="line-return__code"
               aria-label="可手動複製的登入接續碼"
+              aria-describedby="line-return-safety"
               readonly
               :value="transfer"
             />
@@ -172,21 +183,7 @@ const heading = computed(() => {
       </div>
       <img src="/images/guide/hero-gecko.webp" alt="" />
     </div>
-    <ol v-if="!checking && phase === 'ready'">
-      <li>
-        <strong>複製接續碼</strong>
-        請於 4 分鐘內完成，逾時需重新登入。
-      </li>
-      <li>
-        <strong>回到 Gencko App</strong>
-        從手機桌面開啟剛才發起登入的 App。
-      </li>
-      <li>
-        <strong>貼上接續碼</strong>
-        在接續欄位貼上，按「完成登入」。
-      </li>
-    </ol>
-    <aside>
+    <aside id="line-return-safety">
       <svg
         width="22"
         height="22"
@@ -200,65 +197,103 @@ const heading = computed(() => {
       </svg>
       只接續你自己剛才發起的登入，不要把接續碼傳給任何人。
     </aside>
+    <ol v-if="!checking && phase === 'ready'" aria-label="接續登入步驟">
+      <li>
+        <strong>複製接續碼</strong>
+        請於 4 分鐘內完成，逾時需重新登入。
+      </li>
+      <li>
+        <strong>回到 Gencko App</strong>
+        從手機桌面開啟剛才發起登入的 App。
+      </li>
+      <li>
+        <strong>貼上接續碼</strong>
+        在接續欄位貼上，按「完成登入」。
+      </li>
+    </ol>
   </section>
 </template>
 
 <style scoped>
-.line-return {
+#main-content .line-return {
   width: 100%;
+  min-width: 0;
+  padding-block: 10px 16px;
   color: var(--txt);
-  line-height: 1.7;
-  --surface: #1d1b19;
-}
-:global(html.day-mode .line-return) {
-  --surface: #f5f4f2;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  --surface: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
+  --tint: color-mix(in srgb, var(--pri) 8%, var(--bg-dark));
 }
 .handoff {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  position: relative;
   overflow: hidden;
-  border-radius: 24px;
-  background: var(--surface);
+  border-radius: 20px;
+  background: linear-gradient(120deg, var(--tint), var(--surface));
 }
 .instructions {
   min-width: 0;
-  padding: clamp(24px, 3.5vw, 68px);
+  padding: clamp(18px, 1.75vw, 30px);
   align-self: center;
 }
 .eyebrow {
   font-weight: 750;
   font-size: 13px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   color: var(--pri);
   margin: 0;
 }
-h1 {
-  font: 900 var(--site-page-title-size, clamp(1.5rem, 3vw, 2.3rem))/1.12 var(--font-heading-zh);
-  margin: 8px 0;
-  text-wrap: balance;
-}
 p {
-  margin: 14px 0 22px;
+  margin: 6px 0 14px;
   color: var(--txt-muted);
   text-wrap: pretty;
 }
 img {
-  width: 100%;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 40%;
   height: 100%;
-  min-height: 320px;
-  max-height: 100%;
   object-fit: cover;
-  object-position: 68% 40%;
-  align-self: stretch;
+  object-position: 90% 40%;
+}
+/* 只有接續頁提供行內提示時，才隱藏同一訊息的浮動副本。 */
+:global(.cont:has(.line-return__copy) > .toast) {
+  display: none;
+}
+.line-return__copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.line-return__copy :deep(.toast) {
+  position: static;
+  transform: none;
+  padding: 6px 10px;
+  font-size: 14px;
+  gap: 4px;
+  box-shadow: none;
+}
+@media (max-width: 389px) {
+  .line-return__copy :deep(.toast) {
+    padding: 6px 4px;
+    font-size: 13px;
+  }
+  .line-return__copy :deep(.toast svg) {
+    width: 16px;
+  }
 }
 label,
 .feedback {
   display: block;
-  margin: 16px 0 0;
+  margin: 10px 0 0;
   font-size: 14px;
 }
 .feedback {
   color: var(--txt);
+  font-weight: 600;
 }
 input {
   width: 100%;
@@ -268,26 +303,45 @@ input {
   border: 1px solid var(--bd);
   border-radius: 10px;
   min-height: 46px;
-  margin-top: 6px;
-  padding: 0 14px;
+  margin-top: 4px;
+  padding: 0 12px;
   font: 16px monospace;
   color: inherit;
   user-select: all;
 }
+.instructions :is(a, button, input) {
+  scroll-margin-block: calc(var(--site-nav-height, 64px) + 12px) 164px;
+}
+aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--txt);
+  padding-block: 12px;
+  font-size: 14px;
+}
+svg {
+  flex: none;
+  color: var(--pri);
+}
 ol {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2vw;
-  margin: 24px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
   padding: 0;
   counter-reset: step;
 }
 li {
   counter-increment: step;
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  align-content: start;
+  padding: 12px 14px;
+  background: var(--surface);
+  border-radius: 14px;
   font-size: 14px;
   color: var(--txt-muted);
 }
@@ -297,24 +351,11 @@ li::before {
   color: var(--pri);
   font-weight: 700;
   font-size: 17px;
+  font-variant-numeric: tabular-nums;
 }
 strong {
   font-size: 17px;
   color: var(--txt);
-}
-aside {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--txt-muted);
-  border-top: 1px solid var(--bd);
-  padding-top: 16px;
-  margin-top: 20px;
-  font-size: 14px;
-}
-svg {
-  flex: none;
-  color: var(--pri);
 }
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   .handoff img {
@@ -328,34 +369,63 @@ svg {
   }
 }
 @media (max-width: 800px) {
-  .handoff {
-    grid-template-columns: 1fr;
-    border-radius: 18px;
+  #main-content .line-return {
+    padding-block: 0 10px;
   }
-  img {
-    grid-row: 1;
-    min-height: 0;
-    height: clamp(110px, 32vw, 190px);
-    object-position: 65% 36%;
+  .handoff {
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 16px;
   }
   .instructions {
-    padding: 20px;
+    padding: 12px 14px 14px;
+  }
+  img {
+    inset: 10px 14px auto auto;
+    width: clamp(68px, 22vw, 112px);
+    height: 38px;
+    border-radius: 10px;
+    object-position: 90% 35%;
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    margin-right: calc(clamp(68px, 22vw, 112px) + 6px);
+    font-size: 12px;
+    letter-spacing: 0.07em;
   }
   p {
     font-size: 15px;
-    margin: 12px 0 16px;
-  }
-  ol {
-    grid-template-columns: 1fr;
-    gap: 14px;
-    margin: 18px 0;
-  }
-  li {
-    grid-template-columns: 30px 1fr;
-    column-gap: 8px;
+    margin: 6px 0 10px;
   }
   aside {
-    align-items: flex-start;
+    align-items: start;
+    padding-block: 10px;
+  }
+  ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 2px 10px;
+    background: var(--surface);
+    border-radius: 14px;
+  }
+  li {
+    grid-template-columns: 24px minmax(0, 1fr);
+    column-gap: 6px;
+    padding: 8px 0;
+    background: none;
+    border-radius: 0;
+  }
+  li + li {
+    border-top: 1px solid var(--bd);
+  }
+  strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 767px) {
+  .instructions :is(a, button, input) {
+    scroll-margin-block: 12px calc(144px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>

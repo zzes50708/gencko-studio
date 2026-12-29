@@ -1,9 +1,26 @@
 <script setup lang="ts">
 import EditionSurface from '~/components/home/EditionSurface.vue'
 import { useHead } from '#imports'
-import { guideArticle, getBreadcrumb, getBreadcrumbForPath, getWebPage, GECKO_TAXONS } from '~/utils/seo-schemas'
+import {
+  guideArticle,
+  getBreadcrumb,
+  getBreadcrumbForPath,
+  getWebPage,
+  GECKO_TAXONS
+} from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 import { absUrl, STARTER_SPECIES_ID, STARTER_SPECIES_PATH } from '~/utils/site-constants'
+
+// 原生焦點只保證核取方塊可見，鍵盤操作還需要看清整張用品標籤。
+function revealSupply(event: FocusEvent) {
+  const input = event.target
+  if (
+    !(input instanceof HTMLInputElement) ||
+    !input.matches('input[type="checkbox"]:focus-visible')
+  )
+    return
+  input.labels?.[0]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
 
 const title = '守宮新手｜第一次養守宮，該從哪開始'
 const description = '第一次養守宮，先選定物種、試運轉飼養箱，再確認餵食與就醫安排。'
@@ -23,8 +40,14 @@ const steps = [
   }
 ]
 
-useSeoMeta({ title, description, ogTitle: title, ogDescription: description, ogUrl: pageUrl,
-  ogImage: absUrl('/images/home-gecko.webp') })
+useSeoMeta({
+  title,
+  description,
+  ogTitle: title,
+  ogDescription: description,
+  ogUrl: pageUrl,
+  ogImage: absUrl('/images/home-gecko.webp')
+})
 useHead({
   link: [{ rel: 'canonical', href: pageUrl }],
   script: [
@@ -104,7 +127,7 @@ useHead({
         <span aria-hidden="true">02</span>
         環境準備與試運轉
       </h2>
-      <div class="setup-grid section-arrival">
+      <div class="setup-grid section-arrival" @focusin="revealSupply">
         <div class="tank">
           <figure>
             <img
@@ -179,7 +202,7 @@ useHead({
 #main-content .first-gecko.site-document-page {
   padding-block: 0 !important;
   --inset: var(--site-content-gutter);
-  --rhythm: clamp(24px, 2.5vw, 48px);
+  --rhythm: calc(var(--site-section-space) + var(--site-section-pad));
   color: var(--txt);
 }
 .first-gecko p {
@@ -190,48 +213,57 @@ useHead({
 }
 .welcome {
   display: grid;
-  grid-template-columns: 42% 58%;
-  margin-inline: calc(-1 * var(--inset));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--site-grid-gap) var(--inset);
+  padding-top: var(--site-page-top-space);
 }
 .welcome-copy {
-  padding: var(--rhythm) var(--inset);
   align-self: center;
 }
 #main-content .welcome h1 {
-  font-size: clamp(36px, 5vw, 92px) !important;
+  font-size: var(--site-page-title-size) !important;
+  line-height: var(--site-page-title-line);
   margin: 0 !important;
   font-weight: 800;
 }
 .welcome-copy p {
-  font-size: clamp(1rem, 1.35vw, 1.5rem);
-  max-width: 21em;
-  margin: 18px 0 22px;
+  font-size: clamp(1rem, 1.1vw, 1.2rem);
+  max-width: 26em;
+  margin: 10px 0 14px;
   text-wrap: balance;
 }
 .welcome > img {
   width: 100%;
   height: 100%;
   min-height: 0;
-  max-height: clamp(300px, 24vw, 550px);
+  max-height: clamp(180px, 13vw, 224px);
   object-fit: cover;
-  object-position: 50% 18%;
+  object-position: 50% 26%;
+  border-radius: 18px;
 }
 .welcome ol {
   grid-column: 1/-1;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
-  gap: 3vw;
   margin: 0;
-  padding: 24px var(--inset);
-  background: var(--lens-well);
-  color: var(--txt);
+  padding: var(--site-section-pad) 0;
+  border-block: 1px solid var(--bd);
+}
+.welcome li {
+  padding-inline: var(--site-card-pad);
+}
+.welcome li:first-child {
+  padding-left: 0;
+}
+.welcome li + li {
+  border-left: 1px solid var(--bd);
 }
 .welcome li,
 .stage > h2 {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  gap: 10px;
 }
 .welcome li > span,
 .stage h2 > span {
@@ -242,12 +274,12 @@ useHead({
 }
 .welcome li > span {
   white-space: nowrap;
-  font-size: 2.3rem;
+  font-size: 1.55rem;
   color: var(--lens-ink);
 }
 .welcome h2,
 .first-gecko h3 {
-  font: 700 clamp(1.14rem, 1.45vw, 1.9rem)/1.4 var(--font-body-zh);
+  font: 700 clamp(1.05rem, 1.15vw, 1.35rem)/1.4 var(--font-body-zh);
   margin: 0;
   color: inherit;
 }
@@ -264,8 +296,36 @@ useHead({
   outline: 2px solid var(--pri);
 }
 .stage > h2 {
-  margin: 0 0 20px;
-  font: 800 clamp(1.45rem, 2.35vw, 3.4rem)/1.35 var(--font-heading-zh);
+  margin: 0 0 var(--site-grid-gap);
+  font: 800 clamp(1.25rem, 1.8vw, 2rem)/1.35 var(--font-heading-zh);
+}
+/* 僅調整新手頁內的比較卡，保留共用元件的表格語意與圖片互動。 */
+.stage :deep(.dossiers) {
+  gap: var(--site-grid-gap);
+}
+.stage :deep(.identity) {
+  grid-template-columns: min(34%, 240px) minmax(0, 1fr);
+  gap: var(--site-card-pad);
+}
+.stage :deep(.identity > div) {
+  min-width: 0;
+  padding: 10px 10px 10px 0;
+  overflow-wrap: anywhere;
+}
+.stage :deep(.identity img) {
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.stage :deep(.dossiers dl) {
+  padding: var(--site-card-pad);
+  row-gap: 10px;
+}
+.stage :deep(table) {
+  margin-top: var(--site-grid-gap);
+}
+.stage :deep(td),
+.stage :deep(th) {
+  padding-block: 10px;
 }
 .setup {
   background: var(--lens-well);
@@ -274,13 +334,27 @@ useHead({
 }
 .setup-grid {
   display: grid;
-  grid-template-columns: 36% minmax(0, 1fr);
-  gap: 3vw;
+  grid-template-columns: 34% minmax(0, 1fr);
+  gap: var(--rhythm);
   align-items: center;
+}
+#main-content .setup :deep(.kit) {
+  padding: var(--site-card-pad);
+}
+.setup :deep(.supplies label) {
+  scroll-margin-block: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px)
+    12px;
+  gap: 4px;
+  padding-block: 9px;
+  min-height: 44px;
+}
+.setup :deep(fieldset),
+.setup :deep(.kit p) {
+  margin-top: var(--site-stack-gap);
 }
 .tank figure {
   position: relative;
-  margin: 0 0 18px;
+  margin: 0 0 10px;
 }
 .tank img {
   display: block;
@@ -304,12 +378,16 @@ useHead({
 .routes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 5vw;
-  margin-bottom: 20px;
+  gap: var(--site-grid-gap);
+  margin-bottom: var(--site-grid-gap);
 }
 .routes article {
   display: flex;
-  gap: 2vw;
+  gap: var(--site-grid-gap);
+  padding: var(--site-card-pad);
+  background: var(--card-bg-solid);
+  border-radius: 18px;
+  box-shadow: var(--paper-shadow);
 }
 .routes article > div {
   display: flex;
@@ -321,7 +399,7 @@ useHead({
   margin-bottom: 6px;
 }
 .routes svg {
-  width: clamp(44px, 5vw, 88px);
+  width: clamp(36px, 3vw, 54px);
   height: fit-content;
   flex: none;
   stroke: var(--lens-ink);
@@ -335,7 +413,7 @@ useHead({
   justify-content: space-between;
   gap: 18px;
   align-items: center;
-  padding: clamp(22px, 3vw, 56px);
+  padding: var(--site-card-pad);
   border-radius: 18px;
   position: relative;
   isolation: isolate;
@@ -345,7 +423,7 @@ useHead({
   color: var(--txt);
 }
 .last-check img {
-  width: 24%;
+  width: min(20%, 210px);
   border-radius: 16px;
   aspect-ratio: 1.9;
   object-fit: cover;
@@ -354,63 +432,81 @@ useHead({
   flex: 1;
 }
 .last-check h3 {
-  font: 700 clamp(1.4rem, 2.2vw, 3rem)/1.35 var(--font-heading-zh);
+  font: 700 clamp(1.2rem, 1.6vw, 1.7rem)/1.35 var(--font-heading-zh);
 }
 .last-check p {
   color: var(--txt-muted);
 }
 @media (max-width: 960px) {
-  .welcome li {
-    gap: 8px;
-  }
-  .welcome li > span {
-    white-space: nowrap;
-    font-size: 1.6rem;
-  }
   .setup-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .tank figure {
     float: left;
-    width: 45%;
-    margin-right: 24px;
+    width: 40%;
+    margin: 0 18px 0 0;
   }
-  .tank img {
-    aspect-ratio: 1.45;
+  .stage :deep(.identity) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
-  .routes {
-    gap: 16px;
+  .stage :deep(.identity > div) {
+    padding: 10px 4px;
+  }
+  .stage :deep(.identity img) {
+    width: min(100%, 210px);
+    justify-self: center;
+    border-radius: 12px;
+  }
+  .stage :deep(.dossiers article) {
+    min-width: 0;
+  }
+  .stage :deep(.dossiers dl) {
+    padding-top: 0;
   }
 }
 @media (max-width: 767px) {
-  .welcome,
-  .welcome ol,
-  .routes {
-    grid-template-columns: 1fr;
+  .welcome {
+    grid-template-columns: minmax(0, 1fr) 32%;
+    gap: 10px;
   }
-  .welcome > img {
-    grid-row: 1;
-    aspect-ratio: 2.35;
-    height: auto;
+  .setup :deep(.supplies label) {
+    scroll-margin-block: 0 calc(var(--mobile-nav-height) + 12px);
   }
   .welcome-copy {
-    padding-block: 18px;
+    display: contents;
   }
-  #main-content .welcome h1 {
-    font-size: 2rem !important;
+  .welcome > img {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    max-height: 138px;
+    object-position: 76% 24%;
+    border-radius: 12px;
   }
   .welcome-copy p {
-    margin: 10px 0 14px;
+    margin: 0;
+    line-height: 1.55;
+  }
+  .welcome-copy a {
+    grid-column: 1 / -1;
+  }
+  .welcome ol,
+  .routes {
+    grid-template-columns: minmax(0, 1fr);
   }
   .welcome ol {
-    padding-block: 16px;
-    gap: 14px;
+    gap: 10px;
   }
-  .welcome li {
-    gap: 14px;
+  .welcome li,
+  .welcome li + li {
+    padding: 0;
+    border: 0;
+  }
+  .welcome li > span {
+    font-size: 1.25rem;
   }
   .welcome li p {
-    margin-top: 3px;
+    margin-top: 2px;
     font-size: 0.9rem;
     line-height: 1.5;
   }
@@ -421,72 +517,40 @@ useHead({
     gap: 8px;
     font-size: clamp(1.05rem, 5.3vw, 1.5rem);
   }
+  .stage :deep(.identity i) {
+    margin: 4px 0;
+    line-height: 1.4;
+  }
+  .stage :deep(td) {
+    padding-block: 0;
+  }
+  .stage :deep(tr) {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .stage :deep(th) {
+    padding-block: 6px;
+  }
+  .setup-grid {
+    gap: 14px;
+  }
   .tank figure {
     width: 100%;
     float: none;
-    margin: 0 0 16px;
-  }
-  .setup-grid {
-    gap: 20px;
-  }
-  .routes article {
-    gap: 12px;
-  }
-  .routes article + article {
-    border-top: 1px solid var(--bd);
-    padding-top: 16px;
+    margin-bottom: 10px;
   }
   .last-check {
-    flex-direction: column;
-    align-items: start;
+    display: grid;
+    grid-template-columns: 25% minmax(0, 1fr);
+    gap: 12px;
   }
   .last-check img {
     width: 100%;
-    aspect-ratio: 3.2;
+    aspect-ratio: 1;
     object-position: 50% 34%;
   }
-}
-
-.welcome > img {
-  border-radius: 28px;
-  max-width: calc(100% - var(--inset));
-}
-.welcome {
-  padding-top: var(--rhythm);
-  row-gap: var(--rhythm);
-}
-.welcome ol {
-  gap: 16px;
-}
-.welcome li {
-  background: var(--card-bg-solid);
-  padding: 20px;
-  border-radius: 20px;
-  box-shadow: var(--paper-shadow);
-}
-.routes article {
-  padding: 20px;
-  background: var(--card-bg-solid);
-  border-radius: 22px;
-  box-shadow: var(--paper-shadow);
-}
-.routes {
-  gap: 20px;
-}
-@media (max-width: 767px) {
-  .welcome > img {
-    margin-inline: auto;
-    max-width: calc(100% - 2 * var(--inset));
-  }
-  .welcome {
-    row-gap: 0;
-    padding-top: 16px;
-  }
-  .welcome li {
-    padding: 14px;
-  }
-  .routes article {
-    padding: 16px;
+  .last-check a {
+    grid-column: 1 / -1;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

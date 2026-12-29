@@ -160,6 +160,11 @@ const finished = ref(false)
 const season = getSeasonContext()
 const questionCards = ref([])
 const resultPanel = ref(null)
+const reportPanel = ref(null)
+const jumpToPanel = (panel) => {
+  panel?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  panel?.focus({ preventScroll: true })
+}
 let copyTimer = null
 const beginCopy = useCopyFeedback()
 let copyRequest = 0
@@ -716,7 +721,6 @@ watch(
     ]"
     class="site-document-page wellness"
   >
-    <TheBackButton v-if="mode === 'entry'" wrapper-class="m-only" fallback="/" />
     <!-- ============ 入口頁 ============ -->
     <div v-if="mode === 'entry'" class="h-entry">
       <header class="health-title">
@@ -724,6 +728,7 @@ watch(
           <p class="eyeline">GENCKO　/　HEALTH CHECK</p>
           <h1 class="page-title">健康評估系統</h1>
         </div>
+        <TheBackButton wrapper-class="m-only" fallback="/" />
         <p>本工具僅供觀察參考，無法取代獸醫診斷。</p>
       </header>
       <section class="priority">
@@ -891,7 +896,9 @@ watch(
 
         <div class="h-progress-area">
           <div class="h-progress-labels">
-            <span>進度</span>
+            <span>
+              已答 {{ Math.round((progress * currentQs.length) / 100) }}/{{ currentQs.length }}
+            </span>
             <span>{{ Math.round(progress) }}%</span>
           </div>
           <div
@@ -908,6 +915,9 @@ watch(
             ></div>
           </div>
         </div>
+        <button type="button" class="btn-app btn-app--secondary health-jump" @click="submit">
+          {{ allAnswered ? '看結果' : '找未答' }}
+        </button>
       </div>
 
       <aside
@@ -943,13 +953,13 @@ watch(
               <span class="h-q-num">{{ String(qi + 1).padStart(2, '0') }}</span>
               <span class="h-q-total">/ {{ String(currentQs.length).padStart(2, '0') }}</span>
               <span v-if="q.category" class="h-q-cat-pill">{{ q.category }}</span>
+              <span v-if="!q.subtitle?.includes('可複選')" class="kind">
+                {{ q.type === 'multi' ? '可複選' : '單選' }}
+              </span>
+              <span v-if="currentAnswers[q.id]?.length" class="answered-mark">已答</span>
             </div>
             <div class="h-q-title">{{ q.title.replace(/^[A-DQ]?\d+(-\d+)?\.\s*/, '') }}</div>
             <div class="h-q-subtitle" v-if="q.subtitle">{{ q.subtitle }}</div>
-
-            <span v-if="!q.subtitle?.includes('可複選')" class="kind">
-              {{ q.type === 'multi' ? '可複選' : '單選' }}
-            </span>
           </div>
           <div class="h-q-options">
             <button
@@ -1093,6 +1103,14 @@ watch(
         </ul>
       </div>
 
+      <button
+        v-if="mode !== 'purchase'"
+        type="button"
+        class="btn-app btn-app--secondary"
+        @click="jumpToPanel(reportPanel)"
+      >
+        查看獸醫報告 ↓
+      </button>
       <!-- Triage / Checkup 的「正常解釋」 -->
       <div v-if="mode === 'triage' && triageNormalNotes.length" class="h-section h-section-info">
         <h3 class="h-section-title">可能的正常變異解釋</h3>
@@ -1159,7 +1177,13 @@ watch(
       </div>
 
       <!-- 報告表格（截圖區） -->
-      <div v-if="mode !== 'purchase'" class="h-section h-section-report" id="health-report-area">
+      <div
+        v-if="mode !== 'purchase'"
+        class="h-section h-section-report"
+        ref="reportPanel"
+        tabindex="-1"
+        id="health-report-area"
+      >
         <div class="h-report-head">
           <h3 class="h-section-title">給獸醫看的報告（可截圖此區）</h3>
           <button type="button" class="h-copy-btn btn-app btn-app--ghost" @click="copyReportText">
@@ -1220,6 +1244,9 @@ watch(
           </div>
         </div>
       </div>
+      <button type="button" class="btn-app btn-app--text" @click="jumpToPanel(resultPanel)">
+        回到評估結果 ↑
+      </button>
     </div>
   </div>
 </template>
@@ -1229,10 +1256,10 @@ watch(
   --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-block: var(--site-page-top-space) var(--site-section-space);
   overflow-wrap: anywhere;
   line-height: 1.7;
-  --pad: clamp(16px, 1.7vw, 34px);
+  --pad: clamp(12px, 1.15vw, 22px);
 }
 .wellness p {
   margin: 3px 0;
@@ -1263,8 +1290,8 @@ watch(
   justify-content: space-between;
 }
 .wellness h1 {
-  margin: 4px 0 !important;
-  line-height: 1.3 !important;
+  margin: 0 !important;
+  line-height: var(--site-page-title-line) !important;
 }
 .health-title > p,
 .observe-step p,
@@ -1286,7 +1313,7 @@ watch(
 .priority {
   background: var(--tint);
   border-radius: 22px;
-  margin: 18px 0;
+  margin: var(--site-stack-gap) 0;
   padding: var(--pad);
 }
 .priority-copy {
@@ -1318,11 +1345,11 @@ watch(
   flex-direction: column;
   align-items: start;
   text-align: left;
-  gap: 5px;
+  gap: 2px;
   white-space: normal;
   min-width: 0;
   color: var(--txt);
-  padding: clamp(20px, 2.2vw, 46px);
+  padding: var(--pad);
   border: 0;
   border-radius: 24px;
   box-shadow: none;
@@ -1365,7 +1392,7 @@ watch(
   color: var(--pri);
 }
 .h-entry-guide {
-  margin: 28px 0 18px;
+  margin: var(--site-section-space) 0;
 }
 .observe-steps {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1374,11 +1401,11 @@ watch(
 }
 .observe-step {
   border-top: 1px solid var(--bd);
-  padding: 14px 0;
+  padding: var(--site-stack-gap) 0;
 }
 .observe-step-no {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 .observe-step-no {
   white-space: nowrap;
@@ -1416,12 +1443,12 @@ watch(
   width: 100%;
   box-sizing: border-box;
   z-index: 900;
-  padding: 10px var(--site-content-gutter, 3vw);
+  padding: 6px var(--site-content-gutter);
   background: var(--card-bg-solid);
   border-top: 1px solid var(--bd);
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--site-grid-gap);
   align-items: center;
 }
 .h-quiz-title {
@@ -1449,12 +1476,12 @@ watch(
   }
 }
 .h-q-list {
-  margin: 20px 0;
+  margin: var(--site-stack-gap) 0;
 }
 #main-content .wellness .h-quiz .h-q-card {
   grid-template-columns: 32% minmax(0, 1fr);
   align-items: start;
-  gap: 14px 3%;
+  gap: 8px 3%;
   border: 0;
   border-top: 1px solid var(--bd);
   padding: var(--pad) 0;
@@ -1485,8 +1512,8 @@ watch(
   margin: 6px 0;
 }
 .h-q-options {
-  gap: 9px;
-  grid-template-columns: repeat(auto-fit, minmax(min(315px, 100%), 1fr));
+  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(min(275px, 100%), 1fr));
 }
 .h-q-opt {
   display: flex;
@@ -1497,7 +1524,7 @@ watch(
   color: var(--txt);
   font: inherit;
   background: var(--paper);
-  padding: 14px 16px;
+  padding: 9px 12px;
   border: 1px solid transparent;
   border-radius: 16px;
   white-space: normal;
@@ -1548,7 +1575,7 @@ watch(
   border: 0;
   border-radius: 20px;
   padding: var(--pad);
-  margin: 18px 0;
+  margin: var(--site-stack-gap) 0;
 }
 #main-content .wellness .h-verdict-card {
   border-left: 5px solid;
@@ -1568,16 +1595,16 @@ watch(
   font-weight: 700;
 }
 .h-hospital-btn {
-  margin-top: 14px;
+  margin-top: var(--site-stack-gap);
 }
 .h-section {
-  margin-top: 24px;
+  margin-top: var(--site-section-space);
 }
 .h-item-row,
 .h-cat-block,
 .h-disease-card,
 .h-report-section {
-  padding: 14px 0;
+  padding: var(--site-stack-gap) 0;
   border-top: 1px solid var(--bd);
 }
 .h-item-row {
@@ -1592,7 +1619,7 @@ watch(
   grid-template-columns: 1fr;
 }
 .h-report-section {
-  margin-top: 14px;
+  margin-top: var(--site-stack-gap);
 }
 .h-report-verdict {
   border-left: 4px solid;
@@ -1620,6 +1647,128 @@ watch(
 }
 </style>
 <style scoped>
+.health-title,
+.quiz-title {
+  min-height: var(--site-page-heading-height);
+  gap: var(--site-page-meta-gap);
+}
+.quiz-title,
+.health-title > div:first-child {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+}
+.health-title .eyeline,
+.quiz-title .eyeline {
+  margin: 0;
+}
+.h-entry .priority {
+  border-inline-start: 4px solid var(--pri);
+}
+.wellness :is(button, a):focus-visible,
+.h-q-card:focus-visible,
+.h-section-report:focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 3px;
+}
+.wellness .btn-app {
+  min-height: 44px;
+}
+.h-result,
+.h-section-report,
+.h-section-danger {
+  scroll-margin-top: 96px;
+}
+.h-quiz .h-q-num-row {
+  gap: 6px;
+}
+.h-q-opt-body,
+.question-copy,
+.h-q-options,
+.h-progress-area {
+  min-width: 0;
+}
+.h-quiz .h-q-opt {
+  scroll-margin-block: 96px 156px;
+}
+.h-quiz .h-q-opt.is-selected {
+  box-shadow: inset 3px 0 var(--pri);
+}
+.answered-mark {
+  margin-inline-start: auto;
+  font-weight: 700;
+  color: var(--txt);
+}
+.h-progress-labels {
+  gap: 4px;
+}
+.h-quiz .h-section-danger,
+.h-result .h-section-danger {
+  border-inline-start: 5px solid #dc4848;
+  background: color-mix(in srgb, #dc4848 10%, var(--bg-dark));
+}
+.h-quiz .h-section-danger .h-hospital-btn {
+  margin-block: 8px;
+}
+.h-result .h-item-head {
+  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: start;
+}
+.h-result .h-report-section {
+  margin-top: var(--site-stack-gap);
+}
+.h-result .h-cat-block {
+  padding-bottom: 0;
+}
+.h-result .h-cat-title {
+  margin-bottom: 6px;
+}
+.h-result .h-verdict-action {
+  max-width: 78ch;
+}
+.h-entry .observe-steps {
+  margin: 0;
+}
+.h-entry .h-entry-title {
+  margin: 0;
+}
+.h-entry .mode-art {
+  width: clamp(44px, 14%, 92px);
+  right: var(--pad);
+  top: var(--pad);
+}
+#main-content
+  .wellness
+  .h-card-grid
+  .h-entry-card
+  :is(.h-entry-quote, .h-entry-meta, .h-entry-desc) {
+  padding-block: 0;
+}
+@media (min-width: 981px) {
+  .h-entry .priority {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .h-entry .priority-copy > div {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .h-quiz .h-progress-area {
+    width: min(100%, 760px);
+    justify-self: center;
+  }
+  .h-result .h-report-table th:first-child {
+    width: 38%;
+  }
+  .h-result .h-danger-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 32px;
+  }
+}
 @media (max-width: 980px) {
   .observe-steps {
     grid-template-columns: 1fr 1fr;
@@ -1635,27 +1784,124 @@ watch(
   .h-card-grid,
   .observe-steps,
   .h-item-row,
-  .h-quiz-toolbar,
   #main-content .wellness .h-quiz .h-q-card {
     grid-template-columns: minmax(0, 1fr);
   }
   .h-quiz-toolbar {
-    padding: 6px 16px 10px;
+    padding: 6px var(--site-content-gutter);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .h-entry .health-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .h-entry .health-title > p {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .health-title :deep(.nav-action-row) {
+    margin: 0;
+    padding: 0;
+  }
+  .health-title :deep(.app-back-btn) {
+    padding-inline: 8px;
+  }
+  .h-entry .health-title .eyeline {
+    letter-spacing: 0.04em;
+  }
+  .priority-copy {
+    gap: 8px;
+  }
+  .h-entry .priority {
+    gap: 8px;
+  }
+  .h-entry .h-entry-meta {
+    gap: 4px;
+  }
+  .h-entry .h-entry-meta-num {
+    line-height: 1.1;
+  }
+  .h-entry .h-entry-desc {
+    line-height: 1.55;
+  }
+  .h-quiz-head {
+    display: contents;
+  }
+  .h-quiz-title {
+    grid-column: 2;
+    grid-row: 1;
+    line-height: 1.3;
+  }
+  .h-quiz-toolbar .btn-app {
+    grid-row: 1/3;
+    padding-inline: 8px;
+  }
+  .h-quiz-toolbar .health-jump {
+    grid-column: 3;
+  }
+  .h-progress-area {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .h-progress-labels {
+    line-height: 1.2;
+  }
+  .h-progress-track {
+    margin-top: 3px;
+  }
+  .h-quiz-toolbar {
+    row-gap: 2px;
+  }
+  .h-quiz .h-q-opt {
+    gap: 7px;
+    padding: 8px;
+    line-height: 1.55;
+  }
+  .h-quiz .h-q-title {
+    margin: 0;
+  }
+  .h-quiz .h-q-num-row {
+    margin-bottom: 4px;
+  }
+  #main-content .wellness .h-quiz .h-q-card,
+  .h-result,
+  .h-section-report,
+  .h-section-danger {
+    scroll-margin-top: 12px;
+  }
+  .h-quiz .h-q-opt {
+    scroll-margin-block: 16px 146px;
+  }
+  .h-result-head .btn-app {
+    padding-inline: 8px;
+  }
+  .h-result .h-item-row {
+    gap: 4px;
+  }
+  .h-result .h-report-card {
+    padding: 10px;
+  }
+  .h-result .h-item-ans {
+    padding-inline-start: 4px;
   }
   .h-quiz {
-    padding-bottom: 122px;
+    padding-bottom: 90px;
   }
   .priority-copy svg {
     width: 32px;
   }
   .priority {
-    margin: 12px 0;
+    margin: var(--site-stack-gap) 0;
   }
   .h-urgent-actions {
     width: 100%;
   }
   .h-urgent-actions > * {
-    flex: 1 1 130px;
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: normal;
+    padding-inline: 4px;
   }
   .observe-step {
     display: flex;

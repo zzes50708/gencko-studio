@@ -40,6 +40,12 @@ const groups = ref(JSON.parse(JSON.stringify(shopCollections)))
 const covers = ref({ ...shopCollectionCovers })
 const species = ref('豹紋守宮')
 const editingId = ref('all')
+const editorTop = ref(null)
+const gallery = ref(null)
+function jumpTo(target) {
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
 const nameField = ref(null)
 const editNameField = ref(null)
 const nameError = ref('')
@@ -88,6 +94,7 @@ async function request(work) {
 onBeforeUnmount(() => {
   accessSequence++
   window.removeEventListener('beforeunload', warnBeforeUnload)
+  document.removeEventListener('focusin', revealStudioFocus)
   for (const deadline of activeRequests) deadline.abort()
 })
 const geneOptions = computed(() => [
@@ -377,7 +384,17 @@ async function restoreLocalDraft() {
     status.value = '舊草稿無法讀取，網站設定維持原樣。'
   }
 }
+// 從分類頁移入頁尾時也保留底欄空間，不干預工作區原有的定位跳轉。
+function revealStudioFocus({ target }) {
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  if (target.matches("[tabindex='-1']")) return
+  if (target.closest('.collection-studio') || target.matches('.site-footer a')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
+
 onMounted(() => {
+  document.addEventListener('focusin', revealStudioFocus)
   window.addEventListener('beforeunload', warnBeforeUnload)
   try {
     localDraftAvailable.value = Boolean(localStorage.getItem(SHOP_COLLECTION_DRAFT_KEY))
@@ -393,12 +410,18 @@ watch(
 </script>
 <template>
   <div class="site-document-page collection-studio">
-    <header class="admin-top studio-heading">
+    <header ref="editorTop" tabindex="-1" class="admin-top studio-heading">
       <div>
         <p class="eyebrow">GENCKO　/　COLLECTION STUDIO</p>
         <h1>分類與封面</h1>
         <p>挑選 1:1 封面，個體分類可另外設定。</p>
       </div>
+      <details class="help-note">
+        <summary>分類與發布說明</summary>
+        <p class="studio-note">
+          管理員可在這裡直接設定分類與封面，儲存後同步到網站。照片可從販售個體、已售個體或自留種群挑選。
+        </p>
+      </details>
       <button
         v-if="canEdit"
         type="button"
@@ -409,12 +432,6 @@ watch(
         {{ saving ? '正在儲存…' : '儲存並更新網站 ↗' }}
       </button>
     </header>
-    <details class="help-note">
-      <summary>分類與發布說明</summary>
-      <p class="studio-note">
-        管理員可在這裡直接設定分類與封面，儲存後同步到網站。照片可從販售個體、已售個體或自留種群挑選。
-      </p>
-    </details>
     <p v-if="status" role="status" class="studio-status">{{ status }}</p>
     <div v-if="accessChecking" role="status" class="studio-access">正在確認管理權限…</div>
     <div v-else-if="!canEdit" class="studio-access gate">
@@ -446,15 +463,25 @@ watch(
     </div>
     <template v-if="canEdit">
       <div class="studio-version">
-        <strong v-if="loaded">版本 {{ revision }}</strong>
-        <span>
-          {{
-            savedAt
-              ? `最近儲存：${new Date(savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`
-              : '尚未儲存網站分類'
-          }}
-        </span>
-        <span v-if="loaded && dirty">有尚未儲存的修改</span>
+        <div class="revision">
+          <strong v-if="loaded">版本 {{ revision }}</strong>
+          <span>
+            {{
+              savedAt
+                ? `最近儲存：${new Date(savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}`
+                : '尚未儲存網站分類'
+            }}
+          </span>
+          <span v-if="loaded && dirty">有尚未儲存的修改</span>
+          <button
+            class="jump-grid btn-app btn-app--secondary btn-app--sm"
+            :disabled="!loaded || saving"
+            type="button"
+            @click="jumpTo(gallery)"
+          >
+            挑照片 ↓
+          </button>
+        </div>
         <button
           class="btn-app btn-app--secondary"
           type="button"
@@ -493,6 +520,16 @@ watch(
               </button>
             </div>
 
+            <label class="studio-mobile-select">
+              編輯分類
+              <select v-model="editingId">
+                <option value="all">All Available</option>
+                <option :value="featuredCategory.id">{{ featuredCategory.label }}</option>
+                <option v-for="group in speciesGroups" :key="group.id" :value="group.id">
+                  {{ group.label }}
+                </option>
+              </select>
+            </label>
             <form class="studio-create" @submit.prevent="addGroup">
               <label for="collection-name">新增分類</label>
               <div>
@@ -504,22 +541,12 @@ watch(
                   @input="nameError = ''"
                   v-model="newName"
                   maxlength="60"
-                  placeholder="輸入你要的品系名稱"
+                  placeholder="品系名稱"
                 />
                 <button class="btn-app btn-app--secondary btn-app--sm" type="submit">新增</button>
               </div>
               <p v-if="nameError" id="collection-name-error" role="alert">{{ nameError }}</p>
             </form>
-            <label class="studio-mobile-select">
-              編輯分類
-              <select v-model="editingId">
-                <option value="all">All Available</option>
-                <option :value="featuredCategory.id">{{ featuredCategory.label }}</option>
-                <option v-for="group in speciesGroups" :key="group.id" :value="group.id">
-                  {{ group.label }}
-                </option>
-              </select>
-            </label>
             <nav aria-label="編輯分類">
               <button
                 class="btn-app btn-app--ghost btn-app--sm btn-app--toggle"
@@ -619,16 +646,21 @@ watch(
               </button>
             </div>
           </aside>
-          <section class="studio-inventory" aria-label="挑選分類個體與封面">
+          <section
+            ref="gallery"
+            tabindex="-1"
+            class="studio-inventory"
+            aria-label="挑選分類個體與封面"
+          >
             <header>
               <div class="selection">
                 <div class="studio-cover">
                   <p>目前封面</p>
-                  <div class="studio-cover-image">
+                  <div v-if="chosenCover" class="studio-cover-image">
                     <ArticleImage
                       :src="coverItem?.ImageURL ? getCleanUrl(coverItem.ImageURL, 400) : undefined"
                       :alt="coverItem?.Morph || '尚未選擇封面'"
-                      empty-text="尚未選擇封面"
+                      empty-text="暫無照片"
                     />
                   </div>
                   <small>{{ chosenCover || '尚未選擇' }}</small>
@@ -730,7 +762,7 @@ watch(
                         ? `目前屬於 ${selected?.label || ''} 的個體。`
                         : '僅顯示待售個體，可設定販售頁分類歸屬。'
                 }}
-                顯示 {{ items.length }} 隻。
+                <strong>顯示 {{ items.length }} 隻。</strong>
               </p>
             </header>
             <p v-if="store.loading && !items.length" role="status">正在載入個體照片…</p>
@@ -790,6 +822,12 @@ watch(
                 </button>
               </article>
             </div>
+            <div class="review">
+              <span>{{ dirty ? '修改尚未發布' : '版本 ' + revision }}</span>
+              <button type="button" class="btn-app btn-app--secondary" @click="jumpTo(editorTop)">
+                返回分類與儲存區 ↑
+              </button>
+            </div>
           </section>
         </div>
       </fieldset>
@@ -801,37 +839,66 @@ watch(
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   --pad: clamp(18px, 2vw, 38px);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-block: var(--site-page-top-space) 36px;
   color: var(--txt);
   line-height: 1.7;
   overflow-wrap: anywhere;
-  --gap: clamp(14px, 1.5vw, 30px);
+  --gap: var(--site-grid-gap);
 }
-.admin-top,
-.account-row,
+
+.collection-studio :focus-visible:not([tabindex='-1']),
+:global(#main-content:has(.collection-studio) ~ .site-footer a:focus-visible) {
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px);
+  scroll-margin-bottom: calc(var(--page-dock-bottom, 0px) + 12px);
+}
+@media (max-width: 767px) {
+  .collection-studio :focus-visible:not([tabindex='-1']),
+  :global(#main-content:has(.collection-studio) ~ .site-footer a:focus-visible) {
+    scroll-margin-top: 12px;
+  }
+}
+
+.studio-heading,
 .studio-version,
-.section-heading,
-.bid-heading,
-.contact-actions,
-.detail-title {
+.revision,
+.review {
   display: flex;
   align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: var(--site-stack-gap);
 }
-.admin-top,
-.section-heading,
-.bid-heading {
-  justify-content: space-between;
+.studio-heading {
+  min-height: var(--site-page-heading-height);
+  margin-bottom: var(--site-stack-gap);
 }
-.admin-top {
-  margin-bottom: 18px;
+.studio-heading > div {
+  margin-right: auto;
 }
-.admin-top p,
-.admin-top h1,
-.section-heading :is(h2, h3),
-.bid-heading h3 {
+.studio-heading h1 {
+  font-size: var(--site-page-title-size);
+  line-height: var(--site-page-title-line);
+}
+.studio-heading p,
+.studio-heading h1 {
   margin: 0;
+}
+.studio-heading:focus-visible,
+.studio-inventory:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 3px;
+}
+.studio-heading,
+.studio-inventory {
+  scroll-margin-top: 86px;
+}
+.review {
+  justify-content: space-between;
+  padding-block: var(--site-section-space);
+  color: var(--pri);
+  font-weight: 650;
+}
+.jump-grid {
+  display: none;
 }
 .admin-top .eyebrow {
   font: 700 12px/1.6 var(--font-body-zh);
@@ -922,23 +989,26 @@ select {
 .help-note summary {
   cursor: pointer;
   width: fit-content;
-  padding: 8px 0;
+  padding: 10px 0;
+  min-height: 44px;
+  font-weight: 650;
+  color: var(--pri);
 }
 .studio-version {
-  gap: 8px 14px;
+  gap: 6px 10px;
   font-size: 14px;
-  padding-block: 12px;
+  padding-block: 6px;
   border-block: 1px solid var(--bd);
-  margin-bottom: 18px;
+  margin-bottom: var(--site-section-space);
 }
 .studio-version strong,
 .studio-status,
-.studio-version span + span,
+.revision span + span,
 .studio-cover p,
 .studio-remove {
   color: var(--pri);
 }
-.studio-version span:first-of-type {
+.revision {
   margin-right: auto;
 }
 .studio-status {
@@ -961,8 +1031,8 @@ select {
 .studio-sidebar {
   min-width: 0;
   display: grid;
-  gap: 16px;
-  padding: 18px;
+  gap: var(--site-stack-gap);
+  padding: var(--site-card-pad);
   background: var(--soft);
   border-radius: 20px;
 }
@@ -1072,7 +1142,8 @@ select {
   gap: var(--gap);
   background: var(--soft);
   border-radius: 20px;
-  padding: 16px;
+  padding: var(--site-section-pad);
+  border-inline-start: 4px solid var(--pri);
 }
 .selection h2 {
   margin: 0 0 6px;
@@ -1086,12 +1157,16 @@ select {
 }
 .selection .studio-cover {
   display: grid;
-  grid-template-columns: 110px auto;
+  grid-template-columns: 76px auto;
   align-items: center;
   gap: 4px 16px;
   flex: none;
   padding-right: var(--gap);
   border-right: 1px solid var(--bd);
+}
+.selection .studio-cover:not(:has(.studio-cover-image)) {
+  grid-template-columns: auto;
+  gap: 2px;
 }
 .studio-cover-image {
   grid-area: 1/1/3/2;
@@ -1141,7 +1216,7 @@ select {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 16px 0 10px;
+  margin: var(--site-section-space) 0 var(--site-page-meta-gap);
 }
 .studio-tools input[type='search'] {
   flex: 1 1 215px;
@@ -1158,8 +1233,21 @@ select {
   flex: 1;
 }
 .studio-filter-note {
-  margin-bottom: 14px;
+  margin-bottom: var(--site-stack-gap);
   font-size: 14px;
+}
+.studio-filter-note strong {
+  color: var(--pri);
+  white-space: nowrap;
+}
+.studio-sidebar nav {
+  max-height: min(50vh, 460px);
+  overflow: auto;
+  padding: 4px;
+}
+.studio-sidebar nav [aria-current='page'] {
+  font-weight: 750;
+  box-shadow: inset 3px 0 var(--pri);
 }
 .studio-photo-grid {
   display: grid;
@@ -1239,7 +1327,7 @@ select {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .selection .studio-cover {
-    grid-template-columns: 90px;
+    grid-template-columns: 78px;
     gap: 2px;
   }
   .studio-cover-image {
@@ -1249,6 +1337,13 @@ select {
 @media (max-width: 900px) {
   .studio-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-version .jump-grid {
+    display: flex;
+    flex: none;
+    margin-left: auto;
+    min-height: 44px;
+    padding-inline: 6px;
   }
   .studio-sidebar nav {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1277,15 +1372,28 @@ select {
   .studio-sidebar nav {
     display: none;
   }
-  .studio-mobile-select {
+  .studio-mobile-select,
+  .studio-create {
     display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
   }
+  .studio-create > div {
+    margin: 0;
+    min-width: 0;
+  }
+  .studio-create p {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+
   .studio-order-mobile {
     display: flex;
   }
   .studio-sidebar {
-    padding: 14px;
-    gap: 10px;
+    padding: 8px;
+    gap: 6px;
   }
   .studio-photo-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1299,10 +1407,80 @@ select {
   }
   .studio-heading {
     margin-bottom: 6px;
+    justify-content: space-between;
+    gap: 0 6px;
   }
-  .studio-save {
+  .studio-heading > div {
+    flex-basis: 100%;
+    margin-bottom: 4px;
+  }
+  .studio-heading .studio-save {
+    padding-inline: 10px;
+  }
+  .studio-version {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .revision {
     width: 100%;
   }
+  .studio-version .btn-app {
+    flex: 1 1 auto;
+    padding-inline: 6px;
+  }
+  .studio-layout {
+    gap: 8px;
+  }
+
+  .studio-tools {
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .studio-source select {
+    min-width: 0;
+  }
+  .review {
+    justify-content: center;
+  }
+  .studio-inventory,
+  .studio-heading {
+    scroll-margin-top: 8px;
+  }
+
+  .selection {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .selection > div:last-child {
+    display: grid;
+    gap: 3px;
+  }
+  .selection .studio-cover p,
+  .selection .studio-cover small {
+    align-self: center;
+  }
+  .studio-inventory .studio-cover small {
+    max-width: none;
+  }
+  .selection h2 {
+    margin: 0;
+  }
+  .selection .studio-cover {
+    grid-template-columns: 50px auto minmax(0, 1fr);
+    border: 0;
+    gap: 8px;
+    padding: 0;
+  }
+  .selection .studio-cover:not(:has(.studio-cover-image)) {
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+  }
+  .studio-cover-image {
+    grid-area: 1/1;
+    border-radius: 9px;
+  }
+
   .studio-tools > * {
     width: 100%;
     min-width: 0;
@@ -1313,18 +1491,13 @@ select {
     font-size: 14px;
     padding-inline: 4px;
   }
-  .selection {
-    padding: 14px;
-  }
+
   .selection p,
   .studio-filter-note,
   .studio-cover small {
     font-size: 13px;
   }
-  .selection .studio-cover {
-    grid-template-columns: 78px;
-    padding-right: 10px;
-  }
+
   .selection h2 {
     font-size: 18px;
   }

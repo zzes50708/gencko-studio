@@ -1,5 +1,5 @@
-import { onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref, shallowRef, watch } from 'vue'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
 
 const catalogPath = '/shop/all'
 
@@ -7,13 +7,44 @@ export function useCatalogReturn() {
   const router = useRouter()
   const catalogReturn = ref(catalogPath)
 
-  // A direct visit has no catalog history entry. A refresh keeps the entry's back location.
-  const getPreviousCatalog = () => {
-    const back = router.options.history.state.back
-    return typeof back === 'string' && /^\/shop\/all(?:[?#]|$)/.test(back) ? back : null
+  const compareTarget = shallowRef<RouteLocationRaw>('/compare')
+  const isCatalog = (path: unknown): path is `/shop/all${string}` =>
+    typeof path === 'string' && /^\/shop\/all(?:[?#]|$)/.test(path)
+
+  // 來源只隨這一筆詳情 → 比較的歷史紀錄傳遞，不寫入分享網址或全域儲存。
+  const catalogEntry = () => {
+    const { back, position, catalogViaProduct, catalogProduct, catalogPosition } =
+      router.options.history.state
+    if (isCatalog(back)) return { path: back, steps: 1 }
+    if (
+      router.currentRoute.value.path === '/compare' &&
+      typeof back === 'string' &&
+      back === catalogProduct &&
+      back.startsWith('/product/') &&
+      typeof position === 'number' &&
+      position >= 2 &&
+      catalogPosition === position - 2 &&
+      isCatalog(catalogViaProduct)
+    ) {
+      return { path: catalogViaProduct, steps: 2 }
+    }
+    return null
   }
   const updateCatalogReturn = () => {
-    catalogReturn.value = getPreviousCatalog() ?? catalogPath
+    catalogReturn.value = catalogEntry()?.path ?? catalogPath
+    const { back, position } = router.options.history.state
+    const route = router.currentRoute.value
+    compareTarget.value =
+      route.path.startsWith('/product/') && isCatalog(back) && typeof position === 'number'
+        ? {
+            path: '/compare',
+            state: {
+              catalogViaProduct: back,
+              catalogProduct: route.fullPath,
+              catalogPosition: position - 1
+            }
+          }
+        : '/compare'
   }
   onMounted(updateCatalogReturn)
   watch(() => router.currentRoute.value.fullPath, updateCatalogReturn)
@@ -30,14 +61,15 @@ export function useCatalogReturn() {
     )
       return
 
-    if (getPreviousCatalog()) {
+    const entry = catalogEntry()
+    if (entry) {
       // Pop the original entry so Vue Router restores its saved scroll position.
       event?.preventDefault()
-      router.back()
+      router.go(-entry.steps)
     } else if (!event) {
       return router.push(catalogPath)
     }
   }
 
-  return { catalogReturn, returnToCatalog }
+  return { catalogReturn, returnToCatalog, compareTarget }
 }

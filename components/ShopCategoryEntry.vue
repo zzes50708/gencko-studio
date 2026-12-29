@@ -61,6 +61,14 @@ const categories = computed(() =>
     published.document.value.covers
   )
 )
+const indexOpen = useState('shop-entry-index-open', () => false)
+const orderedCategories = computed(() =>
+  [...categories.value].sort(
+    (a, b) =>
+      Number(['all', 'featured'].includes(b.id)) - Number(['all', 'featured'].includes(a.id)) ||
+      Number(b.count > 0) - Number(a.count > 0)
+  )
+)
 const total = computed(() => categories.value.find((item) => item.id === 'all')?.count || 0)
 const catalogLink = (id) => ({
   path: '/shop/all',
@@ -108,12 +116,43 @@ useHead(() => ({
     data-scroll-ready="true"
   >
     <header class="collection-header">
-      <p class="collection-eyebrow">THE GECKO COLLECTION</p>
-      <h1>依品系選購</h1>
+      <div class="collection-title">
+        <p class="collection-eyebrow">THE GECKO COLLECTION</p>
+        <h1>依品系選購</h1>
+      </div>
+      <div class="collection-toolbar">
+        <div
+          class="collection-species ui-segments"
+          :style="{ '--selected': speciesNames.indexOf(species) }"
+          role="group"
+          aria-label="選擇物種"
+        >
+          <button
+            v-for="name in speciesNames"
+            :key="name"
+            type="button"
+            :aria-pressed="species === name"
+            @click="species = name"
+          >
+            {{ name }}
+          </button>
+        </div>
+        <span class="collection-count" role="status">{{ total }} 隻個體</span>
+        <button
+          class="collection-toggle btn-app btn-app--text btn-app--sm"
+          type="button"
+          aria-controls="collection-index"
+          :aria-expanded="indexOpen"
+          @click="indexOpen = !indexOpen"
+        >
+          品系索引
+          <span aria-hidden="true">{{ indexOpen ? '−' : '＋' }}</span>
+        </button>
+      </div>
       <NuxtLink
         no-prefetch
         :to="catalogLink('all')"
-        class="collection-all btn-app btn-app--primary"
+        class="collection-all btn-app btn-app--primary btn-app--sm"
       >
         瀏覽全部個體
         <span aria-hidden="true">↗</span>
@@ -126,25 +165,6 @@ useHead(() => ({
         重新載入分類
       </button>
     </p>
-    <div class="collection-toolbar">
-      <div
-        class="collection-species ui-segments"
-        :style="{ '--selected': speciesNames.indexOf(species) }"
-        role="group"
-        aria-label="選擇物種"
-      >
-        <button
-          v-for="name in speciesNames"
-          :key="name"
-          type="button"
-          :aria-pressed="species === name"
-          @click="species = name"
-        >
-          {{ name }}
-        </button>
-      </div>
-      <span class="collection-count" role="status">{{ total }} 隻個體</span>
-    </div>
     <div v-if="error && !inventory.length" class="collection-empty" role="alert">
       <p>分類資料暫時無法載入。</p>
       <button class="btn-app btn-app--secondary" type="button" @click="refresh()">重新載入</button>
@@ -155,36 +175,50 @@ useHead(() => ({
         查看個體清單
       </NuxtLink>
     </div>
-    <div class="collection-grid">
-      <NuxtLink
-        v-for="category in [...categories].sort(
-          (a, b) =>
-            Number(['all', 'featured'].includes(b.id)) -
-              Number(['all', 'featured'].includes(a.id)) ||
-            Number(b.count > 0) - Number(a.count > 0)
-        )"
-        :key="species + category.id"
-        no-prefetch
-        :to="catalogLink(category.id)"
-        class="collection-tile ui-card"
-        :aria-label="`${species}・${category.label}（${category.count} 隻）`"
-      >
-        <div class="collection-photo">
-          <ArticleImage
-            :src="category.image ? getCleanUrl(category.image, 900) : undefined"
-            :alt="`${category.label}個體範例`"
-            empty-text="分類照片尚未提供"
-          />
-        </div>
-        <div class="collection-caption">
-          <div>
-            <h2>{{ SHOP_CATEGORY_LABELS[category.id] || category.label }}</h2>
-            <span v-if="SHOP_CATEGORY_LABELS[category.id]">{{ category.label }} ·</span>
-            <span>{{ category.count ? `${category.count} 隻個體` : '目前沒有供售個體' }}</span>
+    <div class="collection-layout">
+      <nav id="collection-index" aria-label="品系索引" :class="{ expanded: indexOpen }">
+        <p class="index-title">品系索引</p>
+        <NuxtLink
+          v-for="category in orderedCategories"
+          :key="category.id"
+          no-prefetch
+          class="ui-press"
+          :to="catalogLink(category.id)"
+        >
+          <span>{{ SHOP_CATEGORY_LABELS[category.id] || category.label }}</span>
+          <span>{{ category.count }} 隻</span>
+        </NuxtLink>
+      </nav>
+      <div class="collection-grid">
+        <NuxtLink
+          v-for="(category, index) in orderedCategories"
+          :key="species + category.id"
+          no-prefetch
+          :to="catalogLink(category.id)"
+          class="collection-tile ui-card"
+          :aria-label="`${species}・${category.label}（${category.count} 隻）`"
+        >
+          <div class="collection-photo">
+            <ArticleImage
+              :loading="index < 4 ? 'eager' : 'lazy'"
+              sizes="(max-width: 1023px) 46vw, 22vw"
+              :src="category.image ? getCleanUrl(category.image, 900) : undefined"
+              :alt="`${category.label}個體範例`"
+              empty-text="分類照片尚未提供"
+            />
           </div>
-          <span class="collection-direction" aria-hidden="true">↗</span>
-        </div>
-      </NuxtLink>
+          <div class="collection-caption">
+            <h2>{{ SHOP_CATEGORY_LABELS[category.id] || category.label }}</h2>
+            <span class="collection-direction" aria-hidden="true">↗</span>
+            <span v-if="SHOP_CATEGORY_LABELS[category.id]" class="collection-name">
+              {{ category.label }}
+            </span>
+            <span class="collection-stock" :class="{ available: category.count }">
+              {{ category.count ? `${category.count} 隻個體` : '目前沒有供售個體' }}
+            </span>
+          </div>
+        </NuxtLink>
+      </div>
     </div>
     <footer class="collection-footnote">
       <p>同一個體可能出現在不同品系分類。照片為現有個體，發色請以最新紀錄為準。</p>
@@ -197,66 +231,100 @@ useHead(() => ({
 </template>
 <style scoped>
 .collection-entry {
-  padding-bottom: 48px;
+  padding-top: var(--site-page-top-space);
+  padding-bottom: 24px;
 }
 .collection-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 16px;
-  position: relative;
-  padding: 10px 0 8px;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--bd);
 }
 .collection-eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.16em;
+  margin: 0;
   color: var(--pri);
+  font-size: 11px;
   font-weight: 700;
-  margin: 0;
+  letter-spacing: 0.12em;
   line-height: 1.2;
-  grid-column: 1;
-}
-.collection-header h1 {
-  margin: 0;
-  line-height: 1.12;
-  grid-column: 1;
-  font-family: var(--font-heading-zh);
-}
-.collection-all {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  align-self: center;
 }
 .collection-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 4px 0;
+  gap: 12px;
 }
 .collection-species {
   font-size: 16px;
 }
-.collection-count {
+.collection-count,
+.collection-stock {
+  font-size: 13px;
+  color: var(--txt-muted);
+  font-variant-numeric: tabular-nums;
+}
+.collection-toggle {
+  display: none;
+}
+.collection-layout {
+  display: grid;
+  grid-template-columns: clamp(200px, 16vw, 280px) minmax(0, 1fr);
+  gap: clamp(16px, 1.6vw, 32px);
+  align-items: start;
+}
+#collection-index {
+  position: sticky;
+  top: calc(var(--site-nav-height, 64px) + 12px);
+  max-height: calc(100dvh - var(--site-nav-height, 64px) - 32px);
+  overflow-y: auto;
+  padding: 4px 8px;
+  border-inline-start: 2px solid var(--pri);
+  background: var(--card-bg-solid);
+  scroll-padding-block: 6px;
+}
+.index-title {
+  font: 700 18px/1.4 var(--font-heading-zh);
+  margin: 4px 8px 8px;
+}
+#collection-index a {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  min-height: 44px;
+  color: var(--txt);
+  text-decoration: none;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--bd);
+}
+#collection-index a span:last-child {
+  white-space: nowrap;
   color: var(--txt-muted);
   font-size: 13px;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .collection-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px 16px;
+  gap: 16px;
 }
 .collection-tile {
-  color: var(--txt);
   min-width: 0;
+  color: var(--txt);
   text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  scroll-margin-block: 84px;
 }
 .collection-photo {
   aspect-ratio: 1;
   overflow: hidden;
-  background: var(--card-bg);
-  border-radius: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--txt) 5%, var(--card-bg-solid));
 }
 .collection-photo :deep(img),
 .collection-photo :deep(.article-image-fallback) {
@@ -264,120 +332,187 @@ useHead(() => ({
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: transform var(--motion-duration-scene) var(--motion-ease-out);
 }
 .collection-caption {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 0;
+  gap: 2px 6px;
+  padding: 7px 2px;
   border-bottom: 1px solid var(--bd);
+  overflow-wrap: anywhere;
+  flex: 1;
 }
 .collection-caption h2 {
-  font: 650 15px/1.25 var(--font-body-zh);
-  margin: 0 0 1px;
-  overflow-wrap: anywhere;
-}
-.collection-caption div > span {
-  color: var(--txt-muted);
-  font-size: 12px;
-  line-height: 1.2;
-}
-.collection-direction {
-  font-size: 22px;
-  transition: transform var(--motion-duration-ui) var(--motion-ease-out);
-}
-.collection-footnote {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-  color: var(--txt-muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-.collection-footnote p {
+  font: 650 17px/1.3 var(--font-body-zh);
   margin: 0;
 }
-.collection-footnote {
-  align-items: center;
+.collection-direction {
+  justify-self: end;
+  font: 20px/1 var(--font-body-zh);
+  color: var(--pri);
 }
-.collection-empty {
-  padding: 50px 0;
+.collection-name {
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--txt-muted);
 }
-.collection-empty :is(button, a) {
-  min-height: 44px;
-  padding: 10px;
+.collection-stock {
+  justify-self: end;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.collection-stock.available {
+  color: var(--pri);
+  font-weight: 650;
+}
+.collection-stock:not(.available),
+.collection-direction + .collection-stock {
+  grid-column: 1 / -1;
+  justify-self: start;
+  white-space: normal;
+}
+.collection-footnote,
+.collection-empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--txt-muted);
+  margin: 10px 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.collection-footnote p,
+.collection-empty p {
+  margin: 0;
 }
 .collection-entry :is(a, button):focus-visible {
   outline: 2px solid var(--pri);
-  outline-offset: 4px;
+  outline-offset: 2px;
+}
+#collection-index a:focus-visible {
+  outline-offset: -2px;
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .collection-tile:hover h2,
+  #collection-index a:hover {
+    color: var(--pri);
+  }
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .collection-photo :deep(img) {
+    transition: transform var(--motion-duration-scene) var(--motion-ease-out);
+  }
+  .collection-direction {
+    transition: transform var(--motion-duration-ui) var(--motion-ease-out);
+  }
   .collection-tile:hover .collection-photo :deep(img) {
     transform: scale(1.035);
   }
   .collection-tile:hover .collection-direction {
     transform: translate(2px, -2px);
   }
-  .collection-tile:hover h2 {
-    color: var(--pri);
-  }
 }
 @media (max-width: 1023px) {
-  .collection-grid {
+  .collection-layout {
+    display: block;
+  }
+  .collection-header {
+    grid-template-columns: 1fr auto;
+    gap: 0 6px;
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+  }
+  .collection-toolbar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .collection-toggle {
+    display: inline-flex;
+  }
+  .collection-toggle,
+  .collection-all,
+  .collection-species button {
+    min-height: 44px;
+  }
+  .collection-grid,
+  #collection-index.expanded {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  #collection-index {
+    display: none;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    margin-bottom: 12px;
+  }
+  #collection-index.expanded {
+    gap: 0 10px;
+  }
+  .index-title {
+    display: none;
+  }
+  #collection-index a {
+    padding-inline: 0;
+    font-size: 14px;
   }
 }
 @media (max-width: 539px) {
-  .collection-header {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 6px 0 4px;
-  }
-  .collection-all {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: start;
-    min-height: 44px;
-  }
-  .collection-grid {
-    gap: 12px;
-  }
-  .collection-caption {
-    padding: 5px 0;
-    gap: 6px;
-  }
-  .collection-caption h2 {
-    font-size: 15px;
-  }
-  .collection-toolbar {
-    gap: 8px;
-    padding: 2px 0;
+  .collection-eyebrow {
+    letter-spacing: 0.04em;
+    font-size: 10px;
   }
   .collection-species {
     font-size: 14px;
   }
-  .collection-species button {
-    min-height: 44px;
+  .collection-caption {
+    padding: 6px 0;
+    gap: 2px 4px;
+  }
+  .collection-caption h2 {
+    font-size: 15px;
+  }
+  .collection-name,
+  .collection-stock {
+    font-size: 12px;
   }
   .collection-count {
-    font-size: 11px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .collection-toolbar {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .collection-toggle {
+    padding-inline: 4px;
+  }
+  .collection-stock {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .collection-photo :deep(img),
-  .collection-direction {
-    transition: none;
-    transform: none !important;
+@media (max-width: 359px) {
+  .collection-header {
+    column-gap: 2px;
   }
-}
-@media (max-width: 767px), (hover: none), (pointer: coarse) {
-  .collection-all,
-  .collection-species button {
-    min-height: 44px;
+  .collection-eyebrow {
+    letter-spacing: normal;
+  }
+  .collection-grid {
+    gap: 10px;
+  }
+  .collection-all {
+    padding-inline: 8px;
+  }
+  #collection-index.expanded {
+    grid-template-columns: 1fr;
   }
 }
 </style>

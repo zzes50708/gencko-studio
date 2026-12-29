@@ -418,11 +418,22 @@ let clockAnchor = {
 const now = ref(clockAnchor.epoch)
 const confirmedForReminder = ref(0)
 const remindersEnabled = ref(false)
-watch(() => memberOwnerKeys(store.currentUser).join('|'), () => { confirmedForReminder.value = 0 })
-const reminderText = computed(() => remindersEnabled.value && !metadataError.value
-  ? auctionReminder(currentAuction.value, now.value, confirmedForReminder.value,
-      bidsReady.value && !bidsError.value ? Number(highestBidAmount.value) : 0)
-  : '')
+watch(
+  () => memberOwnerKeys(store.currentUser).join('|'),
+  () => {
+    confirmedForReminder.value = 0
+  }
+)
+const reminderText = computed(() =>
+  remindersEnabled.value && !metadataError.value
+    ? auctionReminder(
+        currentAuction.value,
+        now.value,
+        confirmedForReminder.value,
+        bidsReady.value && !bidsError.value ? Number(highestBidAmount.value) : 0
+      )
+    : ''
+)
 const clockReady = ref(serverEpoch.value !== null)
 let clockBusy = false
 const syncClock = async () => {
@@ -999,7 +1010,11 @@ function onBidInput() {
       </template>
       守宮競標｜Gencko Breeding Studio
     </h1>
-    <TheBackButton v-if="pending || (currentAuction && !auctionLoadError)" fallback="/auction" text="返回列表" />
+    <TheBackButton
+      v-if="pending || (currentAuction && !auctionLoadError)"
+      fallback="/auction"
+      text="返回列表"
+    />
 
     <div v-if="pending" class="loading-state">
       <div class="loader"></div>
@@ -1130,13 +1145,6 @@ function onBidInput() {
             重試
           </button>
         </p>
-        <div v-if="['active','scheduled'].includes(getAuctionStatus(currentAuction).status)">
-          <label style="min-height:44px;display:flex;align-items:center;gap:8px">
-            <input v-model="remindersEnabled" type="checkbox" /> 本頁開標與結標前 10 分鐘提醒
-          </label>
-          <small v-if="remindersEnabled">請保持此頁開啟。本頁成功出價後，若有更高出價也會提醒。</small>
-          <p role="status" aria-live="polite"><strong>{{ reminderText }}</strong></p>
-        </div>
         <div class="quote">
           <div class="price-dashboard">
             <div class="price-row">
@@ -1222,6 +1230,9 @@ function onBidInput() {
                     未填時由系統匿名顯示；填寫後會完整公開你輸入的文字，不會再遮蔽。請勿填本名、電話等個人資料。
                   </p>
                 </div>
+                <div id="bid-minimum" class="bid-hint">
+                  您的出價必須 ≥ {{ formatPrice(minNextBid) }}
+                </div>
                 <div class="input-group ui-field-group">
                   <span class="currency">NT$</span>
                   <input
@@ -1229,7 +1240,7 @@ function onBidInput() {
                     v-model="myBidAmount"
                     ref="amountField"
                     :aria-describedby="
-                      bidFieldError?.field === amountField ? 'bid-error' : undefined
+                      bidFieldError?.field === amountField ? 'bid-error bid-minimum' : 'bid-minimum'
                     "
                     :aria-invalid="!!bidFieldError && bidFieldError.field === amountField"
                     @input="onBidInput"
@@ -1277,7 +1288,6 @@ function onBidInput() {
                 >
                   目前出價已達直購價，請依競標出價。
                 </p>
-                <div class="bid-hint">您的出價必須 ≥ {{ formatPrice(minNextBid) }}</div>
                 <p v-if="currentAuction.workflow_enabled" class="bid-hint">
                   得標後請在本頁複製訊息至官方 LINE 領標，並於結標後 24
                   小時內付款；逾期會限制網站出價。
@@ -1344,6 +1354,21 @@ function onBidInput() {
               :key="store.currentUser.id"
             />
           </ClientOnly>
+        </div>
+        <div
+          class="lot-reminder"
+          v-if="['active', 'scheduled'].includes(getAuctionStatus(currentAuction).status)"
+        >
+          <label>
+            <input v-model="remindersEnabled" type="checkbox" />
+            本頁開標與結標前 10 分鐘提醒
+          </label>
+          <small v-if="remindersEnabled">
+            請保持此頁開啟。本頁成功出價後，若有更高出價也會提醒。
+          </small>
+          <p role="status" aria-live="polite">
+            <strong>{{ reminderText }}</strong>
+          </p>
         </div>
         <div class="bid-history">
           <div class="history-header">
@@ -1619,7 +1644,7 @@ dialog.promo-modal-overlay[open] {
 .detail-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(22px, 3.4vw, 74px);
+  gap: var(--site-grid-gap);
   align-items: start;
   margin-top: 12px;
   overflow-wrap: anywhere;
@@ -1723,7 +1748,7 @@ dialog.promo-modal-overlay[open] {
   display: none;
 }
 .header-info {
-  padding-block: 6px 20px;
+  padding-bottom: var(--site-stack-gap);
 }
 .status-badge {
   font-weight: 700;
@@ -1756,7 +1781,7 @@ dialog.promo-modal-overlay[open] {
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--soft);
-  padding: clamp(14px, 1.6vw, 34px);
+  padding: var(--site-card-pad);
   border-radius: 22px;
   gap: 16px;
 }
@@ -1790,7 +1815,7 @@ dialog.promo-modal-overlay[open] {
   font: 700 clamp(22px, 2.1vw, 42px)/1.35 var(--font-body-zh);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
-  margin: 5px 0 10px;
+  margin: 2px 0 6px;
 }
 #main-content .quote .highest-price,
 .ending-soon .timer-value,
@@ -1810,7 +1835,7 @@ dialog.promo-modal-overlay[open] {
 .bid-panel,
 .bid-history,
 .share {
-  margin-top: 22px;
+  margin-top: var(--site-stack-gap);
 }
 .login-prompt,
 .user-info-box,
@@ -1874,7 +1899,7 @@ dialog.promo-modal-overlay[open] {
 .bid-history,
 .share,
 .info-section {
-  padding-top: 20px;
+  padding-top: var(--site-stack-gap);
   border-top: 1px solid var(--bd);
 }
 .history-header h3,
@@ -1894,7 +1919,7 @@ dialog.promo-modal-overlay[open] {
 }
 .history-list li {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 14px;
   align-items: center;
   padding: 14px 12px;
@@ -1956,6 +1981,95 @@ dialog.promo-modal-overlay[open] {
   padding: 60px 16px;
   text-align: center;
 }
+
+.lot-reminder label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.lot-reminder input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--pri);
+  flex: none;
+}
+.lot-reminder p {
+  margin: 0;
+  color: var(--pri);
+}
+.lot-reminder small {
+  display: block;
+  line-height: 1.6;
+}
+#bid-minimum {
+  font-weight: 700;
+  color: var(--txt);
+  margin-bottom: 6px;
+}
+.input-group:focus-within {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+.user-info-box .btn-logout,
+.history-header button {
+  min-height: 44px;
+}
+.price-row.sub {
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+}
+.quote .timer-value {
+  min-height: 1.35em;
+}
+
+@media (min-width: 1001px) {
+  .detail-layout {
+    grid-template-columns: minmax(0, min(49%, calc(73svh + 88px))) minmax(0, 1fr);
+  }
+  .auction-gallery {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 12px;
+  }
+  #main-content .auction-gallery .main-img,
+  .auction-photo-error {
+    min-width: 0;
+    max-width: 73svh;
+  }
+  .auction-photo-controls {
+    flex: 0 0 76px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    overflow: auto;
+    max-height: 73svh;
+    margin: 0;
+    scrollbar-width: thin;
+  }
+  .auction-photo-controls .photo-number {
+    flex-shrink: 0;
+  }
+
+  .right-col .login-prompt {
+    padding-block: 6px;
+  }
+  .right-col .lot-reminder {
+    margin-top: 6px;
+  }
+  .info-section {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: var(--site-grid-gap);
+    align-items: start;
+  }
+  .info-head,
+  .specs-list:last-child {
+    grid-column: 1/-1;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .main-img img,
   .history-list li {
@@ -1970,7 +2084,7 @@ dialog.promo-modal-overlay[open] {
 }
 @media (max-width: 1000px) {
   .history-list li {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px;
   }
   .bid-time {
@@ -1980,7 +2094,7 @@ dialog.promo-modal-overlay[open] {
 @media (max-width: 768px) {
   .detail-layout {
     grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
-    gap: 14px;
+    gap: 10px 12px;
     align-items: start;
   }
   .left-col,
@@ -1989,12 +2103,12 @@ dialog.promo-modal-overlay[open] {
   }
   .auction-gallery {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 1 / 3;
   }
   .header-info {
     grid-column: 2;
     grid-row: 1;
-    align-self: center;
+    align-self: end;
     padding: 0;
   }
   .header-info .status-badge {
@@ -2041,9 +2155,37 @@ dialog.promo-modal-overlay[open] {
     white-space: normal;
     padding-inline: 4px;
   }
+
   .quote {
-    gap: 8px;
-    padding: 14px;
+    display: contents;
+  }
+  .price-dashboard {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+  }
+  #main-content .quote .timer-box {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding: 10px 12px;
+    border: 0;
+    background: var(--soft);
+    border-radius: 14px;
+  }
+  .timer-value {
+    margin: 0;
+  }
+  .timer-note {
+    flex: 1 1 160px;
+  }
+  .login-prompt {
+    gap: 6px;
+  }
+  .action-buttons button {
+    flex-basis: 100%;
   }
   #main-content .quote .highest-price,
   .timer-value {

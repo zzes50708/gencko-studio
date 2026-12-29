@@ -3,7 +3,12 @@ import { GENES_DB } from '~/utils/genes-db'
 import { GENE_ALIASES } from '~/utils/gene-reference'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { geneInheritanceSummary, reviewedGeneContent } from '~/utils/reviewed-gene-content'
-import { getOrgRef, getPublisher, TAXON_LEOPARD_GECKO, TAXON_FAT_TAIL_GECKO } from '~/utils/seo-schemas'
+import {
+  getOrgRef,
+  getPublisher,
+  TAXON_LEOPARD_GECKO,
+  TAXON_FAT_TAIL_GECKO
+} from '~/utils/seo-schemas'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHead, useLazyAsyncData, useRoute, useSupabaseClient } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
@@ -18,7 +23,18 @@ const isHydrated = ref(false)
 
 onMounted(() => {
   isHydrated.value = true
+  document.addEventListener('focusin', revealGeneFocus)
 })
+onBeforeUnmount(() => document.removeEventListener('focusin', revealGeneFocus))
+
+// 鍵盤移動時就近避開固定導覽，不改變詞條的前進與返回邏輯。
+function revealGeneFocus({ target }) {
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  // 最後一張卡片的下一站是頁尾，兩者都需要避開手機底欄。
+  if (target.closest('[data-gene-entry]') || target.matches('.site-footer a')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
 
 const geneName = computed(() => String(route.params.id || '').trim())
 const entry = computed(() => {
@@ -83,6 +99,77 @@ const viewingGene = computed(() =>
   geneData.value?.Name === geneName.value ? geneData.value : null
 )
 
+// 詞條共用元件，路由可能在短暫的載入畫面上先執行復位。
+// 只補回本次詞條互跳的歷史項目，離開詳情頁就釋放紀錄。
+const genePhoto = ref(null)
+if (import.meta.client) {
+  const readings = new Map()
+  let position = history.state?.position
+  let restore = null
+  let frame = 0
+
+  let photoObserver
+
+  function cancelRestore() {
+    photoObserver?.disconnect()
+    cancelAnimationFrame(frame)
+    restore = null
+  }
+
+  onBeforeRouteUpdate((to, from) => {
+    cancelRestore()
+    const next = history.state?.position
+    if (!Number.isInteger(position) || !Number.isInteger(next)) return
+    if (viewingGene.value && !pending.value) {
+      readings.set(position, { path: from.fullPath, top: window.scrollY })
+    }
+
+    // 只有前進或返回會在導覽守衛之前切換歷史索引。
+    const saved = readings.get(next)
+    if (next !== position && !to.hash && saved?.path === to.fullPath) restore = saved
+  })
+
+  watch(
+    [() => route.fullPath, viewingGene, pending],
+    ([path, gene, loading]) => {
+      position = history.state?.position
+      if (!restore || restore.path !== path || loading || !gene) return
+      // 圖片尚未展開時，載入畫面的捲動上限與閱讀位置都不可靠。
+      function align() {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            if (!restore || history.state?.position !== position || history.state?.current !== path)
+              return
+            const image = genePhoto.value?.querySelector('img')
+            if (image && !image.complete && !image.offsetHeight) return
+            if (window.scrollY !== restore.top)
+              window.scrollTo({ top: restore.top, behavior: 'instant' })
+            cancelRestore()
+          })
+        })
+      }
+      photoObserver?.disconnect()
+      if (genePhoto.value) {
+        photoObserver = new ResizeObserver(align)
+        photoObserver.observe(genePhoto.value)
+      }
+      align()
+    },
+    { flush: 'post' }
+  )
+
+  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'focusin']
+  onMounted(() => {
+    for (const event of inputs) window.addEventListener(event, cancelRestore, { passive: true })
+  })
+  onBeforeRouteLeave(cancelRestore)
+  onBeforeUnmount(() => {
+    cancelRestore()
+    for (const event of inputs) window.removeEventListener(event, cancelRestore)
+  })
+}
+
 // HTML/段落 → 純文字（給 articleBody / wordCount 用）
 const toPlainText = (s) => {
   if (!s) return ''
@@ -118,8 +205,12 @@ const siteData = computed(() => {
     const img = imageUrl.value
     const url = `https://www.genckobreeding.com/genes/${encodeURIComponent(g.Name)}`
     const species = entry.value?.species
-    const taxon = species === '豹紋守宮' ? TAXON_LEOPARD_GECKO
-      : species === '肥尾守宮' ? TAXON_FAT_TAIL_GECKO : undefined
+    const taxon =
+      species === '豹紋守宮'
+        ? TAXON_LEOPARD_GECKO
+        : species === '肥尾守宮'
+          ? TAXON_FAT_TAIL_GECKO
+          : undefined
     const english = g.EnglishName?.trim()
     const name = english && english !== g.Name ? `${g.Name}（${english}）` : g.Name
     const title = `${name}｜${species || '守宮'}基因圖鑑`
@@ -275,7 +366,7 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 </script>
 
 <template>
-  <div class="site-document-page folio">
+  <div class="site-document-page folio" data-gene-entry>
     <div
       v-if="isHydrated && pending"
       class="detail-read-state"
@@ -360,30 +451,33 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
         </dl>
       </section>
 
-      <div class="reading" :class="{ solo: !detail && !imageUrl && !viewingGene.DiscoveryYear }">
+      <div class="reading" :class="{ solo: !imageUrl || (!detail && !viewingGene.DiscoveryYear) }">
         <div
           v-show="detail || imageUrl || viewingGene.DiscoveryYear"
           class="gene-layout"
           :class="{ 'gene-layout--text-only': !imageUrl }"
         >
           <figure v-if="imageUrl" class="gene-observation">
-            <button
-              type="button"
-              class="gene-image-button ui-press"
-              :aria-label="`放大檢視${viewingGene.Name}外觀範例`"
-              @click="
-                store.openLightbox({ Name: viewingGene.Name, ImageURL: viewingGene.ImageURL })
-              "
-            >
+            <div ref="genePhoto" class="gene-photo">
               <ArticleImage
                 :src="imageUrl"
                 :alt="`${viewingGene.Name} 守宮外觀範例`"
                 class="gene-img"
                 loading="eager"
                 decoding="async"
+                retryable
               />
-              <span class="gene-zoom-label" aria-hidden="true">放大檢視 ↗</span>
-            </button>
+              <button
+                type="button"
+                class="gene-image-button ui-press"
+                :aria-label="`放大檢視${viewingGene.Name}外觀範例`"
+                @click="
+                  store.openLightbox({ Name: viewingGene.Name, ImageURL: viewingGene.ImageURL })
+                "
+              >
+                <span class="gene-zoom-label" aria-hidden="true">放大檢視 ↗</span>
+              </button>
+            </div>
             <figcaption>外觀範例 · 可放大對照文字說明</figcaption>
           </figure>
 
@@ -426,7 +520,8 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
       <section v-if="entry?.related.length" class="related">
         <h2>同類詞條</h2>
         <div class="links">
-          <NuxtLink no-prefetch
+          <NuxtLink
+            no-prefetch
             v-for="name in entry.related"
             :key="name"
             :to="'/genes/' + encodeURIComponent(name)"
@@ -447,7 +542,7 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 .folio {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-top: var(--site-page-top-space);
   overflow-wrap: anywhere;
 }
 .entry,
@@ -466,7 +561,7 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 .links a {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: var(--site-grid-gap);
 }
 .folio .gene-tools-actions :deep(.nav-action-row) {
   width: auto;
@@ -479,10 +574,41 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 .mast {
   justify-content: space-between;
   flex-wrap: wrap;
-  margin-bottom: 24px;
+  margin-bottom: var(--site-section-space);
+  min-height: var(--site-page-heading-height);
+}
+#main-content .folio .gene-tool-nav {
+  margin: 0;
+}
+.identity > div,
+.warn-box > div,
+.links a > span {
+  min-width: 0;
+}
+.folio :deep(:focus-visible) {
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px);
+  scroll-margin-bottom: calc(var(--page-dock-bottom, 0px) + 12px);
+}
+@media (max-width: 767px) {
+  :global(#main-content:has([data-gene-entry]) ~ .site-footer a:focus-visible) {
+    scroll-margin-bottom: calc(var(--page-dock-bottom, 0px) + 12px);
+  }
+  .folio :deep(:focus-visible) {
+    scroll-margin-top: 12px;
+  }
+}
+.folio :is(button, a):focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 3px;
+}
+.folio :is(.links a, .gene-image-button):focus-visible {
+  outline-offset: -4px;
+}
+.folio .gene-tools-actions :deep(.btn-app) {
+  min-height: 44px;
 }
 .identity svg {
-  width: clamp(66px, 7vw, 116px);
+  width: clamp(42px, 5vw, 78px);
   color: var(--pri);
   flex: none;
 }
@@ -495,8 +621,8 @@ useContentResponse(viewingGene, pending, geneError, geneRequest)
 }
 .folio .gene-title {
   margin: 4px 0 !important;
-  line-height: 1.2 !important;
-  font-size: clamp(32px, 3.5vw, 58px) !important;
+  line-height: var(--site-page-title-line) !important;
+  font-size: var(--site-page-title-size) !important;
 }
 .aliases,
 .links small,
@@ -511,10 +637,10 @@ figcaption {
 }
 .warn-box {
   border-inline-start: 4px solid var(--pri);
-  padding: 16px 20px;
+  padding: var(--site-section-pad) var(--site-card-pad);
   background: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   border-radius: 0 16px 16px 0;
-  margin-bottom: 14px;
+  margin-bottom: var(--site-section-space);
   line-height: 1.75;
 }
 .warn-icon {
@@ -523,19 +649,21 @@ figcaption {
 }
 .folio h2 {
   font: 700 22px/1.5 var(--font-heading-zh);
-  margin: 0 0 12px;
+  margin: 0 0 var(--site-stack-gap);
 }
-.warn-box h2 {
+.folio .warn-box h2 {
+  display: inline;
+  margin-inline-end: 10px;
   color: var(--pri);
   font-size: 18px;
-  margin: 0;
+  margin-block: 0;
 }
 .gene-facts,
 .links,
 .reading {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--site-grid-gap);
   margin: 0;
 }
 #main-content .folio .gene-facts > div {
@@ -547,7 +675,7 @@ figcaption {
 .links a {
   background: var(--soft);
   border-radius: 20px;
-  padding: clamp(17px, 1.7vw, 32px);
+  padding: var(--site-section-pad) var(--site-card-pad);
   min-width: 0;
 }
 .gene-facts dt::before {
@@ -559,7 +687,7 @@ figcaption {
   gap: 12px;
   font-size: 17px;
   font-weight: 700;
-  margin-bottom: 9px;
+  margin-bottom: var(--site-page-meta-gap);
 }
 .gene-facts dd,
 .detail-txt,
@@ -573,21 +701,45 @@ figcaption {
 </style>
 <style scoped>
 .reading {
-  grid-template-columns: minmax(0, min(62%, 880px)) minmax(0, 1fr);
-  gap: 5vw;
-  margin: 32px 0;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: clamp(16px, 2.5vw, 44px);
+  row-gap: var(--site-section-space);
+  margin: var(--site-section-space) 0;
   align-items: start;
 }
 .reading.solo {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.gene-layout {
+  display: contents;
+}
+.reading:not(.solo) .gene-observation {
+  grid-row: 1 / span 2;
+}
+.reading:not(.solo) .references {
+  grid-column: 2;
+}
+.gene-discovery {
+  color: var(--txt-muted);
+  margin: 0 0 var(--site-page-meta-gap);
 }
 .detail-txt {
   font-size: 17px;
-  line-height: 2;
+  line-height: 1.9;
+  max-width: 44em;
+  white-space: pre-line;
+}
+.gene-text-content:empty {
+  display: none;
+}
+.solo .gene-observation {
+  max-width: 44rem;
+  width: 100%;
+  justify-self: center;
 }
 .references {
   border-top: 2px solid var(--pri);
-  padding-top: 14px;
+  padding-top: var(--site-section-pad);
 }
 .source-text {
   color: var(--txt-muted);
@@ -600,7 +752,8 @@ figcaption {
   color: var(--txt);
 }
 .citation {
-  margin: 4px 0 20px;
+  margin: 4px 0;
+  min-height: 44px;
   text-wrap: pretty;
   display: block;
   color: var(--pri);
@@ -609,35 +762,53 @@ figcaption {
   text-underline-offset: 4px;
 }
 .gene-observation {
-  margin: 0 0 20px;
+  margin: 0;
+  min-width: 0;
 }
-.gene-image-button {
+.gene-photo {
   position: relative;
-  width: 100%;
-  padding: 0;
-  border: 0;
   border-radius: 20px;
-  overflow: hidden;
   background: var(--soft);
-  cursor: zoom-in;
 }
 .gene-img {
+  display: block;
   width: 100%;
-  max-height: 480px;
+  max-height: min(58svh, 560px);
   object-fit: contain;
+  border-radius: inherit;
+}
+.gene-image-button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  padding: 0;
 }
 .gene-zoom-label {
   position: absolute;
-  bottom: 14px;
-  right: 14px;
+  right: 10px;
+  bottom: 10px;
   background: var(--card-bg-solid);
   color: var(--txt);
   padding: 8px 14px;
   border-radius: 30px;
 }
+.gene-photo :deep(.article-image-fallback) {
+  display: grid;
+}
+.gene-photo :deep(.article-image-fallback + .gene-image-button),
+.gene-observation:has(.article-image-fallback) figcaption {
+  display: none;
+}
+figcaption {
+  margin-top: var(--site-page-meta-gap);
+}
 .related {
   border-top: 1px solid var(--bd);
-  padding-top: 22px;
+  padding-top: var(--site-section-pad);
 }
 .links a {
   justify-content: space-between;
@@ -657,7 +828,7 @@ figcaption {
 .detail-read-state,
 .gene-load-error {
   text-align: center;
-  padding: 10vh 0;
+  padding: var(--site-section-space) 0;
 }
 </style>
 <style scoped>
@@ -669,21 +840,67 @@ figcaption {
     gap: 10px;
   }
   .reading {
-    gap: 24px;
-    margin: 24px 0;
+    gap: var(--site-section-space);
+    margin: var(--site-section-space) 0;
   }
+  .reading:not(.solo) .gene-observation,
+  .reading:not(.solo) .references {
+    grid-area: auto;
+  }
+  .mast,
   .identity {
-    gap: 12px;
+    gap: var(--site-stack-gap);
   }
+  .identity svg {
+    width: 38px;
+  }
+  .gene-tool-nav {
+    width: 100%;
+  }
+  .gene-tools-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .folio .gene-tools-actions :deep(.btn-app) {
+    padding-inline: 10px;
+  }
+  .gene-facts {
+    gap: 0;
+    border-radius: 16px;
+    background: var(--soft);
+  }
+  #main-content .folio .gene-facts > div {
+    border-radius: 0;
+    background: transparent;
+    padding: var(--site-section-pad) var(--site-card-pad);
+  }
+  #main-content .folio .gene-facts > div + div {
+    border-top: 1px solid var(--bd);
+  }
+  .gene-facts dt,
+  .gene-facts dd {
+    display: inline;
+  }
+  .gene-facts dt {
+    margin-inline-end: 10px;
+  }
+  .gene-facts dt::before {
+    margin-right: 6px;
+  }
+  .gene-img {
+    max-height: min(42svh, 380px);
+  }
+  .gene-facts dd {
+    line-height: 1.75;
+  }
+
   .kicker {
     font-size: 11px;
   }
   .gene-tools-actions {
     gap: 6px;
   }
-  .gene-facts dt {
-    margin-bottom: 4px;
-  }
+
   .links a {
     padding: 14px 18px;
   }

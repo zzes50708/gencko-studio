@@ -129,12 +129,24 @@ const mapFocusSequence = ref(0)
 const mapSection = ref(null)
 const hospitalMap = ref(null)
 
+// 只移動名錄內的捲軸，不讓地圖和整頁跟著展開動作跳動。
+const revealContact = (id) => {
+  const card = hospitalCards.value.find((el) => el.id === `hospital-${id}`)
+  const sidebar = card?.closest('.unified-map-sidebar')
+  if (!card || !sidebar || !hospExpanded.value.has(id)) return
+  const offset = card.getBoundingClientRect().top - sidebar.getBoundingClientRect().top
+  if (offset < 0 || offset + 224 > sidebar.clientHeight) {
+    sidebar.scrollTop += offset - 8
+  }
+}
+
 const toggleHospExpand = (id) => {
   if (hospExpanded.value.has(id)) {
     hospExpanded.value.delete(id)
   } else {
     cancelPendingMapFit()
     hospExpanded.value.add(id)
+    nextTick(() => revealContact(id))
     focusedHospital.value = HOSPITAL_DATA.value.find((h) => h.id === id) || null
     mapFocusSequence.value++
   }
@@ -230,13 +242,16 @@ const toggleHospWishlist = (id) => {
 
 const getMapLink = (h) => hospitalGoogleMapUrl(h)
 
-const basicDirectory = computed(() => basicReadingList('特寵醫院名錄',
-  hospFiltered.value.map(h => ({
-    label: h.name,
-    href: getMapLink(h),
-    detail: [h.address, h.phone].filter(Boolean).join(' · ')
-  }))
-))
+const basicDirectory = computed(() =>
+  basicReadingList(
+    '特寵醫院名錄',
+    hospFiltered.value.map((h) => ({
+      label: h.name,
+      href: getMapLink(h),
+      detail: [h.address, h.phone].filter(Boolean).join(' · ')
+    }))
+  )
+)
 
 const hospUrl = 'https://www.genckobreeding.com/hospital'
 const hospImg =
@@ -265,7 +280,9 @@ const siteData = computed(() => {
   const desc = `${locationStr}爬蟲、守宮、兩棲動物等特殊寵物醫院名單，提供電話、地址與 Google Maps 導航。Gencko Breeding Studio 整理之全台特寵獸醫資源，協助飼主在第一時間找到專業醫療協助。`
 
   // 只標記名錄中有核對日期及完整名稱、地址的院所。
-  const verified = hospFiltered.value.filter(h => h.name && h.address && hospitalVerifiedDate(h.verifiedAt))
+  const verified = hospFiltered.value.filter(
+    (h) => h.name && h.address && hospitalVerifiedDate(h.verifiedAt)
+  )
   const itemListLd = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -385,7 +402,9 @@ useHead({
     </header>
     <p class="phone-note">
       <strong>出發前先致電</strong>
-      院所資料不是即時門診資訊。請先致電確認爬蟲收診、值班醫師與看診時間，緊急狀況請直接聯絡院所。
+      <span>
+        院所資料不是即時門診資訊。請先致電確認爬蟲收診、值班醫師與看診時間，緊急狀況請直接聯絡院所。
+      </span>
     </p>
     <div ref="mapSection" tabindex="-1" class="hosp-map-section" id="hospital-mobile-map">
       <LazyHospitalUnifiedMap
@@ -549,7 +568,11 @@ useHead({
                         : '醫院名錄暫時無法載入，請稍後重試。'
                     }}
                   </p>
-                  <button class="btn-app btn-app--secondary btn-app--sm" type="button" @click="refreshHospitals()">
+                  <button
+                    class="btn-app btn-app--secondary btn-app--sm"
+                    type="button"
+                    @click="refreshHospitals()"
+                  >
                     重新載入
                   </button>
                 </div>
@@ -564,7 +587,11 @@ useHead({
                           : '目前畫面內沒有符合的院所，可縮小地圖或調整篩選。'
                     }}
                   </p>
-                  <button class="btn-app btn-app--secondary btn-app--sm" type="button" @click="clearFilters">
+                  <button
+                    class="btn-app btn-app--secondary btn-app--sm"
+                    type="button"
+                    @click="clearFilters"
+                  >
                     清除篩選
                   </button>
                 </div>
@@ -592,6 +619,9 @@ useHead({
                       <h3 class="hosp-name">{{ h.name }}</h3>
                       <div class="hosp-header-right">
                         <span class="hosp-tag">{{ h.city }} {{ h.district }}</span>
+                        <span v-if="!isHospExpanded(h.id)" class="directory-number">
+                          {{ hospitalPhone(h.phone).number || '尚未提供電話' }}
+                        </span>
                         <span
                           class="hosp-toggle-icon"
                           :class="{ expanded: isHospExpanded(h.id) }"
@@ -644,9 +674,23 @@ useHead({
                     :data-expanded="isHospExpanded(h.id)"
                     :inert="!isHospExpanded(h.id)"
                     class="hosp-expansion ui-disclosure"
+                    @transitionend.self="revealContact(h.id)"
                   >
                     <div class="hosp-expansion-inner">
                       <div class="hosp-details">
+                        <div class="hosp-detail-row">
+                          <span class="hosp-phone-label">TEL</span>
+                          <span class="hosp-phone">
+                            {{ hospitalPhone(h.phone).number || '尚未提供電話' }}
+                          </span>
+                          <span
+                            v-if="hospitalPhone(h.phone).extension"
+                            class="hosp-phone-extension"
+                          >
+                            分機 {{ hospitalPhone(h.phone).extension }}
+                          </span>
+                        </div>
+
                         <div class="contact-actions">
                           <a
                             v-if="hospitalPhone(h.phone).href"
@@ -688,19 +732,6 @@ useHead({
                           <span>{{ h.address }}</span>
                         </a>
 
-                        <div class="hosp-detail-row">
-                          <span class="hosp-phone-label">TEL</span>
-                          <span class="hosp-phone">
-                            {{ hospitalPhone(h.phone).number || '尚未提供電話' }}
-                          </span>
-                          <span
-                            v-if="hospitalPhone(h.phone).extension"
-                            class="hosp-phone-extension"
-                          >
-                            分機 {{ hospitalPhone(h.phone).extension }}
-                          </span>
-                        </div>
-
                         <dl class="hosp-record-facts">
                           <template v-if="hospitalHours(h.hours)">
                             <dt>看診時間</dt>
@@ -734,10 +765,7 @@ useHead({
       </LazyHospitalUnifiedMap>
       <div v-else class="hosp-map-placeholder" role="status">正在準備醫院地圖與搜尋…</div>
       <noscript v-if="basicDirectory" v-html="basicDirectory" />
-      <p
-        class="hosp-refresh-status"
-        :role="hospitalsError ? 'alert' : 'status'"
-      >
+      <p class="hosp-refresh-status" :role="hospitalsError ? 'alert' : 'status'">
         <template v-if="hospitalsStatus === 'pending'">
           正在更新院所資料，地圖暫時保留目前位置。
         </template>
@@ -782,10 +810,9 @@ useHead({
   --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-block: var(--site-page-top-space) var(--site-section-space);
   overflow-wrap: anywhere;
   line-height: 1.7;
-  padding-top: clamp(14px, 1.4vw, 28px);
 }
 .directory-head,
 .coverage,
@@ -817,8 +844,8 @@ useHead({
   margin: 0;
 }
 .directory h1 {
-  margin: 3px 0 !important;
-  line-height: 1.25 !important;
+  margin: 0 !important;
+  line-height: var(--site-page-title-line) !important;
 }
 .coverage {
   gap: clamp(16px, 3vw, 60px);
@@ -841,7 +868,7 @@ useHead({
   font-variant-numeric: tabular-nums;
 }
 .phone-note {
-  margin: 12px 0 16px;
+  margin: var(--site-stack-gap) 0;
   font-size: 15px;
 }
 .phone-note strong {
@@ -866,7 +893,7 @@ useHead({
   background: var(--paper);
   border-radius: 20px;
   margin-block: 0;
-  padding: 16px;
+  padding: var(--site-section-pad);
   backdrop-filter: none;
 }
 #main-content .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-stage) {
@@ -878,8 +905,8 @@ useHead({
 }
 @media (min-width: 1024px) {
   #main-content .directory :deep(.hospital-unified-map:not(:fullscreen)) {
-    grid-template-columns: clamp(345px, 28vw, 480px) minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: clamp(360px, 31vw, 510px) minmax(0, 1fr);
+    gap: var(--site-grid-gap);
   }
   .directory :deep(.unified-map-search input) {
     flex: 1 1 120px;
@@ -916,7 +943,7 @@ useHead({
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin: 10px 0 2px;
+  margin: 4px 0 0;
 }
 .hosp-select-group {
   position: relative;
@@ -971,7 +998,7 @@ useHead({
   font-size: 12px;
   color: var(--txt-muted);
   line-height: 1.6;
-  margin: 5px 0;
+  margin: 2px 0;
 }
 .hosp-alert-box .icon {
   display: none;
@@ -986,7 +1013,7 @@ useHead({
 </style>
 <style scoped>
 .hosp-list-heading {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   gap: 4px;
 }
 .hosp-list-heading strong {
@@ -996,7 +1023,7 @@ useHead({
 .hosp-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 9px;
+  gap: 6px;
 }
 #main-content .directory .hosp-card {
   min-width: 0;
@@ -1018,7 +1045,7 @@ useHead({
   min-height: 54px;
   min-width: 0;
   text-align: left;
-  padding: 10px 0;
+  padding: 6px 0;
   background: transparent;
   border: none;
   color: inherit;
@@ -1065,13 +1092,13 @@ useHead({
   gap: 6px;
 }
 .hosp-details {
-  padding: 12px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--bd);
   font-size: 14px;
 }
 .hosp-detail-row {
   gap: 6px;
-  margin: 9px 0;
+  margin: 4px 0;
   flex-wrap: wrap;
   color: var(--txt);
 }
@@ -1094,7 +1121,7 @@ useHead({
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 10px;
-  margin: 14px 0 0;
+  margin: 6px 0 0;
   border-top: 1px solid var(--bd);
   padding-top: 10px;
   line-height: 1.6;
@@ -1107,24 +1134,24 @@ useHead({
   white-space: pre-line;
 }
 .hosp-empty {
-  padding: 12px 0;
+  padding: 8px 0;
 }
 </style>
 <style scoped>
 .call-plan,
 .call-plan ol {
   display: grid;
-  gap: 18px;
+  gap: var(--site-grid-gap);
   grid-template-columns: 1fr 3fr;
 }
 .call-plan {
-  margin-top: 24px;
-  padding: 24px 0 0;
+  margin-top: var(--site-section-space);
+  padding: var(--site-section-pad) 0 0;
   border-top: 1px solid var(--bd);
 }
 .call-plan h2 {
   font: 700 clamp(20px, 1.6vw, 32px)/1.5 var(--font-heading-zh);
-  margin: 5px 0;
+  margin: 2px 0;
 }
 .call-name {
   font-size: 14px;
@@ -1139,7 +1166,7 @@ useHead({
 }
 .call-plan li {
   background: var(--paper);
-  padding: 18px;
+  padding: var(--site-section-pad);
   border-radius: 16px;
   font-size: 15px;
 }
@@ -1157,6 +1184,130 @@ useHead({
 }
 </style>
 <style scoped>
+.directory-head {
+  min-height: var(--site-page-heading-height);
+  gap: var(--site-page-meta-gap);
+}
+.directory-head > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+.directory .coverage {
+  font-variant-numeric: tabular-nums;
+}
+.directory .phone-note {
+  line-height: 1.55;
+}
+.directory .phone-note strong {
+  font-weight: 750;
+}
+.directory :is(a, button, summary, select):focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
+}
+.directory :deep(.unified-map-search) {
+  padding-bottom: 4px;
+  gap: 4px;
+}
+.directory :deep(.unified-map-search input) {
+  min-height: 44px;
+}
+.directory :deep(.unified-visible-count) {
+  margin-top: 4px;
+  padding-top: 6px;
+}
+.directory :deep(.unified-map-sidebar .unified-map-results) {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 0;
+  gap: 4px;
+}
+.directory :deep(.unified-map-results > p) {
+  margin: 2px 0;
+}
+.directory .hosp-list-heading {
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.directory .hosp-header {
+  gap: 6px;
+}
+.directory .hosp-header-right {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  line-height: 1.45;
+}
+.directory-number {
+  color: var(--txt);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hosp-toggle-icon {
+  margin-inline-start: auto;
+}
+.directory .hosp-name {
+  line-height: 1.4;
+}
+.directory .hosp-card.expanded .hosp-name {
+  color: var(--lens-ink);
+}
+.directory .hosp-card.expanded .hosp-header {
+  padding-block: 2px;
+}
+.directory .hosp-details {
+  line-height: 1.55;
+}
+.directory .hosp-detail-row:first-child {
+  margin: 0 0 8px;
+}
+.directory .contact-actions {
+  gap: 8px;
+}
+.directory .contact-actions .btn-app {
+  min-height: 44px;
+  flex: 1 1 auto;
+  padding-inline: 8px;
+  white-space: normal;
+}
+.directory .hosp-link {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.directory .hosp-link span,
+.directory .hosp-record-facts dd {
+  min-width: 0;
+}
+.hosp-record-facts dt {
+  font-weight: 600;
+}
+.directory .hosp-location-note {
+  margin: 6px 0;
+  color: var(--txt-muted);
+}
+.directory .hosp-filter-actions .btn-app {
+  min-height: 44px;
+}
+.directory .hosp-card:focus-within {
+  outline-offset: -2px;
+}
+@media (min-width: 768px) and (pointer: fine) and (hover: hover) {
+  .directory :deep(.hospital-unified-map:not(:fullscreen)) {
+    height: clamp(390px, calc(100svh - 232px), 700px);
+  }
+  .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-sidebar) {
+    scrollbar-gutter: stable;
+  }
+  .directory :deep(.unified-map-search > div) {
+    flex-wrap: nowrap;
+  }
+  .directory :deep(.unified-map-search input) {
+    flex: 1 1 0;
+  }
+  .directory :deep(.unified-map-search button) {
+    flex: none;
+  }
+}
 @media (max-width: 1000px) {
   .call-plan {
     grid-template-columns: 1fr;
@@ -1167,6 +1318,39 @@ useHead({
   }
 }
 @media (max-width: 767px) {
+  .directory-head > div {
+    gap: 0;
+  }
+  .directory .coverage div {
+    gap: 4px;
+  }
+  .directory .hosp-filter-row {
+    margin: 0;
+  }
+  .directory .hosp-sidebar-filter-details summary {
+    gap: 4px;
+  }
+  .directory .hosp-sidebar-filter-details summary span {
+    text-align: right;
+  }
+  .directory :deep(.unified-map-sidebar .unified-map-search) {
+    padding: 0;
+    gap: 2px;
+  }
+  .directory :deep(.unified-visible-count) {
+    margin-top: 0;
+    padding-top: 3px;
+  }
+  .directory :deep(.unified-map-sidebar .unified-map-results) {
+    margin-top: 0;
+    padding-top: 2px;
+  }
+  .directory .hosp-header-right {
+    gap: 2px 5px;
+  }
+  .directory .hosp-card .hosp-map-focus {
+    padding-inline: 6px;
+  }
   .coverage {
     width: 100%;
     justify-content: space-between;
@@ -1181,7 +1365,7 @@ useHead({
   .phone-note {
     display: block;
     font-size: 14px;
-    margin: 8px 0 12px;
+    margin: 6px 0 8px;
   }
   .phone-note strong {
     padding: 0;
@@ -1199,7 +1383,7 @@ useHead({
     margin: 0;
   }
   #main-content .directory :deep(.hospital-unified-map:not(:fullscreen) .unified-map-sidebar) {
-    padding: 10px;
+    padding: 8px;
   }
   .hosp-filter-actions {
     font-size: 13px;

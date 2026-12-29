@@ -216,6 +216,16 @@ const relatedByCategory = computed(() => {
   return groups
 })
 
+// 鍵盤操作時讓完整標籤避開章節列，固定導覽本身不帶動正文捲動。
+function revealCareControl(event) {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  if (target.closest('.chapter-trail') || !target.matches('a, button, input, [tabindex="0"]'))
+    return
+  const control = target.closest('label') || target
+  control.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
+
 const careRoot = ref(null)
 const interactive = ref(false)
 onMounted(() => {
@@ -247,12 +257,17 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 </script>
 
 <template>
-  <div ref="careRoot" class="site-document-page care-page manual">
+  <div ref="careRoot" class="site-document-page care-page manual" @focusin="revealCareControl">
     <header class="cover">
-      <div>
+      <div class="manual-title">
         <p class="rubric">GENCKO　/　FIELD MANUAL</p>
         <h1>守宮飼養指南</h1>
-        <NuxtLink no-prefetch external :to="STARTER_SPECIES_PATH" class="btn-app btn-app--text btn-app--sm">
+        <NuxtLink
+          no-prefetch
+          external
+          :to="STARTER_SPECIES_PATH"
+          class="btn-app btn-app--text btn-app--sm"
+        >
           先看物種差異 →
         </NuxtLink>
       </div>
@@ -644,31 +659,33 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
               重新載入文章
             </button>
           </p>
-          <div
-            v-for="(arts, cat) in relatedByCategory"
-            v-show="arts.length"
-            :key="cat"
-            class="care-related-block"
-          >
-            <h3 class="care-related-cat">
-              {{ cat }}
-              <small>{{ arts.length }} 篇</small>
-            </h3>
-            <div class="care-related-grid">
-              <NuxtLink
-                no-prefetch
-                v-for="a in arts"
-                :key="a.ID"
-                :to="`/articles/${a.ID}`"
-                class="care-related-card ui-card"
-              >
-                <div class="care-related-title editorial-card-title">
-                  <span>{{ a.Title }}</span>
-                  <span class="editorial-card-arrow" aria-hidden="true">↗</span>
-                </div>
-                <span v-if="a.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
-                <div class="care-related-summary">{{ a.Summary }}</div>
-              </NuxtLink>
+          <div class="reading-groups">
+            <div
+              v-for="(arts, cat) in relatedByCategory"
+              v-show="arts.length"
+              :key="cat"
+              class="care-related-block"
+            >
+              <h3 class="care-related-cat">
+                {{ cat }}
+                <small>{{ arts.length }} 篇</small>
+              </h3>
+              <div class="care-related-grid">
+                <NuxtLink
+                  no-prefetch
+                  v-for="a in arts"
+                  :key="a.ID"
+                  :to="`/articles/${a.ID}`"
+                  class="care-related-card ui-card"
+                >
+                  <div class="care-related-title editorial-card-title">
+                    <span>{{ a.Title }}</span>
+                    <span class="editorial-card-arrow" aria-hidden="true">↗</span>
+                  </div>
+                  <span v-if="a.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
+                  <div class="care-related-summary">{{ a.Summary }}</div>
+                </NuxtLink>
+              </div>
             </div>
           </div>
         </HomeReveal>
@@ -682,11 +699,19 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-top: var(--site-page-top-space);
   overflow-wrap: anywhere;
   line-height: 1.7;
-  --pad: clamp(16px, 1.5vw, 30px);
-  padding-bottom: 80px;
+  --pad: var(--site-card-pad);
+  --section-gap: calc(var(--site-section-pad) + var(--site-section-space));
+  --focus-top: calc(88px + env(safe-area-inset-top, 0px));
+}
+.manual :deep(:is(a, button, label, [tabindex='0'])) {
+  scroll-margin-block: var(--focus-top) calc(var(--page-dock-bottom) + 76px);
+}
+.manual :deep(label:focus-within) {
+  outline: 2px solid var(--lens-ink);
+  outline-offset: 2px;
 }
 .cover,
 .species,
@@ -707,7 +732,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 }
 .cover {
   flex-wrap: wrap;
-  gap: 18px;
+  gap: var(--site-grid-gap);
 }
 .manual p {
   margin: 4px 0;
@@ -725,11 +750,11 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   line-height: 1.3 !important;
 }
 .species {
-  gap: 18px;
+  gap: var(--site-grid-gap);
 }
 .portrait {
   position: relative;
-  width: clamp(96px, 9vw, 160px);
+  width: clamp(72px, 6vw, 104px);
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
@@ -759,8 +784,8 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 }
 .chapter {
   border-top: 1px solid var(--bd);
-  margin-top: clamp(24px, 2.3vw, 44px);
-  padding-top: clamp(18px, 1.8vw, 30px);
+  margin-top: var(--section-gap);
+  padding-top: var(--site-section-space);
 }
 .manual :is(.chapter, [id]) {
   scroll-margin-top: 90px;
@@ -779,7 +804,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 }
 .manual h3 {
   font: 700 clamp(19px, 1.5vw, 26px)/1.5 var(--font-heading-zh);
-  margin: 22px 0 6px;
+  margin: var(--site-section-space) 0 4px;
 }
 .care-scope,
 .care-coming,
@@ -790,7 +815,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   font-size: 14px;
 }
 .checkline {
-  margin: 0 0 14px;
+  margin: 0;
   font-size: 15px;
   flex-wrap: wrap;
 }
@@ -807,8 +832,8 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .climate {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin: 14px 0;
+  gap: var(--site-grid-gap);
+  margin: var(--site-grid-gap) 0;
 }
 .supply,
 .feed,
@@ -817,7 +842,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .care-bullet-list li,
 .manual .care-related-card {
   background: var(--paper);
-  border-radius: 20px;
+  border-radius: 14px;
   padding: var(--pad);
   min-width: 0;
 }
@@ -844,7 +869,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .spec,
 .supply .spec {
   font-weight: 700;
-  margin: 10px 0;
+  margin: 4px 0;
   color: var(--lens-ink);
 }
 .care-env-warn {
@@ -862,8 +887,8 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .diagnosis + .diagnosis {
   background: var(--tint);
   border-radius: 16px;
-  padding: 16px var(--pad);
-  margin: 12px 0;
+  padding: var(--site-section-pad) var(--pad);
+  margin: var(--site-stack-gap) 0;
 }
 .care-danger-title {
   font-size: 18px;
@@ -875,8 +900,8 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 }
 .climate {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 3vw;
-  align-items: center;
+  gap: var(--section-gap);
+  align-items: start;
 }
 .climate .care-temp-warn {
   background: none;
@@ -893,7 +918,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .matrix th,
 .matrix td {
   text-align: left;
-  padding: 13px 18px;
+  padding: var(--site-section-pad) var(--pad);
 }
 .matrix thead th {
   font-size: 14px;
@@ -921,7 +946,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .care-feeder-stats {
   display: flex;
   gap: 14px;
-  margin: 15px 0 18px;
+  margin: var(--site-stack-gap) 0;
   font-size: 14px;
 }
 .care-feeder-stats span {
@@ -949,7 +974,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
 .care-howto-no {
   white-space: nowrap;
   flex-shrink: 0;
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 .manual .diagnosis {
   margin-bottom: 12px;
@@ -972,7 +997,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   counter-increment: note;
   content: counter(note, decimal-leading-zero);
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 .care-inline-chips .care-chip {
   white-space: normal;
@@ -990,7 +1015,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   font-size: 18px;
   font-weight: 700;
   line-height: 1.5;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 .care-related-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
@@ -1002,8 +1027,103 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   display: inline-flex;
   margin-right: 20px;
 }
-</style>
-<style scoped>
+/* 保留章節與資料順序，將檢查進度和對應標題放在同一行。 */
+#main-content .manual .chapter > .care-h {
+  margin-block: 0 var(--site-stack-gap) !important;
+}
+#main-content .manual .care-danger-grid {
+  margin-block: var(--site-stack-gap);
+}
+.care-danger-grid .caution,
+.supply .care-scope,
+.manual .meal h3,
+.manual .care-related-cat {
+  margin: 0;
+}
+.manual .care-env-head {
+  gap: 8px;
+}
+.supply .care-env-head,
+.supply .care-scope {
+  display: inline-flex;
+  vertical-align: middle;
+}
+.supply .care-scope {
+  margin-left: 8px;
+}
+.manual .supply h3 {
+  margin-top: 0;
+}
+.manual .sequence,
+.manual .care-bullet-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.manual .sequence p {
+  margin: 2px 0 0;
+}
+.manual .care-bullet-list {
+  margin-block: var(--site-stack-gap);
+}
+.manual .care-bullet-list li::before {
+  flex-shrink: 0;
+  margin: 0;
+}
+.manual :deep(.temperature-study) {
+  margin-block: var(--site-stack-gap);
+}
+.manual :deep(.temperature-summary) {
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.manual :deep(.habitat-explorer) {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.manual :deep(.habitat-heading) {
+  margin-bottom: var(--site-stack-gap);
+}
+.manual :deep(.habitat-description) {
+  padding-top: var(--site-stack-gap);
+}
+.manual .reading-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--section-gap);
+}
+.manual .care-related-grid {
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: var(--site-stack-gap) 0;
+}
+.manual .care-related-card {
+  padding-block: var(--site-section-pad);
+}
+@media (min-width: 768px) {
+  .manual #env {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--section-gap);
+    align-items: center;
+  }
+  #env > :not(.care-h, .checkline) {
+    grid-column: 1 / -1;
+  }
+  .checkline {
+    justify-content: flex-end;
+    margin-bottom: var(--site-stack-gap);
+  }
+  .manual .supplies {
+    margin-top: 0;
+  }
+}
+@media (min-width: 1360px) {
+  .manual .reading-groups {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: var(--site-grid-gap);
+  }
+}
 @media (max-width: 1080px) {
   .supplies,
   .feeders,
@@ -1020,15 +1140,43 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   }
 }
 @media (max-width: 767px) {
+  .manual {
+    --focus-top: 0px;
+    --section-gap: 14px;
+    line-height: 1.6;
+  }
+  .manual-title {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .manual-title .rubric {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .manual-title h1 {
+    margin-block: 0 !important;
+  }
   .cover {
-    gap: 10px;
+    gap: var(--site-stack-gap);
+  }
+  .manual .reading-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .manual .checkline {
+    gap: 8px;
+  }
+  .checkline progress {
+    flex: 1;
+    min-width: 40px;
   }
   .species {
     width: 100%;
     gap: 10px;
   }
   .portrait {
-    width: 19%;
+    width: clamp(48px, 13vw, 68px);
   }
   .species .ui-segments {
     width: auto;
@@ -1037,7 +1185,7 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
     font-size: 15px;
   }
   .shortcuts {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .manual :is(.chapter, [id]) {
     scroll-margin-top: 12px;
@@ -1047,11 +1195,11 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   }
   .schedule {
     display: grid;
-    gap: 10px;
-    margin: 12px 0;
+    gap: var(--site-grid-gap);
+    margin: var(--site-stack-gap) 0;
   }
   .meal h3 {
-    margin: 0 0 8px;
+    margin: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1067,10 +1215,16 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
   }
   .meal dl > div {
     display: grid;
-    grid-template-columns: 36% 1fr;
+    grid-template-columns: 38% minmax(0, 1fr);
     gap: 8px;
-    padding: 6px 0;
+    padding: 3px 0;
     border-top: 1px solid var(--bd);
+  }
+  .manual .meal {
+    padding-block: var(--site-section-pad);
+  }
+  .manual .meal dl {
+    font-size: 0.94rem;
   }
   .manual .care-h {
     font-size: 23px;
@@ -1082,6 +1236,11 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
     gap: 0;
   }
 }
+@media (min-width: 500px) and (max-width: 767px) {
+  .shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 @media (max-width: 590px) {
   .supplies,
   .feeders,
@@ -1090,25 +1249,17 @@ const feedingWarnings = DANGERS.filter((item) => item.id === 'monoDiet')
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .care-env-head {
-    display: inline-flex;
-  }
   .supply .care-scope {
-    display: inline;
-    margin-left: 10px;
     font-size: 13px;
   }
-  .supply .spec {
-    margin: 4px 0;
+  .manual .supply {
+    padding-top: 4px;
   }
-  .sequence {
-    display: flex;
-    gap: 12px;
+  .manual .supply .spec {
+    margin-top: 0;
   }
-  .care-howto-no {
-    white-space: nowrap;
-    flex-shrink: 0;
-    padding-top: 6px;
+  .manual .care-env-head {
+    font-size: 1.1rem;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -152,6 +152,14 @@ onMounted(async () => {
           gl.setRenderTarget(old)
           if (warmIndex > last) warm.dispose()
         }
+      } else if (
+        warmIndex > last &&
+        !props.control.held &&
+        Math.abs(p - props.progress * last) < 0.001
+      ) {
+        // 預熱展幕時圖片可能還在下載。鏡頭停穩後每幀只上傳一張，避免轉場集中上傳。
+        const photo = worlds.get[4]().decoded.pop()
+        if (photo) gl.initTexture(photo)
       }
     } catch (error) {
       console.error(error)

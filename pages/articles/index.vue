@@ -72,6 +72,13 @@ const categoryOptions = computed(() => {
   return options
 })
 
+// 鍵盤移動時只捲動被固定導覽遮住的部分，保留原有列表返回位置。
+function revealListFocus({ target }) {
+  if (target instanceof HTMLElement && target.matches(':focus-visible')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
+
 const setCategory = (catValue) => {
   artCat.value = catValue
 }
@@ -314,6 +321,7 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
 <template>
   <div
     class="site-document-page articles-page-wrapper"
+    @focusin="revealListFocus"
     data-scroll-page="/articles"
     :data-scroll-ready="!store.articlesLoading"
   >
@@ -409,6 +417,14 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
       >
         {{ filteredArticles.length }} 篇
       </span>
+      <button
+        type="button"
+        v-if="filteredArticles.length"
+        class="btn-app btn-app--ghost btn-app--sm"
+        @click="resetFilters"
+      >
+        清除篩選
+      </button>
     </div>
 
     <h2 v-else class="sr-only">全部文章</h2>
@@ -450,25 +466,29 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
           class="article-entry interactive-card ui-card"
           :to="`/articles/${item.ID}`"
         >
-          <div class="photo">
-            <ArticleImage
-              :src="item.ImageURL ? getCleanUrl(item.ImageURL, index ? 800 : 1400) : undefined"
-              :alt="item.Title"
-              :loading="index ? 'lazy' : 'eager'"
-            />
-          </div>
-          <div class="copy">
-            <div class="byline">
-              <strong>{{ item.Category || '未分類' }}</strong>
-              <span v-if="item.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
+          <div class="cover">
+            <div class="photo article-thumb-wrap">
+              <ArticleImage
+                :src="item.ImageURL ? getCleanUrl(item.ImageURL, index ? 800 : 1400) : undefined"
+                :alt="item.Title"
+                :loading="index ? 'lazy' : 'eager'"
+              />
+            </div>
+            <div class="article-body">
               <time :datetime="item.PublishDate" class="date-text">
                 {{ fmtDate(item.PublishDate) }}
               </time>
+              <span v-if="item.Status === 'Draft'" class="article-draft-badge">草稿預覽</span>
+            </div>
+          </div>
+          <div class="copy">
+            <div class="byline">
+              <strong class="article-category-badge">{{ item.Category || '未分類' }}</strong>
             </div>
             <h3>{{ item.Title }}</h3>
             <p>{{ item.Summary }}</p>
-            <HoverAction v-if="index === 0" style="justify-self: start">閱讀文章</HoverAction>
           </div>
+          <HoverAction v-if="index === 0" class="read-story">閱讀文章</HoverAction>
         </NuxtLink>
       </div>
     </div>
@@ -496,11 +516,24 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
 .articles-page-wrapper {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
-  --pad: clamp(18px, 2vw, 38px);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  --pad: var(--site-card-pad);
+  padding-block: var(--site-page-top-space) var(--site-section-space);
   color: var(--txt);
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+.articles-page-wrapper :focus-visible {
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px);
+  scroll-margin-bottom: calc(var(--page-dock-bottom, 0px) + 12px);
+}
+@media (max-width: 767px) {
+  .articles-page-wrapper :focus-visible {
+    scroll-margin-top: 12px;
+  }
+}
+.next a:focus-visible,
+.subjects button:focus-visible {
+  outline-offset: -3px;
 }
 .journal-top,
 .filters,
@@ -547,6 +580,10 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
   color: var(--txt-muted);
 }
 
+.finder:focus-within {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
 .finder input {
   flex: 1;
   width: 0;
@@ -558,7 +595,7 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
   outline: none;
 }
 .filters {
-  margin: 18px 0;
+  margin: var(--site-stack-gap) 0;
   align-items: stretch;
   flex-direction: column;
   gap: 6px;
@@ -566,11 +603,11 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
 .categories {
   flex-wrap: wrap;
   gap: 5px;
-  padding-bottom: 6px;
+  padding-bottom: 0;
 }
 .categories .nav-chip {
-  flex: 1;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  white-space: normal;
   min-height: 46px;
 }
 .categories .active,
@@ -597,40 +634,54 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
   display: none;
 }
 .results {
-  margin-bottom: 16px;
+  margin-bottom: var(--site-stack-gap);
+  flex-wrap: wrap;
 }
 .results span {
   flex: none;
 }
 .no-results {
-  padding: 5vw;
+  padding: var(--site-section-pad);
   text-align: center;
   background: var(--soft);
   border-radius: 20px;
 }
+
 #main-content .articles-page-wrapper .article-group-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(18px, 2vw, 36px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--site-grid-gap);
 }
 #main-content .article-group-grid .article-entry {
-  grid-column: span 2;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 34fr) minmax(0, 66fr);
+  align-content: start;
+  column-gap: var(--pad);
+  padding: var(--pad);
   min-width: 0;
-  overflow: hidden;
-  border: 0;
-  box-shadow: none;
-  background: var(--soft);
-  border-radius: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--bd);
   color: inherit;
   text-decoration: none;
-  padding: 0;
+  background: var(--soft);
+  box-shadow: none;
+}
+#main-content .article-group-grid .story-lead {
+  background: var(--tint);
+}
+.article-entry:focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
 }
 .photo {
-  aspect-ratio: 2/1;
-  overflow: hidden;
   position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+#main-content .articles-page-wrapper .article-entry .photo {
+  width: 100%;
+  aspect-ratio: 1.6;
+  align-self: start;
 }
 .photo :deep(img),
 .photo :deep(.article-image-fallback) {
@@ -640,88 +691,103 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
   height: 100%;
   object-fit: cover;
 }
-.copy {
-  padding: 18px var(--pad) var(--pad);
-  display: grid;
-  align-content: center;
-  gap: 8px;
+
+.cover {
+  grid-row: 1;
   min-width: 0;
 }
-.byline,
-.copy p {
-  color: var(--txt-muted);
-  font-size: 15px;
+.copy {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
 }
 .byline {
-  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .byline strong {
   font-size: 14px;
 }
+.cover .article-body {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding-top: 4px;
+  color: var(--txt-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .copy h3 {
-  font: 750 clamp(20px, 1.65vw, 32px)/1.45 var(--font-heading-zh);
+  font: 750 clamp(20px, 1.65vw, 32px)/1.35 var(--font-heading-zh);
 }
-
-#main-content .article-group-grid .story-lead {
-  grid-column: 1/-1;
-  display: grid;
-  grid-template-columns: 55% 1fr;
+.read-story {
+  grid-column: 1;
+  justify-self: center;
+  margin-top: var(--site-stack-gap);
 }
-.story-lead .photo {
-  aspect-ratio: auto;
-  min-height: clamp(295px, 25vw, 530px);
-}
-.story-lead .copy {
-  padding: clamp(24px, 3vw, 68px);
-  gap: 16px;
+@media (min-width: 768px) {
+  .story-lead .copy {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  #main-content .article-group-grid .article-entry {
+    align-content: center;
+    align-items: center;
+  }
 }
 .story-lead h3 {
   font-size: clamp(28px, 2.7vw, 52px);
 }
+.copy p {
+  font-size: 15px;
+  color: var(--txt-muted);
+  margin-block: 6px;
+}
 .story-lead p {
   font-size: 17px;
 }
-
 .next {
-  margin-top: 32px;
-  padding-block: 20px;
+  margin-top: var(--site-section-space);
+  padding-block: var(--site-card-pad);
   border-top: 1px solid var(--bd);
-  gap: 4vw;
+  gap: var(--site-grid-gap);
 }
 .next nav {
   flex: 1;
 }
 .next a {
   background: var(--soft);
-  padding: 18px;
+  padding: var(--pad);
   border-radius: 16px;
   text-decoration: none;
   color: inherit;
   flex: 1;
   font-weight: 700;
+  min-height: 44px;
 }
 .next span {
   font-size: 20px;
 }
+.subjects button,
+.finder button,
+.results button {
+  min-height: 44px;
+}
 @media (min-width: 1001px) {
-  #main-content .article-group-grid .article-entry:nth-child(3n + 2):last-child {
-    grid-column: span 6;
-    display: grid;
-    grid-template-columns: 1fr 2fr;
+  .filters {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    column-gap: var(--site-grid-gap);
   }
-  #main-content .article-group-grid .article-entry:nth-child(3n + 2):nth-last-child(2),
-  #main-content .article-group-grid .article-entry:nth-child(3n + 3):last-child {
-    grid-column: span 3;
+  .categories {
+    flex: 1 1 auto;
   }
 }
 @media (max-width: 1000px) {
-  #main-content .articles-page-wrapper .article-group-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  #main-content .article-group-grid .article-entry:not(.story-lead) {
-    grid-column: span 1;
-  }
   .article-category-select {
     display: flex;
     justify-content: space-between;
@@ -739,73 +805,84 @@ const journalEntries = computed(() => groupedFilteredArticles.value.flatMap(([, 
   .categories {
     display: none;
   }
-  .next,
-  .journal-top {
+  .next {
     align-items: stretch;
     flex-direction: column;
   }
-  .finder {
-    width: 100%;
+  #main-content .articles-page-wrapper .article-group-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 767px) {
-  #main-content .article-group-grid .story-lead {
-    display: flex;
+  .journal-top {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--site-stack-gap);
   }
-  .story-lead .photo,
-  .photo {
-    aspect-ratio: 1.55;
-    min-height: 0;
-  }
-  .story-lead .photo {
-    aspect-ratio: 1.95;
-  }
-  .story-lead .copy {
-    padding: 18px;
-    gap: 8px;
-  }
-  .story-lead h3 {
-    font-size: 24px;
-  }
-  .story-lead p {
-    font-size: 15px;
-  }
-  .copy {
-    padding: 12px;
+  .finder {
+    width: 100%;
+    min-height: 46px;
+    padding-inline: 12px;
     gap: 6px;
   }
-  .copy h3 {
-    font-size: 17px;
-  }
-  .copy p {
-    font-size: 14px;
-  }
-  .byline {
-    flex-wrap: wrap;
-    gap: 2px 6px;
-    font-size: 12px;
-  }
-  .byline strong {
-    font-size: 12px;
-  }
-  .next nav {
-    flex-direction: column;
-    align-items: stretch;
-  }
   .filters {
-    margin: 12px 0;
+    gap: 0;
   }
   .topics {
-    display: block;
+    flex-wrap: nowrap;
+  }
+  .tag-label {
+    flex: none;
   }
   .subjects {
     flex-wrap: nowrap;
     overflow: auto;
+    min-width: 0;
   }
   .subjects button {
     white-space: nowrap;
     flex: none;
-    min-height: 44px;
+  }
+  .next nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--site-grid-gap);
+  }
+
+  #main-content .article-group-grid .article-entry {
+    grid-template-columns: clamp(88px, 25vw, 144px) minmax(0, 1fr);
+    padding-block: var(--site-grid-gap);
+  }
+  .copy {
+    display: contents;
+  }
+  .byline {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+  .cover {
+    grid-column: 1;
+    grid-row: 1/3;
+    align-self: start;
+  }
+  .article-entry .copy h3 {
+    font-size: 17px;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+  .cover .article-body {
+    font-size: 12px;
+  }
+  .article-entry .copy p {
+    font-size: 14px;
+    grid-column: 1/-1;
+    margin: 6px 0 0;
+  }
+  .read-story {
+    grid-column: 1/-1;
+    justify-self: start;
   }
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

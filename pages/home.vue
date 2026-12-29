@@ -1,4 +1,5 @@
 <script setup>
+import { onBeforeRouteLeave } from 'vue-router'
 import EditionSurface from '~/components/home/EditionSurface.vue'
 // 原本首頁內容已搬到 /home（保留舊首頁供導覽使用）
 import {
@@ -157,6 +158,17 @@ const photoSizes = '(max-width: 767px) 46vw, 20vw'
 const photoUrl = (item, index) => getCleanUrl(item.ImageURL, index === 0 ? 900 : 540)
 
 const gallery = ref(null)
+// 首次渲染與伺服器一致，掛載後再依裝置偏好切換播放控制。
+const mounted = ref(false)
+onMounted(() => {
+  mounted.value = true
+})
+function revealEntry(event) {
+  const entry = event.target.closest('a, button')
+  if (entry?.matches(':focus-visible')) {
+    entry.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
 const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 const turn = ref(1)
 function flip(step) {
@@ -188,6 +200,32 @@ const canHover = useMediaQuery('(min-width: 768px) and (hover: hover) and (point
 const hovering = ref(false)
 const touching = ref(false)
 const paused = ref(false)
+const nuxtApp = useNuxtApp()
+
+// 只在離開的這筆首頁紀錄保留位置，不把個體或文章資料寫進網址。
+onBeforeRouteLeave((to, from) => {
+  const entry = window.history.state
+  if (entry?.current !== from.fullPath || from.hash) return
+  const homeView = { y: window.scrollY, page: spread.value, paused: paused.value }
+  try {
+    window.history.replaceState({ ...entry, homeView }, '')
+  } catch {
+    // 瀏覽器限制歷史寫入時仍可正常換頁。
+  }
+})
+
+onMounted(async () => {
+  const entry = window.history.state
+  const view = entry?.homeView
+  if (nuxtApp.isHydrating || !entry?.forward || !Number.isFinite(view?.y)) return
+  spread.value = Math.max(0, Math.min(total.value - 1, view.page))
+  paused.value = view.paused
+  await nextTick()
+  if (window.history.state?.position === entry.position) {
+    window.scrollTo({ top: view.y, behavior: 'instant' })
+  }
+})
+
 const autoPlay = computed(
   () =>
     total.value > 1 &&
@@ -219,7 +257,7 @@ watch(gallery, () => {
 })
 </script>
 <template>
-  <EditionSurface class="studio-edition">
+  <EditionSurface class="studio-edition" @focusin="revealEntry">
     <StockUpdate />
     <StudioCover :has-active-auction="hasActiveAuction" />
     <section class="collection" aria-roledescription="輪播" aria-labelledby="hot-picks-title">
@@ -227,7 +265,7 @@ watch(gallery, () => {
         <h2 id="hot-picks-title">熱門精選</h2>
         <div v-if="total > 1 && !store.dataError" class="pager">
           <button
-            v-if="!reducedMotion"
+            v-if="!mounted || !reducedMotion"
             type="button"
             class="btn-app btn-app--secondary btn-app--icon"
             :aria-pressed="paused"
@@ -421,8 +459,60 @@ watch(gallery, () => {
 <style scoped>
 #main-content .studio-edition.site-document-page {
   padding-block: 0 !important;
-  --space: clamp(24px, 2.4vw, 46px);
+  --space: var(--site-section-space);
   color: var(--txt);
+}
+/* 只調整資訊首頁，保留共用封面與其他路由的原始版面。 */
+.studio-edition :deep(:is(a, button)) {
+  scroll-margin-block: 88px calc(var(--mobile-nav-height, 0px) + 12px);
+}
+.studio-edition :deep(.studio-cover) {
+  padding-top: var(--site-page-top-space);
+}
+.studio-edition :deep(.studio-intro) {
+  padding-block: var(--site-stack-gap);
+}
+.studio-edition :deep(.studio-intro p) {
+  margin-bottom: var(--space);
+}
+.studio-edition :deep(.studio-links) {
+  margin-top: var(--space);
+  padding-block: var(--site-section-pad);
+  row-gap: var(--site-stack-gap);
+}
+.studio-edition :deep(.fan .print:focus-visible) {
+  z-index: 4;
+  outline: 3px solid var(--pri);
+  outline-offset: 3px;
+}
+.studio-edition :deep(.instruments) {
+  gap: var(--site-grid-gap);
+}
+.studio-edition :deep(.instrument) {
+  padding: var(--site-card-pad);
+}
+.studio-edition :deep(.workbench h2) {
+  margin-bottom: var(--site-stack-gap);
+}
+.studio-edition :deep(.decision p) {
+  margin-block: var(--site-stack-gap) var(--space);
+}
+.studio-edition :deep(.taxon) {
+  padding: var(--site-card-pad);
+}
+@media (min-width: 1001px) {
+  .studio-edition :deep(.fan) {
+    width: 90%;
+    justify-self: center;
+  }
+}
+@media (max-width: 767px) {
+  .studio-edition :deep(:is(a, button)) {
+    scroll-margin-top: 12px;
+  }
+  #main-content .studio-edition :deep(.studio-intro h1) {
+    margin-block: var(--site-stack-gap) !important;
+  }
 }
 .studio-edition a:not(.btn-app) {
   text-decoration: none;
@@ -433,8 +523,8 @@ watch(gallery, () => {
   outline-offset: 3px;
 }
 #main-content .studio-edition :is(.collection, .journal, .handoff) {
-  margin-block: 0;
-  padding-block: var(--space);
+  margin-block: 0 !important;
+  padding-block: var(--space) !important;
 }
 .chapter,
 .pager,
@@ -445,7 +535,7 @@ watch(gallery, () => {
   gap: 12px;
 }
 .chapter {
-  margin-bottom: 18px;
+  margin-bottom: var(--site-stack-gap);
 }
 .chapter h2,
 .handoff h2 {
@@ -477,7 +567,7 @@ watch(gallery, () => {
 .exhibit {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: clamp(12px, 1.35vw, 26px);
+  gap: var(--site-grid-gap);
   translate: var(--drag) 0;
 }
 .specimen {
@@ -497,7 +587,7 @@ watch(gallery, () => {
   object-position: center;
 }
 .caption {
-  padding: 16px;
+  padding: var(--site-card-pad);
   overflow-wrap: anywhere;
 }
 .caption span {
@@ -544,14 +634,14 @@ watch(gallery, () => {
 .stories {
   display: grid;
   grid-template-columns: 1.08fr 1fr;
-  gap: 16px clamp(18px, 2vw, 40px);
+  gap: var(--site-grid-gap);
 }
 .story {
   display: grid;
   grid-template-columns: 26% 1fr;
-  gap: 18px;
+  gap: var(--site-grid-gap);
   align-items: center;
-  padding: 14px;
+  padding: var(--site-section-pad);
   min-width: 0;
 }
 .story:first-child {
@@ -559,12 +649,12 @@ watch(gallery, () => {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 16px;
-  padding: 0 0 20px;
+  gap: var(--site-stack-gap);
+  padding: 0 0 var(--site-card-pad);
   overflow: hidden;
 }
 .story:first-child > div:last-child {
-  padding-inline: 20px;
+  padding-inline: var(--site-card-pad);
 }
 .story-photo {
   border-radius: 10px;
@@ -616,11 +706,11 @@ watch(gallery, () => {
   background: var(--lens-well);
   display: grid;
   grid-template-columns: 1fr 42%;
-  gap: 24px;
+  gap: var(--site-grid-gap);
   align-items: center;
 }
 .handoff p {
-  margin: 10px 0 18px;
+  margin: 6px 0 10px;
 }
 .handoff .btn-app + .btn-app {
   margin-left: 12px;
@@ -631,7 +721,7 @@ watch(gallery, () => {
   overflow: hidden;
   gap: 20px;
   color: var(--txt);
-  padding: clamp(16px, 2.5vw, 50px);
+  padding: var(--site-card-pad);
   border: 1px solid var(--bd);
   border-left: 8px solid var(--pri);
 }
@@ -666,7 +756,7 @@ watch(gallery, () => {
   .chapter {
     gap: 6px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    margin-bottom: var(--site-stack-gap);
   }
   .chapter h2 {
     font-size: 1.35rem;
@@ -690,7 +780,7 @@ watch(gallery, () => {
     align-items: center;
   }
   .caption {
-    padding: 12px;
+    padding: 8px;
   }
   .caption span {
     font-size: 0.75rem;
@@ -710,8 +800,8 @@ watch(gallery, () => {
     margin-bottom: 0;
   }
   .story {
-    padding: 12px;
-    gap: 12px;
+    padding: 9px;
+    gap: 9px;
     grid-template-columns: 29% 1fr;
   }
   .story:not(:first-child) .story-photo {
@@ -735,8 +825,9 @@ watch(gallery, () => {
   .collection .pager {
     grid-row: 2;
     grid-column: 1/-1;
-    justify-self: center;
-    gap: 12px;
+    justify-self: stretch;
+    justify-content: space-between;
+    gap: 8px;
   }
 }
 </style>

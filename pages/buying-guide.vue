@@ -1,26 +1,35 @@
 <script setup lang="ts">
-import { useHead } from '#imports'
+import { onMounted } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { useHead, useNuxtApp } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
 import { PURCHASE_POLICY, PURCHASE_RULES, purchaseRuleHref } from '~/utils/customer-guidance'
 import { absUrl } from '~/utils/site-constants'
-import { guideArticle, getBreadcrumb, getBreadcrumbForPath, getSocialMeta, getWebPage } from '~/utils/seo-schemas'
+import {
+  guideArticle,
+  getBreadcrumb,
+  getBreadcrumbForPath,
+  getSocialMeta,
+  getWebPage
+} from '~/utils/seo-schemas'
 import { serializeJsonLd } from '~/utils/structured-data'
 
 const store = useMainStore()
 const pageUrl = absUrl('/buying-guide')
 const title = '購買流程｜從挑選到帶回家，會經過這幾步'
-const summary = '向 GENCKO 購買守宮，先記下商城的個體 ID，透過官方 LINE 確認近況與售價，再約定付款方式、宅配或面交時間。'
+const summary =
+  '向 GENCKO 購買守宮，先記下商城的個體 ID，透過官方 LINE 確認近況與售價，再約定付款方式、宅配或面交時間。'
 const description = summary
 const steps = [
   { title: '挑選個體', done: '查看品系與個體紀錄，記下想詢問的編號。' },
   { title: '附個體 ID 向官方 LINE 確認', done: '詢問目前能否購買，索取近期照片與進食紀錄。' },
-  { title: '安排付款與交接', done: '確認付款方式、交付日期與收件安排。' },
+  { title: '安排付款與交接', done: '確認付款方式、交付日期與收件安排。' }
 ]
 const guide = getWebPage({
   url: pageUrl,
   name: title,
   mainEntity: guideArticle(pageUrl, '買守宮，流程長這樣', summary, steps),
-  hasPart: PURCHASE_RULES.map(rule => ({
+  hasPart: PURCHASE_RULES.map((rule) => ({
     '@type': 'WebPageElement',
     '@id': absUrl(purchaseRuleHref(rule.id)),
     name: rule.situation,
@@ -35,13 +44,49 @@ useHead({
     ...getSocialMeta({ title, description: '流程一項一項看，要做什麼一目了然。', url: pageUrl })
   ],
   link: [{ rel: 'canonical', href: pageUrl }],
-  script: [{ ...guide, description }, getBreadcrumb(getBreadcrumbForPath('/buying-guide'))]
-    .map(item => ({ type: 'application/ld+json', innerHTML: serializeJsonLd(item) }))
+  script: [{ ...guide, description }, getBreadcrumb(getBreadcrumbForPath('/buying-guide'))].map(
+    (item) => ({ type: 'application/ld+json', innerHTML: serializeJsonLd(item) })
+  )
 })
+
+const purchaseFaq = '/faq?category=purchase'
+const nuxtApp = useNuxtApp()
+
+// 只將閱讀位置留在出發的指南紀錄。問答展開會改寫自己的網址，跨文件返回時仍可取回原位置。
+onBeforeRouteLeave((to, from) => {
+  if (from.fullPath !== '/buying-guide' || to.fullPath !== purchaseFaq) return
+  const entry = window.history.state
+  if (entry?.current !== from.fullPath) return
+  try {
+    window.history.replaceState({ ...entry, purchaseGuideY: window.scrollY }, '')
+  } catch {
+    // 瀏覽器限制歷史寫入時仍允許正常換頁。
+  }
+})
+
+onMounted(() => {
+  const entry = window.history.state
+  if (
+    nuxtApp.isHydrating ||
+    entry?.current !== '/buying-guide' ||
+    entry.forward !== purchaseFaq ||
+    !Number.isFinite(entry.purchaseGuideY)
+  )
+    return
+  window.scrollTo({ top: entry.purchaseGuideY, behavior: 'instant' })
+})
+
+// 連續切換焦點時，讓連結與外框都留在固定導覽之間。
+function revealLink(event: FocusEvent) {
+  const link = event.target
+  if (link instanceof HTMLAnchorElement && link.matches(':focus-visible')) {
+    link.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
 </script>
 
 <template>
-  <div class="site-document-page buying-guide">
+  <div class="site-document-page buying-guide" @focusin="revealLink">
     <header class="welcome">
       <div>
         <p class="label">GENCKO　/　購買指南</p>
@@ -55,7 +100,9 @@ useHead({
           <a href="#delivery" class="btn-app btn-app--text btn-app--sm">宅配與面交 ↓</a>
         </div>
       </div>
-      <img src="/images/guide/hero-gecko.webp" alt="掌心上的橘色豹紋守宮" fetchpriority="high" />
+      <div class="portrait">
+        <img src="/images/guide/hero-gecko.webp" alt="掌心上的橘色豹紋守宮" fetchpriority="high" />
+      </div>
     </header>
     <aside id="purchase-step-05" class="receipt" aria-label="收件提醒" tabindex="-1">
       <svg
@@ -120,7 +167,7 @@ useHead({
         準備飼養環境
         <span aria-hidden="true">↗</span>
       </NuxtLink>
-      <NuxtLink no-prefetch to="/faq?category=purchase" class="ui-card">
+      <NuxtLink no-prefetch :to="purchaseFaq" class="ui-card">
         閱讀購買問答
         <span aria-hidden="true">↗</span>
       </NuxtLink>
@@ -137,7 +184,7 @@ useHead({
   --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   --tint: color-mix(in srgb, var(--pri) 9%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-top: var(--site-page-top-space);
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
@@ -146,15 +193,18 @@ useHead({
 .order-flow,
 .buying-related {
   display: grid;
-  gap: clamp(14px, 1.5vw, 28px);
+  gap: var(--site-grid-gap);
 }
 .welcome {
-  grid-template-columns: 1.35fr 1fr;
-  align-items: center;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
 }
 .welcome img {
   width: 100%;
-  height: clamp(220px, 17vw, 340px);
+  height: 100%;
+  min-height: 0;
+  position: absolute;
+  inset: 0;
   border-radius: 24px;
   object-fit: cover;
   object-position: 50% 42%;
@@ -168,10 +218,22 @@ useHead({
   letter-spacing: 0.13em;
   color: var(--pri);
 }
+.portrait {
+  position: relative;
+  align-self: stretch;
+}
 .welcome .page-title {
-  margin: 8px 0 10px !important;
-  font-size: clamp(28px, 3.25vw, 60px) !important;
-  line-height: 1.3 !important;
+  min-height: var(--site-page-heading-height);
+  display: flex;
+  align-items: center;
+}
+.welcome p:not(.label) {
+  max-width: 46em;
+}
+.buying-guide a,
+.buying-guide [tabindex],
+.handbook :deep(tr[id]) {
+  scroll-margin-block: calc(var(--site-nav-height, 64px) + 12px) 12px;
 }
 .terms,
 .receipt,
@@ -182,13 +244,13 @@ useHead({
   flex-wrap: wrap;
 }
 .terms {
-  margin-top: 18px;
+  margin-top: var(--site-stack-gap);
 }
 .receipt {
   background: var(--tint);
   border-radius: 18px;
-  padding: 16px clamp(16px, 2vw, 38px);
-  margin: 20px 0;
+  padding: var(--site-section-pad) var(--site-card-pad);
+  margin: var(--site-section-space) 0;
 }
 .receipt svg {
   width: 32px;
@@ -215,27 +277,27 @@ useHead({
 .order-flow li,
 .buying-related a {
   background: var(--paper);
-  padding: clamp(18px, 1.8vw, 36px);
+  padding: var(--site-card-pad);
   border-radius: 20px;
   display: flex;
   flex-direction: column;
   align-items: start;
-  gap: 8px;
+  gap: 4px;
 }
 .order-flow li::before {
   counter-increment: purchasePhase;
   content: 'STEP  ' counter(purchasePhase, decimal-leading-zero);
   border-bottom: 1px solid var(--bd);
-  padding-bottom: 10px;
+  padding-bottom: 4px;
   width: 100%;
 }
 .order-flow h2,
 .handbook :deep(h2) {
-  font: 700 clamp(19px, 1.65vw, 32px)/1.45 var(--font-heading-zh);
+  font: 700 clamp(18px, 1.45vw, 24px)/1.45 var(--font-heading-zh);
   margin: 2px 0;
 }
 .order-flow p {
-  margin-bottom: 8px;
+  margin-bottom: 2px;
 }
 .order-flow a {
   margin-top: auto;
@@ -243,20 +305,20 @@ useHead({
 .handbook {
   grid-template-columns: minmax(200px, 20%) minmax(0, 1fr);
   align-items: start;
-  gap: 4vw;
+  gap: clamp(16px, 2vw, 32px);
   border-top: 1px solid var(--bd);
-  margin: 32px 0;
-  padding-top: 28px;
+  margin: var(--site-section-space) 0;
+  padding-top: var(--site-section-pad);
 }
 .lookup {
   position: sticky;
-  top: 96px;
+  top: calc(var(--site-nav-height, 64px) + 12px);
   align-items: stretch;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .lookup p {
-  margin-bottom: 10px;
+  margin-bottom: 2px;
 }
 .lookup a,
 .buying-related a {
@@ -270,42 +332,18 @@ useHead({
   margin: 0;
   min-width: 0;
 }
-#main-content .handbook :deep(.rules-table tbody) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  margin-top: 14px;
-}
-#main-content .handbook :deep(.rules-table tr[id]) {
-  display: grid;
-  grid-template-columns: 1fr 2.5fr 1.6fr;
-  align-items: start;
-  gap: 1.5vw;
-  box-shadow: none;
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--bd);
-  border-radius: 0;
-  padding: 20px 0;
-  line-height: 1.75;
-}
-#main-content .handbook :deep(.rules-table tr:target) {
+#main-content .handbook :deep(.rules-table tbody tr:target) {
   background: var(--tint);
-  border-color: var(--pri);
-  padding-inline: 12px;
+  box-shadow: inset 3px 0 var(--pri);
 }
-.handbook :deep(.rules-table th[scope='row']) {
-  font-weight: 700;
-  font-size: 18px;
+#main-content .handbook :deep(.rules-table th[scope='row']) {
+  font: 700 17px/1.5 var(--font-heading-zh);
 }
-.handbook :deep(.mobile-label) {
-  display: block;
-  font: 700 13px/1.6 var(--font-body-zh);
-  color: var(--txt-muted);
-  margin-bottom: 5px;
+.handbook :deep(.rules-table thead) {
+  background: var(--paper);
 }
-.handbook :deep(th .mobile-label) {
-  color: var(--pri);
+.handbook :deep(.rules-table td:last-child) {
+  font-weight: 600;
 }
 .buying-related a {
   flex-direction: row;
@@ -314,10 +352,41 @@ useHead({
   color: var(--txt);
   font: 700 19px/1.5 var(--font-heading-zh);
 }
+/* 桌機用同一列比較情況、做法和期限，行動版沿用逐項標籤。 */
+@media (min-width: 768px) {
+  #main-content .handbook :deep(.rules-table) {
+    display: table;
+  }
+  #main-content .handbook :deep(.rules-table thead) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  #main-content .handbook :deep(.rules-table tbody) {
+    display: table-row-group;
+  }
+  #main-content .handbook :deep(.rules-table tbody tr) {
+    display: table-row;
+    border: 0;
+    border-bottom: 1px solid var(--bd);
+    background: transparent;
+    box-shadow: none;
+  }
+  #main-content .handbook :deep(.rules-table tbody :is(th, td)) {
+    display: table-cell;
+    padding: 12px;
+    background: transparent;
+  }
+  #main-content .handbook :deep(.rules-table .mobile-label) {
+    display: none;
+  }
+}
 @media (max-width: 960px) {
   .handbook {
     grid-template-columns: 1fr;
-    gap: 20px;
+    gap: var(--site-section-space);
   }
   .lookup {
     position: static;
@@ -329,26 +398,46 @@ useHead({
   }
 }
 @media (max-width: 767px) {
-  .welcome,
   .order-flow,
   .buying-related {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
+  .buying-guide a,
+  .buying-guide [tabindex],
+  .handbook :deep(tr[id]) {
+    scroll-margin-block: 12px calc(var(--mobile-nav-height, 64px) + 12px);
+  }
+  .welcome {
+    grid-template-columns: minmax(0, 1fr) 30%;
+    gap: 6px 10px;
+  }
+  .welcome > div:first-child {
+    display: contents;
+  }
+  .welcome .label,
+  .welcome .page-title,
+  .terms {
+    grid-column: 1 / -1;
+  }
+  .portrait {
+    grid-column: 2;
+    grid-row: 3;
+    min-height: 88px;
+  }
   .welcome img {
-    height: clamp(128px, 38vw, 200px);
-    border-radius: 16px;
+    object-position: 100% 45%;
+    border-radius: 14px;
   }
   .terms {
     gap: 4px;
-    margin-top: 10px;
+    margin-top: 0;
   }
   .receipt {
-    margin: 12px 0;
-    gap: 8px;
+    gap: 2px 8px;
   }
   .receipt div {
-    flex-basis: calc(100% - 36px);
+    flex-basis: calc(100% - 32px);
   }
   .receipt a {
     margin-left: 32px;
@@ -357,23 +446,42 @@ useHead({
     width: 24px;
   }
   .order-flow li {
-    gap: 4px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4px 10px;
   }
-  .order-flow p {
+  .order-flow li::before {
+    border: 0;
+    padding: 0;
+  }
+  .order-flow p,
+  .order-flow a {
+    grid-column: 1 / -1;
+    justify-self: start;
     margin: 0;
   }
-  .handbook {
-    margin: 22px 0;
-    padding-top: 20px;
+  #main-content .handbook :deep(.rules-table tbody) {
+    grid-template-columns: minmax(0, 1fr);
   }
   #main-content .handbook :deep(.rules-table tr[id]) {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 16px 0;
+    padding: var(--site-card-pad);
+    border-radius: 14px;
+    gap: 6px;
+  }
+  #main-content .handbook :deep(.rules-table th[scope='row']) {
+    background: var(--tint);
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  #main-content .handbook :deep(.rules-table .mobile-label) {
+    display: inline;
+    margin-right: 8px;
+    font-weight: 700;
   }
   .buying-related a {
     font-size: 17px;
-    padding: 16px;
+    padding: var(--site-card-pad);
   }
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

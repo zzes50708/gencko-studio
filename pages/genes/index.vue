@@ -25,7 +25,49 @@ const geneSpecies = computed({
 })
 
 const geneQuery = useState('gene-library-query', () => '')
-const geneType = ref('全部')
+const geneType = useState('gene-library-type', () => '全部')
+// 同一個圖鑑網址可在歷史中出現多次，只為剛離開的列表記住位置。
+const directoryReturn = useState('gene-library-return', () => null)
+let listPosition
+let frame = 0
+onBeforeRouteLeave((to, from) => {
+  cancelAnimationFrame(frame)
+  directoryReturn.value = to.path.startsWith('/genes/')
+    ? { position: listPosition, list: from.fullPath, detail: to.fullPath, top: window.scrollY }
+    : null
+})
+
+onMounted(() => {
+  const state = history.state
+  listPosition = state?.position
+  const saved = directoryReturn.value
+  directoryReturn.value = null
+  if (
+    !saved ||
+    !Number.isInteger(listPosition) ||
+    listPosition !== saved.position ||
+    state.current !== saved.list ||
+    location.hash ||
+    (state.forward !== saved.detail && state.back !== saved.detail)
+  )
+    return
+
+  // 詳情頁離開時的非零捲動量也可能殘留。等列表排版後只補位一次。
+  frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      if (history.state?.position !== listPosition || location.hash) return
+      if (window.scrollY !== saved.top) window.scrollTo({ top: saved.top, behavior: 'instant' })
+    })
+  })
+})
+onUnmounted(() => cancelAnimationFrame(frame))
+
+function revealDirectoryFocus({ target }) {
+  if (target instanceof HTMLElement && target.matches(':focus-visible')) {
+    cancelAnimationFrame(frame)
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+}
 const geneTypes = computed(() => Object.keys(GENES_DB[geneSpecies.value]))
 watch(geneSpecies, () => {
   geneType.value = '全部'
@@ -202,7 +244,17 @@ useHead({
 })
 
 const records = computed(() => new Map(store.genePages.map((page) => [page.Name, page])))
-const showNotes = ref(true)
+const showNotes = useState('gene-library-notes', () => true)
+const retrying = ref(false)
+async function retryNotes() {
+  if (retrying.value) return
+  retrying.value = true
+  try {
+    await store.loadPageData('/genes')
+  } finally {
+    retrying.value = false
+  }
+}
 const terms = {
   顯性: 'Dominant',
   隱性: 'Recessive',
@@ -218,17 +270,29 @@ const summaryFor = (name) =>
 const basicDirectory = computed(() =>
   Object.entries(GENES_DB)
     .filter(([species]) => species !== geneSpecies.value)
-    .map(([species, groups]) => basicReadingList(species + '基因圖鑑',
-      Object.values(groups).flat().map(name => ({
-        label: name, href: '/genes/' + encodeURIComponent(name), detail: summaryFor(name)
-      }))
-    )).join('')
+    .map(([species, groups]) =>
+      basicReadingList(
+        species + '基因圖鑑',
+        Object.values(groups)
+          .flat()
+          .map((name) => ({
+            label: name,
+            href: '/genes/' + encodeURIComponent(name),
+            detail: summaryFor(name)
+          }))
+      )
+    )
+    .join('')
 )
-
 </script>
 
 <template>
-  <div class="site-document-page atlas" data-scroll-page="/genes" data-scroll-ready="true">
+  <div
+    class="site-document-page atlas"
+    data-scroll-page="/genes"
+    data-scroll-ready="true"
+    @focusin="revealDirectoryFocus"
+  >
     <header class="atlas-head">
       <div>
         <p class="eyebrow">GENCKO　/　GENETICS</p>
@@ -288,7 +352,7 @@ const basicDirectory = computed(() =>
           v-model="geneQuery"
           type="search"
           aria-label="搜尋基因詞條"
-          placeholder="搜尋中文、英文或別名"
+          placeholder="中文、英文或別名"
         />
       </label>
       <div class="gene-result-count" aria-live="polite">共 {{ filteredGeneCount }} 筆</div>
@@ -322,6 +386,17 @@ const basicDirectory = computed(() =>
         {{ showNotes ? '精簡列表' : '顯示摘要' }}
       </button>
     </section>
+    <div v-if="showNotes && !records.size" class="notes-status" role="status">
+      <span>目前沒有詞條摘要，仍可查閱圖鑑。</span>
+      <button
+        type="button"
+        class="btn-app btn-app--secondary btn-app--sm"
+        :disabled="retrying"
+        @click="retryNotes"
+      >
+        {{ retrying ? '載入中…' : '重新載入摘要' }}
+      </button>
+    </div>
     <div class="genes-content" :class="{ compact: !showNotes }">
       <div v-for="(list, cat) in filteredGeneGroups" :key="cat" class="gene-section">
         <div class="group-head">
@@ -414,7 +489,7 @@ const basicDirectory = computed(() =>
 .atlas {
   --soft: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));
   color: var(--txt);
-  padding-block: clamp(18px, 2.1vw, 42px) 36px;
+  padding-top: var(--site-page-top-space);
 }
 .atlas-head,
 .atlas-links,
@@ -427,6 +502,9 @@ const basicDirectory = computed(() =>
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.atlas-head {
+  min-height: var(--site-page-heading-height);
 }
 .atlas-head,
 .term,
@@ -446,10 +524,51 @@ const basicDirectory = computed(() =>
 .finder {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 14px 18px;
+  gap: var(--site-stack-gap) var(--site-grid-gap);
   align-items: center;
-  margin-block: 24px 16px;
+  margin-block: var(--site-section-space);
 }
+.notes-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--site-stack-gap);
+}
+.gene-search {
+  min-width: 0;
+}
+.gene-search svg {
+  flex: none;
+}
+.atlas :focus-visible {
+  scroll-margin-top: calc(var(--site-nav-height, 64px) + env(safe-area-inset-top, 0px) + 12px);
+  scroll-margin-bottom: calc(var(--page-dock-bottom, 0px) + 12px);
+}
+@media (max-width: 767px) {
+  .atlas :focus-visible {
+    scroll-margin-top: 12px;
+  }
+}
+.atlas :is(a, button):focus-visible {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
+}
+.atlas .finder .btn-app {
+  min-height: 44px;
+}
+.atlas .gene-btn-item small {
+  overflow-wrap: anywhere;
+}
+.group-head > div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.group-head span {
+  margin-left: auto;
+}
+
 .gene-search {
   background: var(--soft);
   padding-inline: 16px;
@@ -488,27 +607,24 @@ const basicDirectory = computed(() =>
 }
 #main-content .atlas .gene-section {
   display: grid;
-  grid-template-columns: clamp(165px, 15vw, 260px) minmax(0, 1fr);
-  align-items: start;
-  gap: 20px;
-  padding: 26px 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--site-stack-gap);
   border-top: 1px solid var(--bd);
+  padding-block: var(--site-section-pad);
   margin: 0;
 }
 .group-head {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 12px;
+  gap: 8px;
 }
 .symbol {
-  width: 48px;
-  height: 48px;
+  width: 36px;
+  height: 36px;
   color: var(--pri);
 }
 .group-head span {
-  grid-column: 2;
   font-size: 14px;
   color: var(--txt-muted);
+  font-variant-numeric: tabular-nums;
 }
 .group-head h2,
 .continue h2 {
@@ -525,7 +641,7 @@ const basicDirectory = computed(() =>
 .gene-btn-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--site-grid-gap);
 }
 #main-content .atlas .gene-btn-item {
   display: block;
@@ -534,7 +650,7 @@ const basicDirectory = computed(() =>
   border-radius: 18px;
   text-decoration: none;
   color: inherit;
-  padding: 18px;
+  padding: var(--site-section-pad) var(--site-card-pad);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -552,7 +668,7 @@ const basicDirectory = computed(() =>
 .gene-btn-item p {
   font-size: 14px;
   line-height: 1.65;
-  margin: 12px 0 0;
+  margin: var(--site-page-meta-gap) 0 0;
   color: var(--txt-muted);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -565,13 +681,13 @@ const basicDirectory = computed(() =>
 .continue {
   background: var(--soft);
   border-radius: 22px;
-  padding: clamp(20px, 2vw, 40px);
-  margin-top: 16px;
+  padding: var(--site-card-pad);
+  margin-top: var(--site-section-space);
 }
 .gene-empty {
   flex-wrap: wrap;
   justify-content: center;
-  min-height: 240px;
+  min-height: 120px;
   padding-block: 28px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -602,74 +718,85 @@ const basicDirectory = computed(() =>
   }
 }
 @media (max-width: 930px) {
-  #main-content .atlas .gene-section {
-    grid-template-columns: 1fr;
+  .gene-btn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .group-head {
+}
+@media (min-width: 768px) {
+  .atlas-head > div {
     display: flex;
+    align-items: baseline;
+    gap: var(--site-grid-gap);
   }
-  .group-head span {
-    margin-left: auto;
+  .atlas-head .eyebrow {
+    order: 1;
+    margin: 0;
   }
 }
 @media (max-width: 767px) {
+  .atlas-head {
+    gap: var(--site-stack-gap);
+  }
+  .atlas-head > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 4px;
+  }
+  .atlas-head .eyebrow {
+    order: 1;
+    margin: 0;
+    letter-spacing: 0.06em;
+  }
   .finder {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    margin: 20px 0;
-  }
-  .gene-result-count {
-    grid-row: 3;
-    grid-column: 1;
-    justify-self: start;
+    gap: var(--site-stack-gap);
+    margin-block: var(--site-stack-gap);
   }
   .finder .ui-segments {
-    grid-column: 1/-1;
+    grid-column: 1;
+    min-width: 0;
+    font-size: 14px;
   }
-  .gene-search,
-  .type-row {
-    grid-column: 1/-1;
+  .finder .segment {
+    min-width: 0;
+    padding-inline: 4px;
   }
   .note-mode {
     grid-column: 2;
-    grid-row: 3;
-    justify-self: end;
+    grid-row: 1;
+  }
+  .gene-result-count {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .gene-search {
+    grid-column: 1;
+    grid-row: 2;
+    padding-inline: 10px;
+    gap: 6px;
   }
   .type-row {
-    grid-row: 4;
-    gap: 5px;
+    grid-column: 1/-1;
+    gap: 4px;
   }
   .type-row button {
-    padding-inline: 9px;
+    padding-inline: 6px;
     font-size: 13px;
+    min-width: 44px;
   }
   .gene-btn-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--site-grid-gap);
   }
   #main-content .atlas .gene-btn-item {
-    padding: 14px 12px;
+    padding: var(--site-card-pad);
     border-radius: 15px;
   }
-  .atlas small {
-    font-size: 13px;
-  }
-  .group-head > div {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
-  .symbol {
-    width: 36px;
-    height: 36px;
-  }
-  #main-content .atlas .gene-section {
-    padding-block: 18px;
-    gap: 14px;
-  }
+  .atlas small,
   .gene-btn-item p {
     font-size: 13px;
-    margin-top: 8px;
   }
   .term {
     font-size: 17px;
@@ -683,9 +810,6 @@ const basicDirectory = computed(() =>
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-  .finder .ui-segments {
-    font-size: 14px;
   }
 }
 </style>

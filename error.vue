@@ -45,11 +45,20 @@ const destinations = [
       <div>
         <h1 class="err-title" id="recovery-heading">{{ headline }}</h1>
         <p>{{ subtitle }}</p>
-        <form action="/home" @submit.prevent="clearError({ redirect: '/home' })">
-          <button type="submit" class="btn-app btn-app--primary btn-app--md btn-app--pill">
-            回到首頁
-          </button>
-        </form>
+        <div class="err-actions">
+          <a
+            v-if="!is404"
+            href=""
+            class="btn-app btn-app--secondary btn-app--md btn-app--pill err-retry"
+          >
+            重新載入
+          </a>
+          <form action="/home" @submit.prevent="clearError({ redirect: '/home' })">
+            <button type="submit" class="btn-app btn-app--primary btn-app--md btn-app--pill">
+              回到首頁
+            </button>
+          </form>
+        </div>
       </div>
     </section>
     <nav aria-label="其他目的地">
@@ -92,9 +101,16 @@ const destinations = [
   </main>
 </template>
 <style scoped>
+/* 復原頁沒有全站導覽，僅保留裝置安全區。 */
+:global(body:has(.err-page)) {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: 0;
+}
 .err-page {
-  min-height: calc(100svh - 64px);
-  padding: 0 clamp(18px, 5vw, 100px) 24px;
+  min-height: calc(100svh - env(safe-area-inset-top, 0px));
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 0 max(4vw, (100% - 1240px) / 2) 20px;
   color: var(--txt);
   background: var(--paper);
   --paper: #0d0c0b;
@@ -113,7 +129,7 @@ footer {
   font-size: 14px;
 }
 header {
-  min-height: 76px;
+  min-height: 64px;
   border-bottom: 1px solid var(--bd);
 }
 header strong {
@@ -123,14 +139,14 @@ header strong {
 }
 .err-hero {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
   align-items: center;
-  gap: 5vw;
-  padding: clamp(44px, 6vw, 105px) 0;
+  gap: clamp(24px, 4vw, 60px);
+  padding: clamp(24px, 3vw, 44px) 0;
 }
 .err-code {
   font:
-    1000 clamp(110px, 20vw, 410px)/0.84 Arial,
+    1000 clamp(100px, 16vw, 216px)/0.84 Arial,
     sans-serif;
   letter-spacing: -0.07em;
   text-align: center;
@@ -141,13 +157,23 @@ header strong {
 }
 .err-title {
   font: 900 var(--site-page-title-size, clamp(1.5rem, 3vw, 2.3rem))/1.12 var(--font-heading-zh);
-  margin: 8px 0;
+  margin: 0;
 }
 p {
-  max-width: 28em;
+  max-width: 32em;
   color: var(--txt-muted);
-  margin: 14px 0 24px;
-  line-height: 1.8;
+  margin: 10px 0 18px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.err-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.err-page :is(a, button) {
+  scroll-margin-block: 10px;
 }
 nav {
   display: grid;
@@ -157,10 +183,10 @@ nav {
 .destination {
   text-decoration: none;
   display: grid;
-  grid-template-columns: 30% 1fr auto;
+  grid-template-columns: 30% minmax(0, 1fr) auto;
   align-items: center;
-  gap: 1.4vw;
-  padding: 0 1.6vw 0 0;
+  gap: clamp(10px, 1vw, 16px);
+  padding: 0 14px 0 0;
   border: 0;
   border-radius: 20px;
   overflow: hidden;
@@ -172,7 +198,7 @@ nav {
 }
 img {
   width: 100%;
-  height: clamp(106px, 10vw, 195px);
+  height: clamp(96px, 9vw, 136px);
   object-fit: cover;
 }
 small {
@@ -186,50 +212,81 @@ svg {
   color: var(--pri);
 }
 footer {
-  margin-top: 24px;
+  margin-top: 18px;
   border-top: 1px solid var(--bd);
-  padding-top: 14px;
+  padding-top: 10px;
   justify-content: space-between;
 }
 @media (max-width: 940px) {
-  nav {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
   .destination {
-    grid-template-columns: 92px 1fr auto;
-    gap: 18px;
-    padding-right: 20px;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding: 0 12px 12px;
     border-radius: 14px;
+    font-size: 16px;
   }
   img {
-    height: 80px;
+    grid-column: 1 / -1;
+    width: calc(100% + 24px);
+    max-width: none;
+    margin-inline: -12px;
+    height: 96px;
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 700px) {
+  .err-page {
+    padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
   header {
-    min-height: 58px;
+    min-height: 48px;
     font-size: 12px;
     justify-content: space-between;
+    gap: 6px;
+  }
+  header strong {
+    font-size: 18px;
   }
   .err-hero {
-    grid-template-columns: 1fr;
-    text-align: center;
-    gap: 18px;
-    padding: 26px 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 14px;
+    padding: 16px 0;
+  }
+  .err-hero > div:last-child {
+    display: contents;
   }
   .err-code {
-    font-size: 35vw;
+    font-size: clamp(50px, 15vw, 80px);
+  }
+  p,
+  .err-actions {
+    grid-column: 1 / -1;
   }
   p {
-    margin: 10px auto 16px;
-    font-size: 14px;
-    text-wrap: pretty;
+    margin: 0;
+    font-size: 15px;
+  }
+  nav {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .destination {
+    grid-template-columns: 26% minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 0 12px 0 0;
+  }
+  img {
+    grid-column: auto;
+    width: 100%;
+    margin: 0;
+    height: clamp(64px, 18vw, 88px);
+  }
+  small {
+    margin-bottom: 1px;
   }
   footer {
     flex-wrap: wrap;
     gap: 0;
-    margin-top: 18px;
+    margin-top: 12px;
     padding-top: 8px;
     font-size: 13px;
   }
