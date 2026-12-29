@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 for (const width of [320, 390])
-  test(`${width}px 手機滿版先配置、確認才生成、返回先關閉視窗`, async ({ browser, baseURL }) => {
+  test(`${width}px 手機滿版邊配置邊預覽、新分頁獨立且配置可帶回`, async ({ browser, baseURL }) => {
     test.setTimeout(60000)
     const context = await browser.newContext({
       baseURL,
@@ -9,29 +9,27 @@ for (const width of [320, 390])
       isMobile: true,
       hasTouch: true
     })
-    const page = await context.newPage()
+    let page = await context.newPage()
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto('/merch')
     const launch = page.getByRole('button', { name: '開始配置', exact: true })
     await expect(launch).toBeVisible()
     await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
-    await launch.tap()
+    const original = page
+    ;[page] = await Promise.all([original.waitForEvent('popup'), launch.tap()])
+    page.on('pageerror', (e) => errors.push(e.message))
+    await expect(page).toHaveURL(/studio=1/)
+    await expect(original.locator('canvas')).toHaveCount(0)
     const dialog = page.getByRole('dialog', { name: '3D 客製模擬系統', exact: true })
     await expect(dialog).toBeVisible()
-    await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()
-    const swatches = await page
-      .getByRole('group', { name: '貼皮示意色', exact: true })
-      .getByRole('button')
-      .evaluateAll((buttons) =>
-        buttons.map((button) => {
-          const box = button.getBoundingClientRect()
-          return { top: box.top, height: box.height, width: box.width }
-        })
-      )
-    expect(swatches).toHaveLength(4)
-    expect(new Set(swatches.map((box) => Math.round(box.top))).size).toBe(1)
-    expect(swatches.every((box) => box.height >= 44 && box.width >= 44)).toBe(true)
+    await expect(page.getByRole('button', { name: '放大預覽', exact: true })).toBeVisible()
+    await page.locator('.option-tabs').getByText('材質').tap()
+    await expect(page.locator('.finish-sample')).toContainText('清水模紋理貼皮')
+    await expect(page.locator('.finish-sample')).toContainText('特殊貼皮請與官方討論')
+    await expect(page.getByRole('button', { name: '看背板開口' })).toBeInViewport()
+    await expect(page.locator('.workspace-options')).not.toContainText(/純黑貼皮|純白貼皮|石紋貼皮/)
+    await page.locator('.option-tabs').getByText('盒款').tap()
     const bounds = await dialog.boundingBox()
     expect(bounds?.x).toBe(0)
     expect(bounds?.y).toBe(0)
@@ -42,30 +40,29 @@ for (const width of [320, 390])
       .getByRole('dialog', { name: '層數', exact: true })
       .getByRole('button', { name: '8', exact: true })
       .tap()
-    await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
-    await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+    await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
+    await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
     await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
     await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
       timeout: 30000
     })
-    await expect(page.locator('#cabinet-summary')).toHaveValue(/2 抽 × 8 層/)
+    await expect(original.locator('#cabinet-summary')).toHaveValue(/2 抽 × 8 層/)
     await page.getByRole('button', { name: '調整配置', exact: true }).tap()
-    await expect(page.locator('.cabinet-workspace canvas')).toBeHidden()
-    await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
     await expect(page.locator('.cabinet-workspace canvas')).toBeVisible()
-    await page.goBack()
-    await expect(dialog).toBeHidden()
-    await expect(page).toHaveURL(/\/merch$/)
-    await expect(launch).toBeFocused()
-    await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
-    await launch.tap()
-    await expect(dialog).toBeVisible()
-    await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
-    await expect(page.locator('#cabinet-summary')).toHaveValue(/2 抽 × 8 層/)
-    await page.getByRole('button', { name: '關閉模擬視窗', exact: true }).tap()
-    await expect(dialog).toBeHidden()
-    await expect(launch).toBeFocused()
-    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+    await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
+    await expect(page.locator('.cabinet-workspace canvas')).toBeVisible()
+    await page.close()
+    await expect(original).toHaveURL(/\/merch#cabinet=/)
+    await expect(original.locator('.cabinet-workspace canvas')).toHaveCount(0)
+    ;[page] = await Promise.all([original.waitForEvent('popup'), launch.tap()])
+    await expect(page.getByRole('button', { name: '層數', exact: true })).toContainText('8')
+    await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
+    await Promise.all([
+      page.waitForEvent('close'),
+      page.getByRole('button', { name: '完成配置' }).tap()
+    ])
+    await expect(original.locator('.cabinet-inquiry-grid')).toBeFocused()
+    expect(await original.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
     expect(errors).toEqual([])
     await context.close()
   })
@@ -94,7 +91,7 @@ test('電腦維持頁內模型與即時更新', async ({ page }) => {
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
     timeout: 30000
   })
-  await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '放大預覽', exact: true })).toHaveCount(0)
 })
 
 for (const width of [320, 1440]) {
@@ -112,7 +109,7 @@ for (const width of [320, 1440]) {
     await hero.getByRole('link', { name: '整理需求', exact: true }).press('Enter')
     await expect(page).toHaveURL(/\/merch#cabinet-inquiry$/)
     await expect(page.locator('#cabinet-inquiry')).toBeFocused()
-    await page.getByLabel('物種與數量').fill('豹紋守宮 3 隻')
+    await page.getByLabel('飼養物種').fill('豹紋守宮 3 隻')
     await expect(page.getByLabel('需求摘要')).toHaveValue(/豹紋守宮 3 隻/)
     await expect(page.getByRole('button', { name: '複製需求摘要' })).toBeVisible()
     await expect(page.getByRole('link', { name: /開啟 Gencko LINE/ })).toHaveAttribute(

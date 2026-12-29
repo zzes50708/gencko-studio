@@ -9,18 +9,18 @@ test('手機加熱墊、匯出與操作回饋同步', async ({ browser, baseURL 
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.goto('/merch')
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
+  await page.goto('/merch?studio=1')
+  await page.locator('.option-tabs').getByText('設備', { exact: true }).tap()
   await page.getByRole('button', { name: '加熱墊款式', exact: true }).tap()
   await page
     .getByRole('dialog', { name: '加熱墊款式', exact: true })
     .getByRole('button', { name: /韓國/ })
     .tap()
-  await expect(page.locator('#cabinet-summary')).toHaveValue(/標配：.*韓國加熱墊/)
-  await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+  await expect(page.getByRole('button', { name: '加熱墊款式', exact: true })).toContainText('韓國')
+  await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
   await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
   const pending = page.waitForEvent('download')
-  await page.getByRole('button', { name: '匯出清單', exact: true }).tap()
+  await page.getByLabel('配置工具', { exact: true }).selectOption('txt')
   const download = await pending
   expect(await readFile((await download.path())!, 'utf8')).toContain('加熱墊：韓國加熱墊')
   await expect(page.locator('.mobile-export-status')).toContainText('已建立文字清單')
@@ -30,7 +30,7 @@ test('手機加熱墊、匯出與操作回饋同步', async ({ browser, baseURL 
       value: { writeText: async () => {} }
     })
   )
-  await page.getByRole('button', { name: '複製清單', exact: true }).tap()
+  await page.getByLabel('配置工具', { exact: true }).selectOption('copy')
   await expect(page.locator('.mobile-export-status')).toHaveText('已複製清單')
   await page.evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', {
@@ -42,7 +42,7 @@ test('手機加熱墊、匯出與操作回饋同步', async ({ browser, baseURL 
       }
     })
   )
-  await page.getByRole('button', { name: '複製清單', exact: true }).tap()
+  await page.getByLabel('配置工具', { exact: true }).selectOption('copy')
   await expect(page.locator('.mobile-export-status')).toContainText('未允許複製')
   await expect(page.locator('.cabinet-case-grid')).toHaveCount(0)
   await context.close()
@@ -55,8 +55,8 @@ test('橫向數量選單完整顯示並保留觸控高度', async ({ browser, ba
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.goto('/merch')
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
+  await page.goto('/merch?studio=1')
+  await page.locator('.option-tabs').getByText('收納', { exact: true }).tap()
   await page.getByRole('button', { name: '收納抽屜內高', exact: true }).tap()
   const picker = page.getByRole('dialog', { name: '收納抽屜內高', exact: true })
   const bounds = await picker.evaluate((el) => {

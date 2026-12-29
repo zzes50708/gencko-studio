@@ -133,7 +133,7 @@ test('證書列印等待照片完成，避免慢網路印出空白照片', async
   await expect(print).toBeEnabled()
 })
 
-test('手機分享配置優先於舊草稿，還原後仍須確認生成', async ({ browser, baseURL }) => {
+test('手機分享配置優先於舊草稿，只在開啟配置分頁後載入模型', async ({ browser, baseURL }) => {
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 390, height: 850 },
@@ -156,10 +156,18 @@ test('手機分享配置優先於舊草稿，還原後仍須確認生成', async
     })
   })
   await page.goto('/merch#' + hash)
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
-  await expect(page.getByRole('button', { name: '層數', exact: true })).toContainText('6')
-  await expect(page.getByRole('button', { name: '每層抽數', exact: true })).toContainText('3')
-  await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()
+  await expect(page.locator('#cabinet-summary')).toHaveValue(/排列：6 層，每層 3 抽/)
+  await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
+  const [editor] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('button', { name: '開始配置', exact: true }).tap()
+  ])
+  await expect(editor).toHaveURL(/studio=1/)
+  await expect(editor.getByRole('button', { name: '層數', exact: true })).toContainText('6')
+  await expect(editor.getByRole('button', { name: '每層抽數', exact: true })).toContainText('3')
+  await expect(editor.locator('.cabinet-workspace[aria-busy=false] canvas')).toBeVisible({
+    timeout: 30000
+  })
   await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
   await context.close()
 })
@@ -201,7 +209,7 @@ test('桌面分享按鈕在剪貼簿被拒絕時仍提供可複製的還原連�
     })
   })
   await page.goto('/merch')
-  await page.getByRole('button', { name: '分享配置', exact: true }).click()
+  await page.getByLabel('配置工具', { exact: true }).selectOption({ label: '分享配置' })
   const link = page.getByRole('textbox', { name: '配置分享連結', exact: true })
   await expect(link).toBeVisible()
   await expect(link).toHaveValue(/\/merch#cabinet=/)

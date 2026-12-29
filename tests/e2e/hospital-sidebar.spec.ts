@@ -99,7 +99,7 @@ test.beforeEach(async ({ page, context }, testInfo) => {
     return nuxt && !nuxt.isHydrating
   })
   await page.getByRole('link', { name: '查找特寵醫院', exact: true }).click()
-  await page.locator('.unified-map-body').waitFor({ state: 'attached' })
+  await page.locator('.unified-map-sidebar').waitFor({ state: 'attached' })
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
   // 確認預載資料也經過此瀏覽器的隔離回應，不沿用伺服器名錄快取。
   await page.evaluate(async () => {
@@ -107,7 +107,7 @@ test.beforeEach(async ({ page, context }, testInfo) => {
       .$nuxt
     await nuxt.callHook('app:data:refresh', ['hospitals-v1'])
   })
-  if (testInfo.title.includes('慢速載入')) return
+  if (testInfo.title.includes('慢速載入') || (await page.locator('.directory-only').count())) return
   if (testInfo.title.includes('圖資失敗'))
     await expect(page.getByText('地圖暫時無法載入', { exact: true })).toBeVisible()
   else
@@ -241,11 +241,21 @@ test('移出院所所在範圍後清單與畫面數量歸零', async ({ page }) 
     .click()
   await visibleCount(page, 1)
   const canvas = page.locator('.maplibregl-canvas')
+  const pin = page.locator('.hospital-pin')
+  await expect(pin).toBeVisible()
   await canvas.focus()
-  for (let i = 0; i < 5; i++) {
+  // 傾角和畫布高度會改變可見距離。依標記相對畫布的位置判斷，獨立核對清單數量。
+  const pinBottom = () =>
+    pin.evaluate((marker) => {
+      const viewport = marker.closest('.unified-map-canvas')!
+      return marker.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top
+    })
+  for (let i = 0; i < 10 && (await pinBottom()) >= -16; i++) {
+    if ((await pinBottom()) > 0) await visibleCount(page, 1)
     await canvas.press('ArrowDown')
     await page.waitForTimeout(350)
   }
+  expect(await pinBottom()).toBeLessThan(-16)
   await visibleCount(page, 0)
 })
 test('已搜尋後清除篩選仍保留所有縣市的可見清單', async ({ page }) => {
@@ -289,12 +299,15 @@ test('地標搜尋不灌入院所數量，仍可定位與導航', async ({ page 
   )
   await page.getByLabel('在地圖搜尋醫院或地標', { exact: true }).fill('台北101')
   await page.getByRole('button', { name: '搜尋', exact: true }).click()
-  await page.locator('.unified-place-result').click()
+  // 同名的遠端結果會與內建地標合併，捷運站則保留為獨立選項。
+  const results = page.locator('.unified-place-result')
+  await expect(results.filter({ hasText: '臺北101/世貿' })).toHaveCount(1)
+  await results.filter({ hasText: '台北101' }).click()
   await visibleCount(page, 0)
   await expect(page.getByRole('complementary', { name: '地點資訊' })).toContainText('台北101')
   await expect(
     page.getByRole('complementary', { name: '地點資訊' }).getByRole('link', { name: '導航 ↗' })
-  ).toHaveAttribute('href', /25.034/)
+  ).toHaveAttribute('href', /destination=25\.0338352,121\.5644995$/)
 })
 test('桌面全螢幕保留左側搜尋與可操作地圖', async ({ page }) => {
   await page.getByRole('button', { name: '搜尋', exact: true }).click()
@@ -333,40 +346,41 @@ test('離線仍能使用已載入院所的側欄搜尋', async ({ page, context 
 })
 test.describe('手機', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('手機直接顯示3D並可展開篩選搜尋，不橫向溢出', async ({ page }) => {
-    await expect(page.locator('.hosp-card')).toHaveCount(2)
-    await expect(page.locator('.maplibregl-canvas')).toHaveCount(1)
+  test('手機名錄不載入地圖，清單可隨頁面捲動並保留篩選', async ({ page }) => {
+    await expect(page.locator('.hosp-card')).toHaveCount(3)
+    await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
+    await expect(page.locator('.unified-map-sidebar')).toHaveCSS('overflow-y', 'visible')
     await page.locator('.hosp-sidebar-filter-details summary').tap()
     await page.getByRole('combobox', { name: '區域與縣市' }).selectOption('台北市')
     await regionCount(page, 2)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    expect(
-      Number(await page.locator('.unified-map-body').getAttribute('data-map-pitch'))
-    ).toBeGreaterThan(0)
+    await expect(page.locator('.hosp-open-map')).toHaveAttribute('href', /#city=/)
   })
-  test('手機點選定位能直接看到地圖並保留院所', async ({ page }) => {
+  test('手機點選定位以新分頁開啟地圖，原頁保留展開的院所', async ({ page, context }) => {
     await page.getByRole('button', { name: '搜尋', exact: true }).tap()
-    await visibleCount(page, 2)
+    await expect(page.locator('.hosp-card')).toHaveCount(3)
     await page
       .locator('.hosp-card')
       .filter({ hasText: '測試醫院甲' })
       .locator('.hosp-header-toggle')
       .tap()
-    await visibleCount(page, 1)
-    await page
-      .locator('.hosp-card')
-      .filter({ hasText: '測試醫院甲' })
-      .getByRole('button', { name: '在地圖上定位 ↗' })
-      .tap()
-    await expect(page.getByRole('complementary', { name: '院所資訊' })).toContainText('測試醫院甲')
-    await expect
-      .poll(() =>
-        page.locator('.maplibregl-canvas').evaluate((el) => {
-          const rect = el.getBoundingClientRect()
-          return rect.top >= 0 && rect.bottom <= innerHeight - 60
-        })
-      )
-      .toBe(true)
+    const link = page.getByRole('link', { name: /測試醫院甲，在新分頁/ })
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('href', '/hospital?view=map#id=SIDE-A')
+    const [tab] = await Promise.all([context.waitForEvent('page'), link.tap()])
+    await expect(tab.locator('.unified-map-body')).toHaveAttribute('data-map-ready', 'true', {
+      timeout: 45000
+    })
+    await expect(tab.locator('.maplibregl-canvas')).toBeVisible()
+    await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
+    await tab.getByRole('button', { name: '搜尋與清單' }).tap()
+    await expect(tab.locator('.unified-map-sidebar')).toBeVisible()
+    await tab.getByRole('button', { name: '回到地圖' }).tap()
+    await Promise.all([
+      tab.waitForEvent('close'),
+      tab.getByRole('button', { name: /返回名錄/ }).tap()
+    ])
+    await expect(link).toBeVisible()
   })
 })
 
@@ -947,7 +961,7 @@ test.describe('院所開合轉場', () => {
   })
   test('重複展開收合後仍能取得院所電話並收藏', async ({ page }) => {
     await page.getByRole('button', { name: '搜尋', exact: true }).click()
-    await visibleCount(page, 2)
+    await expect(page.locator('.hosp-card')).toHaveCount(3)
     const card = page.locator('.hosp-card').filter({ hasText: '測試醫院甲' })
     const toggle = card.locator('.hosp-header-toggle')
     for (let cycle = 0; cycle < 2; cycle++) {

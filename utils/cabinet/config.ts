@@ -9,7 +9,9 @@ export type BoxVariant =
   | 'tub-xl'
   | 'acrylic-m'
   | 'acrylic-l'
-export type FinishId = 'oak' | 'walnut' | 'white' | 'charcoal' | 'concrete' | 'stone'
+export const CABINET_FINISH = { id: 'concrete', name: '清水模紋理貼皮', color: '#d4d4d2' } as const
+export const SPECIAL_FINISH_NOTE = '特殊貼皮請與官方討論'
+export type FinishId = typeof CABINET_FINISH.id
 export type BoxColor = 'clear' | 'smoke'
 export type LedColor = 'warm' | 'neutral' | 'cool'
 export type HeatingMat = 'calorique' | 'korea'
@@ -63,12 +65,6 @@ export const BOXES: Record<
     dimensions: { length: 40, width: 30, height: 20 }
   }
 }
-export const FINISHES: { id: FinishId; name: string; color: string }[] = [
-  { id: 'white', name: '膚感純白貼皮', color: '#efefec' },
-  { id: 'charcoal', name: '膚感純黑貼皮', color: '#171819' },
-  { id: 'concrete', name: '清水模紋理貼皮', color: '#d4d4d2' },
-  { id: 'stone', name: '深灰石紋貼皮', color: '#565b60' }
-]
 export const HARDWARE: { id: CountKey; label: string; width: number; height: number }[] = [
   { id: 'extraThermostat', label: '額外內嵌溫控', width: 7.5, height: 3.6 },
   { id: 'thermometer', label: '溫度計', width: 4.8, height: 2.8 },
@@ -85,6 +81,9 @@ export function maxCabinetColumns(variant: BoxVariant) {
     )
   )
 }
+export const CABINET_COLUMN_CAPACITY = Math.max(
+  ...(Object.keys(BOXES) as BoxVariant[]).map(maxCabinetColumns)
+)
 export const WHEEL_HEIGHT = 6
 export interface CabinetInput {
   template: CabinetTemplate
@@ -168,7 +167,7 @@ export function normalizeCabinet(input: CabinetInput): CabinetInput {
     template: BOXES[boxVariant].template,
     rows,
     columns: bounded(input.columns, 2, 1, maxCabinetColumns(boxVariant), true),
-    finish: FINISHES.some((item) => item.id === input.finish) ? input.finish : 'white',
+    finish: CABINET_FINISH.id,
     boxColor: input.boxColor === 'smoke' ? 'smoke' : 'clear',
     heatingMat: input.heatingMat === 'korea' ? 'korea' : 'calorique',
     counts: {
@@ -191,10 +190,8 @@ export function normalizeCabinet(input: CabinetInput): CabinetInput {
         ? input.storageStyle
         : 'drawer',
     wheels: Boolean(input.wheels),
-    lighting: ['left', 'center', 'right', 'off'].includes(input.lighting)
-      ? input.lighting
-      : 'center',
-    lightLevel: bounded(input.lightLevel, 70, 0, 100, true),
+    lighting: ['left', 'center', 'right', 'off'].includes(input.lighting) ? input.lighting : 'left',
+    lightLevel: bounded(input.lightLevel, 35, 0, 100, true),
     clearances: {
       horizontal: 0.5,
       vertical: 0.7,
@@ -264,7 +261,7 @@ export function calculateCabinet(value: CabinetInput): CabinetLayout {
       capabilities,
       rows: input.rows,
       columns: input.columns,
-      finish: (FINISHES.find((item) => item.id === input.finish)?.name || '淺木色') + '（示意）',
+      finish: CABINET_FINISH.name + '（示意）',
       finishId: input.finish,
       boxVariant: input.boxVariant,
       boxLabel: box.label,

@@ -483,7 +483,7 @@ describe('Phase 1 共用互動元件 contract', () => {
       ).toBe(true)
   })
 
-  it('舊物種頁固定轉到比較錨點，照護提示沿用品牌連結', () => {
+  it('舊物種頁固定轉到比較錨點，照護決策入口以品牌按鈕連回新手入門', () => {
     expect(nuxtConfig).toContain(
       "'/guide': { redirect: { to: STARTER_SPECIES_PATH, statusCode: 301 } }"
     )
@@ -493,11 +493,12 @@ describe('Phase 1 共用互動元件 contract', () => {
     for (const page of ['guide', 'why-gencko', 'stories', 'about']) {
       expect(readIfPresent(`../pages/${page}.vue`)).toBe('')
     }
-    expect(
-      controls(care, 'btn-app--text', 'NuxtLink').some((el) =>
-        el.includes(':to="STARTER_SPECIES_PATH"')
-      )
-    ).toBe(true)
+    const shortcuts = care.match(/<nav\b[^>]*data-testid="care-decision-map"[\s\S]*?<\/nav>/)?.[0]
+    expect(shortcuts).toBeTruthy()
+    const [entry] = controls(shortcuts, 'btn-app', 'NuxtLink')
+    expect(entry).toContain("['/start-here', '新手入門']")
+    expect(entry).toContain(':to="url"')
+    expect(entry).toContain("url === '/start-here' ? 'btn-app--primary' : 'btn-app--text'")
   })
 
   it('內容直接呈現，保留原有文章章節列與 FAQ 問答操作', () => {
@@ -521,7 +522,19 @@ describe('Phase 1 共用互動元件 contract', () => {
     const buttons = [...care.matchAll(/<button\b[\s\S]*?>/g)].map((match) => match[0])
     expect(buttons.length).toBeGreaterThan(0)
     for (const button of buttons) expect(button).toContain('type="button"')
-    segments(care, 'selectedSpecies === key')
+    const group = care.match(/<div\s+class="ui-segments"[\s\S]*?<\/div>/)?.[0]
+    expect(group).toContain('role="group"')
+    expect(group).toContain(`:aria-label="'飼養箱' + row.label"`)
+    for (const key of ['mode', 'size', 'floor']) expect(care).toContain(`key: '${key}'`)
+    const options = [...group.matchAll(/<button\b[\s\S]*?>/g)]
+    expect(options.length).toBeGreaterThan(0)
+    for (const [option] of options) {
+      expect(option).toContain('v-for="(label, key) in row.options"')
+      expect(option).toContain(':aria-pressed="habitat[row.key] === key"')
+      expect(option).toContain('@click="configure(row.key, key)"')
+    }
+    expect(care).toMatch(/\.config-row \.ui-segments\s*\{[^}]*--control-min-height: 44px/)
+    expect(care).toContain('@media (prefers-reduced-motion: no-preference)')
     appControl(care, 'care-chip')
     expect(care).not.toContain('showSpeciesCompare')
     expect(care).not.toContain('class="care-faq-list"')

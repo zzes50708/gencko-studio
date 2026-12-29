@@ -1,9 +1,10 @@
-import { featureFilter, createExpression } from '@maplibre/maplibre-gl-style-spec'
+import { featureFilter, createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 import { describe, it, expect } from 'vitest'
 import {
   hospitalVectorStyle,
   hospitalFeatures,
   hospitalGeographicBounds,
+  hospitalOverviewBounds,
   hospitalMapFeaturePlace,
   hospitalPlaceSearchResults,
   photonPlaces
@@ -52,6 +53,32 @@ const hospitals = [
   { id: 2, city: '新北市', latitude: null, longitude: null }
 ]
 describe('統一向量地圖', () => {
+  it('日夜光影樣式均可渲染，切換時只需替換繪製屬性與光源', () => {
+    const day = hospitalVectorStyle(liberty as any)
+    const night = hospitalVectorStyle(liberty as any, true)
+    for (const style of [day, night]) {
+      expect(validateStyleMin(style).map((error) => error.message)).toEqual([])
+      expect(style.light?.anchor).toBe('map')
+      expect(style.layers.find((l) => l.id === 'gencko-building-shadow')?.type).toBe('fill')
+      expect(style.layers.find((l) => l.id === 'building')?.maxzoom).toBeUndefined()
+    }
+    expect(day.light).not.toEqual(night.light)
+    expect(day.sources).toEqual(night.sources)
+    expect(day.layers.map(({ paint, ...layer }) => layer)).toEqual(
+      night.layers.map(({ paint, ...layer }) => layer)
+    )
+  })
+  it('總覽保留本島且隨離島院所擴展，不受缺失座標影響', () => {
+    expect(hospitalOverviewBounds(hospitals)).toEqual(hospitalOverviewBounds([]))
+    const [[west, south], [east, north]] = hospitalOverviewBounds([
+      ...hospitals,
+      { id: 3, city: '金門縣', longitude: 118.31, latitude: 24.43 }
+    ])
+    expect(west).toBeLessThanOrEqual(118.31)
+    expect(east).toBeGreaterThan(122)
+    expect(south).toBeLessThan(22)
+    expect(north).toBeGreaterThan(25.3)
+  })
   it('建築使用底圖相同來源及真實高度欄位', () => {
     const result = hospitalVectorStyle(liberty as any)
     const layer = result.layers.find((l) => l.id === 'building-3d') as any

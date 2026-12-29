@@ -7,27 +7,31 @@ test('手機未開啟時不下載工作區與 3D 程式', async ({ browser, base
     isMobile: true,
     hasTouch: true
   })
-  const page = await context.newPage(),
+  let page = await context.newPage(),
     requests: string[] = []
   page.on('request', (request) => {
     if (/CabinetWorkspace\.vue|\.vite\/deps\/.*(?:three|tres)/i.test(request.url()))
       requests.push(request.url())
   })
   await page.goto('/merch')
-  await expect(
-    page.getByRole('button', { name: '開始配置', exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: '開始配置', exact: true })).toBeVisible()
   await page.waitForTimeout(300)
   expect(requests).toHaveLength(0)
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
-  await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()
+  const original = page
+  ;[page] = await Promise.all([
+    original.waitForEvent('popup'),
+    original.getByRole('button', { name: '開始配置' }).tap()
+  ])
+  await expect(original.locator('canvas')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '放大預覽', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '層數', exact: true }).tap()
   const rows = page.getByRole('dialog', { name: '層數', exact: true })
   const rowButton = rows.getByRole('button', { name: '8', exact: true })
   const box = await rowButton.boundingBox()
-  expect(box!.height).toBeLessThanOrEqual(36)
+  expect(box!.height).toBeGreaterThanOrEqual(44)
   expect(box!.y + box!.height).toBeLessThanOrEqual(800)
   await rowButton.tap()
+  await page.locator('.option-tabs').getByText('收納', { exact: true }).tap()
   await page.getByRole('button', { name: '收納抽屜內高', exact: true }).tap()
   const storage = page.getByRole('dialog', { name: '收納抽屜內高', exact: true })
   await expect(storage.getByRole('button', { name: '15 cm', exact: true })).toBeVisible()
@@ -36,7 +40,7 @@ test('手機未開啟時不下載工作區與 3D 程式', async ({ browser, base
   await context.close()
 })
 
-test('關閉手機模型會釋放幾何資源，重新開啟保留配置', async ({ browser, baseURL }) => {
+test('切換靜態預覽釋放幾何資源，恢復後可再次操作', async ({ browser, baseURL }) => {
   test.setTimeout(60000)
   const context = await browser.newContext({
     baseURL,
@@ -45,10 +49,8 @@ test('關閉手機模型會釋放幾何資源，重新開啟保留配置', async
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.goto('/merch')
-  const launcher = page.getByRole('button', { name: '開始配置', exact: true })
-  await launcher.tap()
-  await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+  await page.goto('/merch?studio=1')
+  await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
     timeout: 30000
   })
@@ -65,7 +67,7 @@ test('關閉手機模型會釋放幾何資源，重新開啟保留配置', async
       item.addEventListener('dispose', () => (window as any).__cabinetResources.disposed++)
     )
   })
-  await page.getByRole('button', { name: '關閉模擬視窗', exact: true }).tap()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -75,8 +77,9 @@ test('關閉手機模型會釋放幾何資源，重新開啟保留配置', async
     )
     .toBe(true)
   await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
-  await launcher.tap()
-  await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(page.locator('.cabinet-workspace canvas')).toBeVisible()
+  await expect(page.getByRole('button', { name: '調整配置', exact: true })).toBeVisible()
   await context.close()
 })
 
@@ -89,14 +92,13 @@ test('GPU context 遺失後可在同一配置重試', async ({ browser, baseURL 
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.goto('/merch')
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
+  await page.goto('/merch?studio=1')
   await page.getByRole('button', { name: '層數', exact: true }).tap()
   await page
     .getByRole('dialog', { name: '層數', exact: true })
     .getByRole('button', { name: '6', exact: true })
     .tap()
-  await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+  await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
   const canvas = page.locator('.cabinet-workspace canvas')
   await expect(canvas).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
@@ -108,7 +110,13 @@ test('GPU context 遺失後可在同一配置重試', async ({ browser, baseURL 
   await expect(page.getByRole('button', { name: '重新生成模型', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '重新生成模型', exact: true }).tap()
   await expect(canvas).toBeVisible({ timeout: 30000 })
-  await expect(page.locator('#cabinet-summary')).toHaveValue(/2 抽 × 6 層/)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => JSON.parse(new URLSearchParams(location.hash.slice(1)).get('cabinet')!).rows
+      )
+    )
+    .toBe(6)
   await context.close()
 })
 

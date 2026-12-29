@@ -17,9 +17,8 @@ test('改變層數重用材質程式，不重新編譯整櫃著色器', async ({
       return source.call(this, shader, text)
     }
   })
-  await page.goto('/merch')
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
-  await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+  await page.goto('/merch?studio=1')
+  await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
   await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
     timeout: 30000
@@ -32,8 +31,12 @@ test('改變層數重用材質程式，不重新編譯整櫃著色器', async ({
       .getByRole('dialog', { name: '層數', exact: true })
       .getByRole('button', { name: String(rows), exact: true })
       .tap()
-    await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
-    await expect(page.locator('#cabinet-summary')).toHaveValue(new RegExp(`2 抽 × ${rows} 層`))
+    await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
+    await expect
+      .poll(() =>
+        page.evaluate(() => JSON.parse(new URLSearchParams(location.hash.slice(1)).get('cabinet')!))
+      )
+      .toMatchObject({ columns: 2, rows })
     await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
       timeout: 30000
     })

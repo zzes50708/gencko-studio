@@ -7,7 +7,7 @@ const input: CabinetInput = {
   boxVariant: 'a4',
   rows: 4,
   columns: 2,
-  finish: 'white',
+  finish: 'concrete',
   boxColor: 'clear',
   counts: { thermometer: 0, switch: 0, metalSwitch: 0, extraThermostat: 0 },
   ledLayers: 0,
@@ -21,6 +21,9 @@ const input: CabinetInput = {
 describe('訂製櫃 TXT 清單', () => {
   it('標題與檔名一致，省略未安裝設備及展示設定', () => {
     const { filename, text } = cabinetTextExport(calculateCabinet(input).configuration)
+    expect(text).toContain('清水模紋理貼皮')
+    expect(text).toContain('特殊貼皮請與官方討論')
+    expect(text).toContain('每層飼養區上半部有背板，下半部留空')
     expect(filename).toBe('GENCKO-4層2抽A4盒訂製櫃.txt')
     expect(text.split('\n')[0]).toBe(filename.slice(0, -4))
     for (const omitted of [

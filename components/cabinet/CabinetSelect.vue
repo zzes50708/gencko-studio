@@ -54,7 +54,8 @@ function changed(event: Event) {
   emit('change', event)
 }
 function choose(value: string) {
-  if (!native.value || !options.value.some((option) => option.value === value && !option.disabled)) return
+  if (!native.value || !options.value.some((option) => option.value === value && !option.disabled))
+    return
   native.value.value = value
   native.value.dispatchEvent(new Event('change', { bubbles: true }))
   opened.value = false
@@ -119,7 +120,14 @@ watch([mobile, () => props.disabled], ([isMobile, disabled]) => {
       <section v-if="options.length" class="cabinet-picker-panel">
         <header>
           <strong>{{ title }}</strong>
-          <button class="ui-press ui-compact" type="button" aria-label="關閉選單" @click="opened = false">×</button>
+          <button
+            class="ui-press ui-compact"
+            type="button"
+            aria-label="關閉選單"
+            @click="opened = false"
+          >
+            ×
+          </button>
         </header>
         <div
           class="cabinet-picker-list"
@@ -127,7 +135,8 @@ watch([mobile, () => props.disabled], ([isMobile, disabled]) => {
           :style="{ '--picker-columns': numericColumns }"
           data-lenis-prevent
         >
-          <button class="ui-press ui-compact"
+          <button
+            class="ui-press ui-compact"
             v-for="option in options"
             :key="option.value"
             type="button"
@@ -151,9 +160,9 @@ watch([mobile, () => props.disabled], ([isMobile, disabled]) => {
   align-items: center;
   width: 100%;
   min-width: 0;
-  height: 36px;
+  height: 44px;
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: 16px;
   line-height: 1.25;
   text-align: left;
   color: inherit;
@@ -265,9 +274,9 @@ watch([mobile, () => props.disabled], ([isMobile, disabled]) => {
   gap: 4px;
 }
 .cabinet-picker-list button {
-  min-height: 34px;
+  min-height: 44px;
   padding: 6px;
-  font-size: 12px;
+  font-size: 16px;
   text-align: left;
   border: 1px solid #d4cec5;
   background: white;
@@ -291,9 +300,9 @@ watch([mobile, () => props.disabled], ([isMobile, disabled]) => {
 .cabinet-picker-list.is-numeric button {
   text-align: center;
   min-height: 0;
-  height: 36px;
+  height: 44px;
   padding: 2px;
-  font-size: 11px;
+  font-size: 16px;
 }
 select {
   width: 100%;
@@ -303,5 +312,20 @@ select {
   border-radius: 3px;
   background: #f5f3ee;
   color: inherit;
+}
+.cabinet-picker-panel,
+.cabinet-picker-list button {
+  background: var(--card-bg-solid);
+  color: var(--txt);
+  border-color: var(--bd);
+}
+.cabinet-picker-list button[aria-pressed='true'] {
+  color: var(--pri);
+  border-color: var(--pri);
+  background: var(--tint);
+}
+.cabinet-picker-panel {
+  max-height: 92dvh;
+  overflow: auto;
 }
 </style>

@@ -2,7 +2,7 @@
 import { basicReadingList } from '~/utils/basic-reading'
 import { SITE_NAV_LABELS } from '~/utils/site-navigation'
 import { serializeJsonLd } from '~/utils/structured-data'
-import { ref, computed, nextTick, toRef, watch, onMounted } from 'vue'
+import { ref, computed, nextTick, toRef, watch, onMounted, onUnmounted } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useHead } from '#imports'
 import { useMainStore } from '~/stores/useMainStore'
@@ -20,6 +20,8 @@ import {
   rankHospitalMatches
 } from '~/utils/hospitalExperience'
 import { preciseMapHospitals } from '~/utils/hospitalMap'
+import { parseHospitalFavorites } from '~/utils/hospitalFavorites'
+import { hospitalPlaceSearchResults } from '~/utils/hospitalVectorMap'
 
 const store = useMainStore()
 
@@ -103,13 +105,67 @@ watch(hospExpanded, (value) => {
 onBeforeRouteLeave(() => {
   directoryContext.value.scrollY = window.scrollY
 })
-const isMobile = useMediaQuery('(max-width: 767px), (pointer: coarse)')
+const isMobile = useMediaQuery('(max-width: 767px), (pointer: coarse), (hover: none)')
+const mapOnly = useRoute().query.view === 'map'
+const phone = useMediaQuery('(max-width: 767px), (max-width: 959px) and (pointer: coarse)')
+const directoryOnly = computed(() => phone.value && !mapOnly)
+const startPlace = ref(null)
+const showDirectory = ref(false)
+// 把搜尋條件放在網址片段，不把搜尋字詞送進伺服器日誌。院所僅傳 ID，座標由名錄取得。
+function mapLink(hospital, place) {
+  const params = new URLSearchParams()
+  if (hospital) params.set('id', String(hospital.id))
+  if (place) params.set('place', JSON.stringify(place))
+  if (hospCity.value !== 'all') params.set('city', hospCity.value)
+  if (hospDistrict.value !== 'all') params.set('district', hospDistrict.value)
+  if (savedOnly.value) params.set('saved', '1')
+  if (appliedQuery.value) params.set('q', appliedQuery.value)
+  return '/hospital?view=map' + (params.size ? '#' + params.toString() : '')
+}
+function syncFavorites(event) {
+  if (event.key === 'gencko_hosp_wishlist')
+    store.hospWishlist = parseHospitalFavorites(event.newValue)
+}
+function returnToDirectory() {
+  if (window.history.length === 1) window.close()
+  if (!window.closed) window.location.replace('/hospital')
+}
 const viewportReady = ref(false)
 const mapSession = useHospitalMapSession()
 const mapResetSequence = ref(0)
 onMounted(() => {
+  window.addEventListener('storage', syncFavorites)
+  if (mapOnly) {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const city = params.get('city')
+    const district = params.get('district')
+    if (city && hospAvailableCities.value.has(city)) hospCity.value = city
+    if (
+      district &&
+      HOSPITAL_DATA.value.some((h) => h.city === hospCity.value && h.district === district)
+    )
+      hospDistrict.value = district
+    savedOnly.value = params.get('saved') === '1'
+    hospQuery.value = appliedQuery.value = normalizeHospitalQuery(
+      (params.get('q') || '').slice(0, 80)
+    )
+    if (params.has('place')) {
+      try {
+        startPlace.value =
+          hospitalPlaceSearchResults({ places: [JSON.parse(params.get('place'))] })?.[0] || null
+      } catch {
+        /* 無效的地標連結沿用名錄取景。 */
+      }
+    }
+    const target = hospFiltered.value.find((h) => String(h.id) === params.get('id'))
+    if (target && !startPlace.value) focusHospital(target)
+    if (!target && !startPlace.value && (savedOnly.value || appliedQuery.value || city))
+      mapFitSequence.value++
+    mapSection.value?.showModal()
+  }
   viewportReady.value = true
 })
+onUnmounted(() => window.removeEventListener('storage', syncFavorites))
 const hospitalCards = ref([])
 const clearFilters = async () => {
   mapSession.value = null
@@ -143,10 +199,12 @@ const revealContact = (id) => {
 const toggleHospExpand = (id) => {
   if (hospExpanded.value.has(id)) {
     hospExpanded.value.delete(id)
+    if (directoryOnly.value && focusedHospital.value?.id === id) focusedHospital.value = null
   } else {
     cancelPendingMapFit()
     hospExpanded.value.add(id)
-    nextTick(() => revealContact(id))
+    if (!directoryOnly.value) nextTick(() => revealContact(id))
+    if (mapOnly) showDirectory.value = false
     focusedHospital.value = HOSPITAL_DATA.value.find((h) => h.id === id) || null
     mapFocusSequence.value++
   }
@@ -211,6 +269,7 @@ const focusHospital = (hospital) => {
   hospExpanded.value = new Set([hospital.id])
 }
 const showHospitalDetails = async (hospital) => {
+  if (mapOnly) showDirectory.value = true
   searchPerformed.value = true
   focusHospital(hospital)
   await nextTick()
@@ -219,6 +278,7 @@ const showHospitalDetails = async (hospital) => {
   card?.querySelector('.hosp-header-toggle')?.focus({ preventScroll: true })
 }
 const showHospitalOnMap = async (hospital) => {
+  showDirectory.value = false
   focusHospital(hospital)
   await nextTick()
   await hospitalMap.value?.focusMap()
@@ -348,7 +408,7 @@ const siteData = computed(() => {
 })
 
 useHead({
-  title: computed(() => siteData.value.title),
+  title: computed(() => (mapOnly ? '特寵醫院 3D 地圖｜GENCKO' : siteData.value.title)),
   meta: [
     { name: 'description', content: computed(() => siteData.value.desc) },
     {
@@ -406,9 +466,41 @@ useHead({
         院所資料不是即時門診資訊。請先致電確認爬蟲收診、值班醫師與看診時間，緊急狀況請直接聯絡院所。
       </span>
     </p>
-    <div ref="mapSection" tabindex="-1" class="hosp-map-section" id="hospital-mobile-map">
+    <component
+      :is="mapOnly ? 'dialog' : 'div'"
+      ref="mapSection"
+      class="hosp-map-section"
+      id="hospital-mobile-map"
+      :aria-label="mapOnly ? '特寵醫院 3D 地圖' : undefined"
+      @cancel.prevent="showDirectory ? (showDirectory = false) : returnToDirectory()"
+    >
+      <nav v-if="mapOnly" class="hospital-map-toolbar" aria-label="院所地圖工具">
+        <button
+          type="button"
+          class="btn-app btn-app--secondary btn-app--sm"
+          @click="returnToDirectory"
+        >
+          ← 返回名錄
+        </button>
+        <ThemeSwitch :is-day-mode="store.isDayMode" @toggle="store.toggleTheme" />
+        <button
+          type="button"
+          class="btn-app btn-app--primary btn-app--sm"
+          :aria-expanded="showDirectory"
+          @click="showDirectory = !showDirectory"
+        >
+          {{ showDirectory ? '回到地圖' : '搜尋與清單' }}
+        </button>
+      </nav>
       <LazyHospitalUnifiedMap
         v-if="viewportReady"
+        :key="directoryOnly ? 'list' : 'map'"
+        :directory-only="directoryOnly"
+        :standalone="mapOnly"
+        :show-directory="showDirectory"
+        :start-place="startPlace"
+        :place-link="(place) => mapLink(null, place)"
+        @show-map="showDirectory = false"
         ref="hospitalMap"
         :reset-sequence="mapResetSequence"
         :selection-scope="JSON.stringify([hospCity, hospDistrict, savedOnly, appliedQuery])"
@@ -433,6 +525,28 @@ useHead({
         @interact="cancelPendingMapFit"
       >
         <template #filters>
+          <a
+            v-if="directoryOnly"
+            class="btn-app btn-app--primary hosp-open-map"
+            :href="mapLink(focusedHospital)"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3zM9 2v17m6-14v17" />
+            </svg>
+            開啟 3D 地圖
+            <small>新分頁 ↗</small>
+          </a>
           <details data-disclosure class="hosp-sidebar-filter-details" :open="!isMobile">
             <summary>
               篩選條件
@@ -700,7 +814,18 @@ useHead({
                           >
                             撥打電話
                           </a>
+                          <a
+                            v-if="directoryOnly"
+                            class="hosp-map-focus btn-app btn-app--secondary btn-app--sm"
+                            :href="mapLink(h)"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            :aria-label="h.name + '，在新分頁開啟 3D 地圖'"
+                          >
+                            3D 地圖 ↗
+                          </a>
                           <button
+                            v-else
                             type="button"
                             class="hosp-map-focus btn-app btn-app--secondary btn-app--sm"
                             @click="showHospitalOnMap(h, $event)"
@@ -765,7 +890,11 @@ useHead({
       </LazyHospitalUnifiedMap>
       <div v-else class="hosp-map-placeholder" role="status">正在準備醫院地圖與搜尋…</div>
       <noscript v-if="basicDirectory" v-html="basicDirectory" />
-      <p class="hosp-refresh-status" :role="hospitalsError ? 'alert' : 'status'">
+      <p
+        v-if="!mapOnly || hospitalsError || hospitalsStatus === 'pending'"
+        class="hosp-refresh-status"
+        :role="hospitalsError ? 'alert' : 'status'"
+      >
         <template v-if="hospitalsStatus === 'pending'">
           正在更新院所資料，地圖暫時保留目前位置。
         </template>
@@ -777,7 +906,7 @@ useHead({
           }}
         </template>
       </p>
-    </div>
+    </component>
 
     <section class="call-plan" aria-labelledby="call-heading">
       <div>
@@ -805,6 +934,50 @@ useHead({
     </section>
   </div>
 </template>
+<style scoped>
+.directory .hosp-open-map {
+  display: flex;
+  width: 100%;
+  margin-block: 10px;
+  gap: 8px;
+}
+.directory .hosp-open-map small {
+  font-size: 13px;
+}
+:global(html:has(dialog#hospital-mobile-map[open])) {
+  overflow: hidden;
+}
+.directory dialog#hospital-mobile-map {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  color: var(--txt);
+  background: var(--paper);
+  overflow: hidden;
+}
+.directory dialog#hospital-mobile-map[open] {
+  display: flex;
+  flex-direction: column;
+}
+.directory dialog#hospital-mobile-map:not([open]) {
+  display: none;
+}
+.hospital-map-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+</style>
+
 <style scoped>
 .directory {
   --paper: color-mix(in srgb, var(--txt) 5%, var(--bg-dark));

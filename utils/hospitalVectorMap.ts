@@ -1,18 +1,34 @@
+import { duringGesture, HOSPITAL_GESTURE, styleHospitalBuildings } from './hospitalArchitecture'
+import { addLandmarkStyle } from './hospitalLandmarks'
 import type { StyleSpecification, ExpressionSpecification } from 'maplibre-gl'
 import { preciseMapHospitals, type MapHospital } from './hospitalMap'
 
 export const HOSPITAL_MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
 export const HOSPITAL_SOURCE = 'gencko-hospitals'
+const detailOpacity: ExpressionSpecification = ['case', duringGesture, 0, 1]
 export const HOSPITAL_LAYERS = [
+  'gencko-cluster-rings',
   'gencko-clusters',
   'gencko-points',
   'gencko-hospital-names',
   'gencko-cluster-count'
 ]
-export const TAIWAN_BOUNDS: [[number, number], [number, number]] = [
-  [118.05, 21.7],
-  [122.15, 25.65]
-]
+/** 以本島取景，有離島院所時再向外擴展，避免窄螢幕把北部壓到控制列下。 */
+export function hospitalOverviewBounds(
+  hospitals: MapHospital[]
+): [[number, number], [number, number]] {
+  const island: [[number, number], [number, number]] = [
+    [119.85, 21.82],
+    [122.15, 25.42]
+  ]
+  const bounds = hospitalGeographicBounds(hospitals)
+  if (!bounds) return island
+  const [[west, south], [east, north]] = bounds
+  return [
+    [Math.min(island[0][0], west), Math.min(island[0][1], south)],
+    [Math.max(island[1][0], east), Math.max(island[1][1], north)]
+  ]
+}
 
 /** 缺少道路編號長度時，以超過盾牌上限的值略過，避免空值／字串造成型別警告。 */
 function roadRefLengthFilter(value: unknown): unknown {
@@ -23,9 +39,43 @@ function roadRefLengthFilter(value: unknown): unknown {
 }
 
 /** 道路、文字與建築共用相同向量底圖，不另疊一張地圖。 */
-export function hospitalVectorStyle(original: StyleSpecification): StyleSpecification {
+export function hospitalVectorStyle(
+  original: StyleSpecification,
+  night = false
+): StyleSpecification {
   const style = JSON.parse(JSON.stringify(original)) as StyleSpecification
+  style.state = { ...style.state, [HOSPITAL_GESTURE]: { default: false } }
+  const water = night ? '#0a1e2c' : '#92c9dc'
+  const land = night ? '#222930' : '#f3efe7'
+  const casing = night ? '#282d33' : '#cfc6b6'
   for (const layer of style.layers) {
+    // 手勢期間只改繪製屬性，避免變更篩選或配置而讓向量圖磚重新排版。
+    if (
+      layer.type === 'symbol' &&
+      /^(poi_r20|poi_r7|poi_r1|highway-name-path|road_one_way_arrow.*)$/.test(layer.id)
+    ) {
+      layer.paint = {
+        ...layer.paint,
+        'icon-opacity': detailOpacity,
+        'icon-opacity-transition': { duration: 0 },
+        'text-opacity': detailOpacity,
+        'text-opacity-transition': { duration: 0 }
+      }
+    }
+    if (layer.type === 'line' && /(_casing|_hatching|_outline)$/.test(layer.id)) {
+      const opacity = layer.paint?.['line-opacity']
+      // 細街的原始樣式用 zoom 控制出現時機，保持 zoom 運算式在最外層。
+      if (opacity === undefined || /_(minor|street)_casing$/.test(layer.id)) {
+        layer.paint = {
+          ...layer.paint,
+          'line-opacity':
+            opacity === undefined
+              ? detailOpacity
+              : ['interpolate', ['linear'], ['zoom'], 12, 0, 12.5, detailOpacity],
+          'line-opacity-transition': { duration: 0 }
+        }
+      }
+    }
     if (layer.type === 'symbol' && /shield/.test(layer.id) && layer.filter)
       layer.filter = roadRefLengthFilter(layer.filter) as typeof layer.filter
     if (
@@ -54,44 +104,88 @@ export function hospitalVectorStyle(original: StyleSpecification): StyleSpecific
         ['image', 'circle_stroked']
       ] as ExpressionSpecification
     }
-    // 暖灰與霧藍的低彩度底圖；保留原圖徵、道路層級與文字佈局。
-    if (layer.type === 'background') layer.paint = { ...layer.paint, 'background-color': '#e9e5df' }
+    if (layer.type === 'background') layer.paint = { ...layer.paint, 'background-color': land }
     if (layer.type === 'raster' && layer.id === 'natural_earth')
-      layer.paint = { ...layer.paint, 'raster-saturation': -1 }
+      layer.paint = {
+        ...layer.paint,
+        'raster-saturation': -1,
+        'raster-brightness-max': night ? 0.26 : 1
+      }
     if (layer.type === 'fill') {
       const source = layer['source-layer']
       let color: string | undefined
-      if (source === 'water') color = '#91a8ae'
+      if (source === 'water') color = water
       else if (source === 'park' || source === 'landcover')
-        color = /sand|ice/.test(layer.id) ? '#ded6c6' : '#bbc5b5'
+        color = /sand|ice/.test(layer.id) ? land : night ? '#1c3935' : '#b9d9ba'
       else if (source === 'landuse')
-        color = /school|hospital/.test(layer.id) ? '#d8d0c3' : '#dedbd3'
-      else if (source === 'building') color = '#a6abaa'
-      else if (source === 'aeroway' || source === 'transportation') color = '#e4dfd6'
+        color = /school|hospital/.test(layer.id)
+          ? night
+            ? '#39333a'
+            : '#efdecc'
+          : night
+            ? '#272f38'
+            : '#e7e4da'
+      else if (source === 'building') color = night ? '#495867' : '#c4cbd0'
+      else if (source === 'aeroway' || source === 'transportation') color = land
       if (color) layer.paint = { ...layer.paint, 'fill-color': color, 'fill-outline-color': color }
     }
     if (layer.type === 'line') {
       const source = layer['source-layer']
+      // 街區層級的車輛採公尺尺寸，道路也要隨倍率等比放大，避免車子超出路面。
+      const road = /^road_(minor|secondary_tertiary|trunk_primary)(_casing)?$/.exec(layer.id)
+      const width = layer.paint?.['line-width']
+      if (road && Array.isArray(width) && width[0] === 'interpolate' && width.at(-2) === 20) {
+        const border = road[2] ? 1.6 : 0
+        const meters = road[1] === 'minor' ? 5.6 : road[1] === 'secondary_tertiary' ? 7 : 8.4
+        const px = meters * 0.92
+        // style 已是底圖副本，保留遠景的原始插值和各級停止點。
+        width.splice(
+          -2,
+          2,
+          16,
+          px + border,
+          17,
+          px * 2 + border,
+          18,
+          px * 4 + border,
+          19,
+          px * 8 + border,
+          20,
+          px * 16 + border
+        )
+      }
       let color: string | undefined
-      if (source === 'waterway') color = '#91a8ae'
-      else if (source === 'park') color = '#abb7a5'
-      else if (source === 'boundary') color = '#89918e'
-      else if (source === 'aeroway') color = '#f6f1e8'
+      if (source === 'waterway') color = water
+      else if (source === 'park') color = night ? '#33534a' : '#98bda2'
+      else if (source === 'boundary') color = night ? '#667584' : '#929d9c'
+      else if (source === 'aeroway') color = land
       else if (source === 'transportation')
         color = /rail/.test(layer.id)
-          ? '#959c9a'
+          ? night
+            ? '#798492'
+            : '#959c9a'
           : /casing/.test(layer.id)
-            ? '#b8b2a7'
+            ? casing
             : /motorway|trunk|primary/.test(layer.id)
-              ? '#d8c2a9'
-              : '#fffaf2'
+              ? night
+                ? '#bd8756'
+                : '#f6c483'
+              : night
+                ? '#536271'
+                : '#ffffff'
       if (color) layer.paint = { ...layer.paint, 'line-color': color }
     }
     if (layer.type === 'symbol' && layer.layout?.['text-field'] && !/shield|arrow/.test(layer.id))
       layer.paint = {
         ...layer.paint,
-        'text-color': /water/.test(layer.id) ? '#42616b' : '#3c494a',
-        'text-halo-color': '#f6f2eb',
+        'text-color': /water/.test(layer.id)
+          ? night
+            ? '#9ccbdc'
+            : '#326b81'
+          : night
+            ? '#e0e7ee'
+            : '#374651',
+        'text-halo-color': night ? '#19212b' : '#fffdf6',
         'text-halo-width': 1.25
       }
     if (
@@ -110,18 +204,9 @@ export function hospitalVectorStyle(original: StyleSpecification): StyleSpecific
         ['get', 'name_en']
       ]
     }
-    if (layer.type === 'fill-extrusion' && layer['source-layer'] === 'building') {
-      layer.minzoom = 14
-      layer.paint = {
-        ...layer.paint,
-        'fill-extrusion-height': ['max', 3, ['to-number', ['get', 'render_height'], 3]],
-        'fill-extrusion-base': ['max', 0, ['to-number', ['get', 'render_min_height'], 0]],
-        'fill-extrusion-opacity': 0.94,
-        'fill-extrusion-color': '#818c8c',
-        'fill-extrusion-vertical-gradient': true
-      }
-    }
   }
+  styleHospitalBuildings(style, night)
+  addLandmarkStyle(style, night)
   return style
 }
 
@@ -159,6 +244,8 @@ export function hospitalGeographicBounds(
 
 export interface HospitalMapPlace {
   id: string
+  height?: number
+  part?: string
   name: string
   address: string
   longitude: number

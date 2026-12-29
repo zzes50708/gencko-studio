@@ -11,7 +11,9 @@ export function cabinetQualityProfile(options: {
     (options.memory !== undefined && options.memory <= 4)
   const pixels = Math.max(1, options.width * options.height)
   const budget = limited ? 900000 : options.touch ? 1500000 : 2400000
-  const native = options.touch ? Math.max(1, options.pixelRatio) : Math.max(1.5, options.pixelRatio)
+  const native = options.touch
+    ? Math.max(1.25, options.pixelRatio)
+    : Math.max(1.5, options.pixelRatio)
   const resting = Math.min(
     native,
     limited ? 1.25 : options.touch ? 1.75 : 2,

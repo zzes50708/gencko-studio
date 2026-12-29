@@ -3,6 +3,15 @@ import { cabinetShareLink, readCabinetShare } from '../utils/cabinet/share'
 import { normalizeCabinet } from '../utils/cabinet/config'
 import type { CabinetInput } from '../utils/cabinet/config'
 describe('爬櫃配置分享', () => {
+  it.each(['white', 'charcoal', 'stone', 'oak', 'walnut'])(
+    '舊貼皮 %s 自動轉成清水模，保留原配置',
+    (finish) => {
+      const hash = new URLSearchParams({
+        cabinet: JSON.stringify({ version: 1, boxVariant: 'a4', rows: 6, finish })
+      })
+      expect(readCabinetShare('#' + hash)).toMatchObject({ finish: 'concrete', rows: 6 })
+    }
+  )
   it('還原可見選項，維持現有尺寸限制，不傳送額外欄位', () => {
     const input = normalizeCabinet({
       boxVariant: 'a6',

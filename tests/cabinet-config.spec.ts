@@ -6,7 +6,7 @@ const input = (changes: Partial<CabinetInput> = {}): CabinetInput => ({
   boxVariant: 'a4',
   rows: 4,
   columns: 2,
-  finish: 'oak',
+  finish: 'concrete',
   boxColor: 'clear',
   counts: { thermometer: 0, switch: 0, metalSwitch: 0, extraThermostat: 0 },
   ledLayers: 0,

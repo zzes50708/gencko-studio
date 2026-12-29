@@ -8,8 +8,7 @@ test('手機數字選單不拉寬，溫控黑底紅字且保留完整按鍵區',
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.goto('/merch')
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
+  await page.goto('/merch?studio=1')
   for (const title of ['層數', '每層抽數']) {
     await page.getByRole('button', { name: title, exact: true }).tap()
     const dialog = page.getByRole('dialog', { name: title, exact: true })
@@ -23,7 +22,7 @@ test('手機數字選單不拉寬，溫控黑底紅字且保留完整按鍵區',
     expect(bounds.every((rect) => rect.width <= 60 && rect.height >= 36)).toBe(true)
     await options.first().tap()
   }
-  await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+  await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
     timeout: 30000
   })

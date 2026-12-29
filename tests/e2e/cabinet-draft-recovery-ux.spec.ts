@@ -19,19 +19,18 @@ for (const [label, draft] of [
     const page = await context.newPage()
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.goto('/merch')
-    await page.getByRole('button', { name: '開始配置', exact: true }).tap()
+    await page.goto('/merch?studio=1')
     await expect(page.getByRole('button', { name: '層數', exact: true })).toContainText(
       label === '超出範圍設定' ? '8' : '4'
     )
-    await expect(page.getByRole('button', { name: '確認生成模型', exact: true })).toBeVisible()
-    await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '放大預覽', exact: true })).toBeVisible()
+    await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
     expect(errors).toEqual([])
     await context.close()
   })
 }
 
-test('版本更新重新載入後恢復配置，不自動生成手機模型', async ({ browser, baseURL }) => {
+test('版本更新重新載入後恢復配置，打開後同步預覽模型', async ({ browser, baseURL }) => {
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 390, height: 800 },
@@ -39,17 +38,14 @@ test('版本更新重新載入後恢復配置，不自動生成手機模型', as
     hasTouch: true
   })
   const page = await context.newPage()
-  await page.goto('/merch')
-  const launch = page.getByRole('button', { name: '開始配置', exact: true })
-  await launch.tap()
+  await page.goto('/merch?studio=1')
   await page.getByRole('button', { name: '層數', exact: true }).tap()
   await page
     .getByRole('dialog', { name: '層數', exact: true })
     .getByRole('button', { name: '6', exact: true })
     .tap()
   await page.reload()
-  await launch.tap()
   await expect(page.getByRole('button', { name: '層數', exact: true })).toContainText('6')
-  await expect(page.locator('.cabinet-workspace canvas')).toHaveCount(0)
+  await expect(page.locator('.cabinet-workspace canvas')).toBeVisible({ timeout: 30000 })
   await context.close()
 })

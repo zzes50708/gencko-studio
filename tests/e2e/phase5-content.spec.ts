@@ -169,7 +169,6 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
     await page.goto('/guide')
     await expect(page.getByRole('table', { name: '豹紋守宮與肥尾守宮差異' })).toBeVisible()
 
-
     await page.goto('/profile')
     const dashboard = page.getByTestId('member-dashboard')
     await expect(dashboard).toBeVisible()
@@ -188,7 +187,7 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
     expect(new Set(decisionY).size).toBe(2)
 
     const indexButtons = page.getByRole('navigation', { name: '飼養章節導覽' }).getByRole('link')
-    await expect(indexButtons).toHaveCount(4)
+    await expect(indexButtons).toHaveCount(5)
     const indexY = await indexButtons.evaluateAll((buttons) =>
       buttons.map((button) => Math.round(button.getBoundingClientRect().top))
     )
@@ -209,7 +208,8 @@ test.describe('Phase 5 內容與購買信任路徑', () => {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
       .toBe(true)
 
+    await expect(page.getByLabel('飼養箱已確認')).toBeEnabled()
     await indexButtons.last().click()
-    await expect(page).toHaveURL(/\/faq$/)
+    await expect(page.locator('#related')).toBeFocused()
   })
 })

@@ -19,9 +19,8 @@ test('高像素手機旋轉時降低解析度，停止後恢復高清且關閉�
   const page = await context.newPage(),
     errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/merch')
-  await page.getByRole('button', { name: '開始配置', exact: true }).tap()
-  await page.getByRole('button', { name: '確認生成模型', exact: true }).tap()
+  await page.goto('/merch?studio=1')
+  await page.getByRole('button', { name: '放大預覽', exact: true }).tap()
   const canvas = page.locator('.cabinet-workspace canvas')
   await expect(canvas).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.cabinet-workspace')).toHaveAttribute('aria-busy', 'false', {
@@ -44,14 +43,13 @@ test('高像素手機旋轉時降低解析度，停止後恢復高清且關閉�
   await expect.poll(ratio).toBeLessThan(resting - 0.3)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(ratio).toBeCloseTo(resting, 1)
-  const close = (await page
-    .getByRole('button', { name: '關閉模擬視窗', exact: true })
-    .boundingBox())!
+  const close = (await page.getByRole('button', { name: '完成配置', exact: true }).boundingBox())!
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
     touchPoints: [{ id: 0, x: close.x + close.width / 2, y: close.y + close.height / 2 }]
   })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.locator('.cabinet-inquiry-grid')).toBeVisible()
   await expect(canvas).toHaveCount(0)
   expect(errors).toEqual([])
   await context.close()
@@ -70,8 +68,20 @@ test('電腦相機按鍵動畫結束後也恢復高清', async ({ page }) => {
     canvas.evaluate((el: HTMLCanvasElement) => el.width / el.getBoundingClientRect().width)
   await expect.poll(ratio).toBeGreaterThan(1.3)
   const resting = await ratio()
-  await page.locator('.workspace-stage').focus()
-  await page.keyboard.press('ArrowRight')
-  await expect.poll(ratio).toBeLessThan(resting - 0.1)
+  // 在瀏覽器內記錄短暫的畫布尺寸變更，避免跨程序輪詢錯過降解析度的幀。
+  await canvas.evaluate((el: HTMLCanvasElement) => {
+    const cssWidth = el.getBoundingClientRect().width
+    const observer = new MutationObserver((changes) => {
+      const widths = [el.width, ...changes.map((change) => Number(change.oldValue))]
+      const min = Math.min(...widths.filter((width) => width > 0)) / cssWidth
+      el.dataset.minRatio = String(Math.min(min, Number(el.dataset.minRatio)))
+    })
+    el.dataset.minRatio = String(el.width / cssWidth)
+    observer.observe(el, { attributes: true, attributeFilter: ['width'], attributeOldValue: true })
+  })
+  await page.locator('.workspace-stage').press('ArrowRight')
+  await expect
+    .poll(async () => Number((await canvas.getAttribute('data-min-ratio')) ?? Infinity))
+    .toBeLessThan(resting - 0.1)
   await expect.poll(ratio).toBeCloseTo(resting, 1)
 })
